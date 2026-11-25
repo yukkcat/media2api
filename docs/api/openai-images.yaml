@@ -1,0 +1,498 @@
+openapi: 3.0.3
+info:
+  title: Media2API OpenAI Images Compatibility API
+  version: 0.1.0
+  license:
+    name: GNU Affero General Public License v3.0 only
+    url: https://www.gnu.org/licenses/agpl-3.0.html
+  description: |
+    OpenAI-compatible image generation, editing, variations and streaming backed by Media2API's
+    durable Job kernel. A bridge timeout never cancels the accepted Job.
+    Repeating a POST creates a new Job; use the returned Job ID where
+    available to identify the accepted work.
+servers:
+  - url: /
+paths:
+  /v1/images/generations:
+    post:
+      operationId: createImage
+      summary: Generate images using the OpenAI Images request shape
+      security:
+        - ClientKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImageGenerationRequest'
+      responses: &ImageResponses
+        '200':
+          description: The durable Job completed within the native bridge wait bound
+          headers:
+            X-Media2API-Job-ID:
+              $ref: '#/components/headers/JobID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagesResponse'
+            text/event-stream:
+              schema:
+                type: string
+                description: OpenAI image_generation.partial_image and image_generation.completed events when stream is true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/ProviderError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          description: Native wait bound elapsed; the accepted Job continues. Repeating this POST creates a new Job.
+          headers:
+            X-Media2API-Job-ID:
+              $ref: '#/components/headers/JobID'
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/images/edits:
+    post:
+      operationId: editImage
+      summary: Edit images using the OpenAI Images multipart or JSON reference request shape
+      description: |
+        Upload one file named image, or 1-16 ordered files all named image[].
+        The two image field forms are mutually exclusive. An optional PNG mask
+        applies to the first image, must have the same dimensions, and requires
+        support from the selected Provider. Mask transparency semantics are
+        validated by the upstream. PNG, JPEG, and WebP input images are supported.
+        Each image is limited to 50 MiB, with a shared 128 MiB decoded upload
+        limit and 172 MiB request limit. Model-specific mask and image limits
+        also apply.
+        Duplicate scalar fields, unknown fields, and mixed image forms are rejected.
+        Fields may appear in any order. Input bytes pass through shared Artifact
+        Ingress; only verified Artifact references enter the durable image Job.
+        JSON requests may reference images using image_url or file_id. Image
+        fidelity, moderation, and streaming options are forwarded to the selected
+        OpenAI image model.
+      security:
+        - ClientKey: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImageEditRequest'
+            encoding:
+              image:
+                contentType: image/png, image/jpeg, image/webp
+              'image[]':
+                contentType: image/png, image/jpeg, image/webp
+                style: form
+                explode: true
+              mask:
+                contentType: image/png
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImageEditJSONRequest'
+      responses:
+        '200':
+          description: The durable Job completed within the native bridge wait bound
+          headers:
+            X-Media2API-Job-ID:
+              $ref: '#/components/headers/JobID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImagesResponse'
+            text/event-stream:
+              schema:
+                type: string
+                description: OpenAI image_edit.partial_image and image_edit.completed events when stream is true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/ProviderError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          description: Native wait bound elapsed; the accepted Job continues. Repeating this POST creates a new Job.
+          headers:
+            X-Media2API-Job-ID:
+              $ref: '#/components/headers/JobID'
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/images/variations:
+    post:
+      operationId: createImageVariation
+      summary: Create image variations using DALL-E 2
+      security:
+        - ClientKey: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImageVariationRequest'
+      responses: *ImageResponses
+components:
+  securitySchemes:
+    ClientKey:
+      type: http
+      scheme: bearer
+      bearerFormat: m2a_live_...
+  parameters:
+  headers:
+    JobID:
+      description: Durable Media2API Job created for this request
+      schema:
+        type: string
+    RetryAfter:
+      description: Suggested seconds before checking the accepted Job again
+      schema:
+        type: integer
+        minimum: 1
+  schemas:
+    ImageGenerationRequest:
+      type: object
+      additionalProperties: false
+      required: [prompt]
+      properties: &ImageGenerationProperties
+        model:
+          type: string
+          default: gpt-image-1.5
+          x-go-type-skip-optional-pointer: true
+          minLength: 1
+          maxLength: 128
+          description: Media2API Public Model ID
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 32000
+        n:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 1
+        quality:
+          type: string
+          enum: [auto, standard, hd, low, medium, high, xhigh, max]
+        response_format:
+          type: string
+          enum: [url, b64_json]
+          default: b64_json
+          description: Projection of Media2API-owned, verified output Artifacts
+        size:
+          type: string
+          pattern: '^(auto|[1-9][0-9]{0,4}x[1-9][0-9]{0,4})$'
+          default: auto
+        style:
+          type: string
+          enum: [vivid, natural]
+        background:
+          type: string
+          enum: [transparent, opaque, auto]
+        output_format:
+          type: string
+          enum: [png, jpeg, webp]
+        output_compression:
+          type: integer
+          minimum: 0
+          maximum: 100
+        moderation:
+          type: string
+          enum: [low, auto]
+        input_fidelity:
+          type: string
+          enum: [high, low]
+        stream:
+          type: boolean
+          default: false
+        partial_images:
+          type: integer
+          minimum: 0
+          maximum: 3
+        user:
+          type: string
+          maxLength: 256
+    ImageEditRequest:
+      type: object
+      additionalProperties: false
+      required: [prompt]
+      oneOf:
+        - required: [image]
+        - required: ['image[]']
+      properties:
+        image:
+          type: string
+          format: binary
+          maxLength: 52428800
+          description: One PNG, JPEG, or WebP image; mutually exclusive with image[]
+        'image[]':
+          x-go-name: Images
+          type: array
+          minItems: 1
+          maxItems: 16
+          description: Ordered PNG, JPEG, or WebP files using repeated image[] parts; mutually exclusive with image
+          items:
+            type: string
+            format: binary
+            maxLength: 52428800
+        mask:
+          type: string
+          format: binary
+          maxLength: 4194304
+          description: Optional PNG mask matching the first image dimensions; selected Provider must support masks and validates transparency semantics
+        model:
+          type: string
+          default: gpt-image-1.5
+          x-go-type-skip-optional-pointer: true
+          minLength: 1
+          maxLength: 128
+          description: Media2API Public Model ID
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 32000
+        n:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 1
+        quality:
+          type: string
+          enum: [auto, standard, hd, low, medium, high, xhigh, max]
+        response_format:
+          type: string
+          enum: [url, b64_json]
+          default: b64_json
+          description: Projection of Media2API-owned, verified output Artifacts
+        size:
+          type: string
+          pattern: '^(auto|[1-9][0-9]{0,4}x[1-9][0-9]{0,4})$'
+          default: auto
+        background:
+          type: string
+          enum: [transparent, opaque, auto]
+        output_format:
+          type: string
+          enum: [png, jpeg, webp]
+        output_compression:
+          type: integer
+          minimum: 0
+          maximum: 100
+        input_fidelity:
+          type: string
+          enum: [high, low]
+        moderation:
+          type: string
+          enum: [low, auto]
+        stream:
+          type: boolean
+          default: false
+        partial_images:
+          type: integer
+          minimum: 0
+          maximum: 3
+        user:
+          type: string
+          maxLength: 256
+    ImageEditJSONRequest:
+      type: object
+      additionalProperties: false
+      required: [prompt, images]
+      properties:
+        <<: *ImageGenerationProperties
+        images:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/ImageReference'
+        mask:
+          $ref: '#/components/schemas/ImageReference'
+    ImageVariationRequest:
+      type: object
+      additionalProperties: false
+      required: [image]
+      properties:
+        image:
+          type: string
+          format: binary
+        model:
+          type: string
+          default: dall-e-2
+        n:
+          type: integer
+          minimum: 1
+          maximum: 100
+        response_format:
+          type: string
+          enum: [url, b64_json]
+        size:
+          type: string
+          enum: [256x256, 512x512, 1024x1024]
+        user:
+          type: string
+    ImageReference:
+      type: object
+      additionalProperties: false
+      oneOf:
+        - required: [image_url]
+        - required: [file_id]
+      properties:
+        image_url:
+          type: string
+          minLength: 1
+        file_id:
+          type: string
+          minLength: 1
+    ImagesResponse:
+      type: object
+      additionalProperties:
+        x-go-type: json.RawMessage
+      required: [created, data]
+      properties:
+        created:
+          type: integer
+          format: int64
+          description: Unix timestamp in seconds
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImageData'
+        background:
+          type: string
+        output_format:
+          type: string
+        quality:
+          type: string
+        size:
+          type: string
+        usage:
+          type: object
+          additionalProperties: true
+    ImageData:
+      type: object
+      additionalProperties:
+        x-go-type: json.RawMessage
+      properties:
+        b64_json:
+          type: string
+          format: byte
+        url:
+          type: string
+          format: uri
+        revised_prompt:
+          type: string
+    OpenAIError:
+      type: object
+      required: [message, type, code]
+      properties:
+        message:
+          type: string
+        type:
+          type: string
+        param:
+          type: string
+          nullable: true
+        code:
+          type: string
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/OpenAIError'
+  responses:
+    BadRequest:
+      description: Invalid OpenAI-compatible request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing, invalid, or disabled Client Key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    Conflict:
+      description: Canceled Job or another resource state conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooLarge:
+      description: Request or projected output exceeds a configured byte bound
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unprocessable:
+      description: Public Model capability or policy rejected the request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RateLimited:
+      description: Channel concurrency or other transport capacity limit reached
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: Unexpected Media2API failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ProviderError:
+      description: The selected upstream route failed terminally
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: Process capacity or Artifact projection is temporarily unavailable; when a Job ID is present, the accepted Job continues and can be identified by that ID
+      headers:
+        X-Media2API-Job-ID:
+          $ref: '#/components/headers/JobID'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'

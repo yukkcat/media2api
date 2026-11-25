@@ -1,0 +1,160 @@
+{
+  "revision": "image-edit-v1",
+  "mode": "sync",
+  "request": {
+    "kind": "image",
+    "operation": "edit",
+    "image_contract": {
+      "schema_version": "image.request/0.1.0-draft.1",
+      "kind": "image",
+      "operation": "edit",
+      "model": {
+        "$ref": "input.model"
+      },
+      "messages": [
+        {
+          "role": "user",
+          "parts": {
+            "$concat": [
+              [
+                {
+                  "type": "text",
+                  "text": {
+                    "$ref": "input.description"
+                  }
+                }
+              ],
+              {
+                "$for_each": {
+                  "path": "input.images",
+                  "item": {
+                    "type": "image",
+                    "binding_id": {
+                      "$ref": "item.artifact_id"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "output": {
+        "count": {
+          "mode": "exact",
+          "value": {
+            "$ref": "input.amount"
+          }
+        },
+        "geometry": {
+          "$omit_if_missing": {
+            "$ref": "input.output.geometry"
+          }
+        },
+        "media_type": {
+          "$omit_if_missing": {
+            "$ref": "input.output.media_type"
+          }
+        },
+        "background": {
+          "$omit_if_missing": {
+            "$ref": "input.output.background"
+          }
+        },
+        "text_mode": {
+          "$omit_if_missing": {
+            "$ref": "input.output.text_mode"
+          }
+        }
+      },
+      "assets": {
+        "$for_each": {
+          "path": "input.images",
+          "item": {
+            "id": {
+              "$ref": "item.artifact_id"
+            },
+            "source": {
+              "kind": "artifact",
+              "artifact_id": {
+                "$ref": "item.artifact_id"
+              }
+            },
+            "media_type": {
+              "$ref": "item.media_type"
+            }
+          }
+        }
+      },
+      "bindings": {
+        "$for_each": {
+          "path": "input.images",
+          "item": {
+            "id": {
+              "$ref": "item.artifact_id"
+            },
+            "asset_id": {
+              "$ref": "item.artifact_id"
+            },
+            "role": {
+              "$ref": "item.role"
+            }
+          }
+        }
+      },
+      "generation": {
+        "$omit_if_missing": {
+          "$ref": "input.generation"
+        }
+      }
+    }
+  },
+  "response": {
+    "projection": "base64",
+    "accepted": {
+      "id": {
+        "$ref": "job.id"
+      },
+      "status": "accepted"
+    },
+    "pending": {
+      "id": {
+        "$ref": "job.id"
+      },
+      "status": "pending"
+    },
+    "succeeded": {
+      "result": {
+        "$ref": "job.result.image_contract"
+      },
+      "images": {
+        "$for_each": {
+          "path": "job.artifacts",
+          "item": {
+            "id": {
+              "$ref": "artifact.id"
+            },
+            "base64": {
+              "$ref": "artifact.base64"
+            }
+          }
+        }
+      },
+      "outcome": {
+        "$ref": "job.result.image_contract.outcome"
+      },
+      "request_id": {
+        "$ref": "job.result.image_contract.provider_request_id"
+      },
+      "groups": {
+        "$ref": "job.result.image_contract.groups"
+      }
+    },
+    "failed": {
+      "status": "failed"
+    },
+    "canceled": {
+      "status": "canceled"
+    }
+  }
+}

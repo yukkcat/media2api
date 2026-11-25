@@ -1,0 +1,4 @@
+frontend/scripts/image-e2e-wsl.sh text eol=lf
+plugins/index.json text eol=lf
+plugins/releases/*.json text eol=lf
+plugins/bundled.json text eol=lf

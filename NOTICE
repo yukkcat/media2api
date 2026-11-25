@@ -1,0 +1,10 @@
+Media2API Notices
+
+Copyright (C) 2026 yukkcat and contributors.
+
+Media2API is licensed under the GNU Affero General Public License version 3
+only (AGPL-3.0-only). See LICENSE.
+
+Third-party components and assets remain under their respective licenses. The
+bundled Lora font license is in frontend/public/licenses/fonts/; other
+third-party code and dependencies retain their upstream license terms.

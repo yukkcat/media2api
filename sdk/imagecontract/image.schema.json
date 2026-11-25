@@ -1,0 +1,892 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://media2api.local/schemas/image/0.1.0-draft.1",
+  "title": "Media2API image intermediate contract (experimental)",
+  "description": "Image intent and terminal evidence. Versioned extensions require a separate registry. Cross-reference and outcome validation is performed by sdk/imagecontract. This schema does not establish model capabilities.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/result"
+    }
+  ],
+  "$defs": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "mime": {
+      "type": "string",
+      "pattern": "^image/[a-z0-9][a-z0-9.+-]*$"
+    },
+    "pointer": {
+      "type": "string",
+      "pattern": "^(?:/(?:[^~/]|~[01])*)*$"
+    },
+    "extension": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*(?:\\.[a-z][a-z0-9_-]*)+$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.-]+)?$"
+        },
+        "value": {}
+      },
+      "required": [
+        "namespace",
+        "version",
+        "value"
+      ]
+    },
+    "extensions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/extension"
+      },
+      "minItems": 1
+    },
+    "profileValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "$ref": "#/$defs/name"
+        },
+        "version": {
+          "$ref": "#/$defs/name"
+        },
+        "value": {
+          "$ref": "#/$defs/name"
+        }
+      },
+      "required": [
+        "profile",
+        "version",
+        "value"
+      ]
+    },
+    "pixels": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ]
+    },
+    "ratio": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ]
+    },
+    "source": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "artifact"
+            },
+            "artifact_id": {
+              "$ref": "#/$defs/name"
+            }
+          },
+          "required": [
+            "kind",
+            "artifact_id"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "provider_ref"
+            },
+            "provider": {
+              "$ref": "#/$defs/name"
+            },
+            "scope_id": {
+              "$ref": "#/$defs/name"
+            },
+            "reference": {
+              "$ref": "#/$defs/name"
+            }
+          },
+          "required": [
+            "kind",
+            "provider",
+            "scope_id",
+            "reference"
+          ]
+        }
+      ]
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "media_type": {
+          "$ref": "#/$defs/mime"
+        },
+        "pixels": {
+          "$ref": "#/$defs/pixels"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "media_type"
+      ]
+    },
+    "mask": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "channel": {
+          "enum": [
+            "alpha",
+            "luminance"
+          ]
+        },
+        "selected": {
+          "enum": [
+            "zero",
+            "one"
+          ]
+        },
+        "purpose": {
+          "enum": [
+            "editable_region",
+            "reference_region"
+          ]
+        },
+        "coordinate_space": {
+          "const": "target_pixels"
+        }
+      },
+      "required": [
+        "channel",
+        "selected",
+        "purpose",
+        "coordinate_space"
+      ]
+    },
+    "binding": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "asset_id": {
+              "$ref": "#/$defs/id"
+            },
+            "role": {
+              "enum": [
+                "source",
+                "reference",
+                "style_reference",
+                "subject_reference",
+                "structure_reference"
+              ]
+            },
+            "extensions": {
+              "$ref": "#/$defs/extensions"
+            }
+          },
+          "required": [
+            "id",
+            "asset_id",
+            "role"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "asset_id": {
+              "$ref": "#/$defs/id"
+            },
+            "role": {
+              "const": "mask"
+            },
+            "target_binding_id": {
+              "$ref": "#/$defs/id"
+            },
+            "mask": {
+              "$ref": "#/$defs/mask"
+            },
+            "extensions": {
+              "$ref": "#/$defs/extensions"
+            }
+          },
+          "required": [
+            "id",
+            "asset_id",
+            "role",
+            "target_binding_id",
+            "mask"
+          ]
+        }
+      ]
+    },
+    "part": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "text": {
+              "type": "string"
+            },
+            "extensions": {
+              "$ref": "#/$defs/extensions"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "image"
+            },
+            "binding_id": {
+              "$ref": "#/$defs/id"
+            },
+            "extensions": {
+              "$ref": "#/$defs/extensions"
+            }
+          },
+          "required": [
+            "type",
+            "binding_id"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "extension"
+            },
+            "extension": {
+              "$ref": "#/$defs/extension"
+            }
+          },
+          "required": [
+            "type",
+            "extension"
+          ]
+        }
+      ]
+    },
+    "message": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "system",
+            "user",
+            "assistant"
+          ]
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/part"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "role",
+        "parts"
+      ]
+    },
+    "seed": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "auto"
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "fixed"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^(?:0|[1-9][0-9]{0,39})$"
+            }
+          },
+          "required": [
+            "mode",
+            "value"
+          ]
+        }
+      ]
+    },
+    "generation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "negative_prompt": {
+          "type": "string"
+        },
+        "seed": {
+          "$ref": "#/$defs/seed"
+        },
+        "quality": {
+          "$ref": "#/$defs/profileValue"
+        }
+      },
+      "required": [],
+      "minProperties": 1
+    },
+    "count": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "auto"
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "exact",
+                "at_most"
+              ]
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "mode",
+            "value"
+          ]
+        }
+      ]
+    },
+    "geometry": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "auto"
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "constrained"
+            },
+            "pixels": {
+              "$ref": "#/$defs/pixels"
+            },
+            "aspect_ratio": {
+              "$ref": "#/$defs/ratio"
+            },
+            "ratio_label": {
+              "$ref": "#/$defs/profileValue"
+            },
+            "resolution": {
+              "$ref": "#/$defs/profileValue"
+            },
+            "original_pixels": {
+              "$ref": "#/$defs/pixels"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "pixels"
+              ]
+            },
+            {
+              "required": [
+                "aspect_ratio"
+              ]
+            },
+            {
+              "required": [
+                "ratio_label"
+              ]
+            },
+            {
+              "required": [
+                "resolution"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "$ref": "#/$defs/count"
+        },
+        "geometry": {
+          "$ref": "#/$defs/geometry"
+        },
+        "media_type": {
+          "$ref": "#/$defs/mime"
+        },
+        "background": {
+          "enum": [
+            "auto",
+            "opaque",
+            "transparent"
+          ]
+        },
+        "text_mode": {
+          "enum": [
+            "auto",
+            "allow",
+            "forbid"
+          ]
+        }
+      },
+      "required": [
+        "count"
+      ]
+    },
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/pointer"
+        },
+        "origin": {
+          "enum": [
+            "explicit",
+            "client_default",
+            "channel_default",
+            "derived"
+          ]
+        },
+        "source_path": {
+          "$ref": "#/$defs/pointer"
+        },
+        "rule": {
+          "$ref": "#/$defs/name"
+        }
+      },
+      "required": [
+        "path",
+        "origin"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "const": "explicit"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source_path"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "enum": [
+                  "client_default",
+                  "channel_default",
+                  "derived"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "rule"
+            ]
+          }
+        }
+      ]
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "image.request/0.1.0-draft.1"
+        },
+        "kind": {
+          "const": "image"
+        },
+        "operation": {
+          "enum": [
+            "generate",
+            "edit",
+            "variation",
+            "upscale"
+          ]
+        },
+        "model": {
+          "$ref": "#/$defs/name"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/message"
+          },
+          "minItems": 1
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/asset"
+          },
+          "minItems": 1
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/binding"
+          },
+          "minItems": 1
+        },
+        "generation": {
+          "$ref": "#/$defs/generation"
+        },
+        "output": {
+          "$ref": "#/$defs/output"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        },
+        "provenance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/origin"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "operation",
+        "model",
+        "messages",
+        "output"
+      ]
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/name"
+        },
+        "message": {
+          "$ref": "#/$defs/name"
+        },
+        "path": {
+          "$ref": "#/$defs/pointer"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unit": {
+          "$ref": "#/$defs/name"
+        },
+        "quantity": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+        },
+        "direction": {
+          "enum": [
+            "input",
+            "output",
+            "total"
+          ]
+        },
+        "source": {
+          "enum": [
+            "provider",
+            "measured",
+            "estimated"
+          ]
+        }
+      },
+      "required": [
+        "unit",
+        "quantity",
+        "direction",
+        "source"
+      ]
+    },
+    "resultPart": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "image"
+            },
+            "asset_id": {
+              "$ref": "#/$defs/id"
+            },
+            "role": {
+              "enum": [
+                "final",
+                "layer",
+                "auxiliary"
+              ]
+            },
+            "extensions": {
+              "$ref": "#/$defs/extensions"
+            }
+          },
+          "required": [
+            "type",
+            "asset_id",
+            "role"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "text": {
+              "type": "string"
+            },
+            "role": {
+              "enum": [
+                "message",
+                "revised_prompt"
+              ]
+            },
+            "extensions": {
+              "$ref": "#/$defs/extensions"
+            }
+          },
+          "required": [
+            "type",
+            "text",
+            "role"
+          ]
+        }
+      ]
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "independent",
+            "sequence",
+            "layers",
+            "candidate"
+          ]
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resultPart"
+          },
+          "minItems": 1
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "parts"
+      ]
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "image.result/0.1.0-draft.1"
+        },
+        "kind": {
+          "const": "image"
+        },
+        "outcome": {
+          "enum": [
+            "complete",
+            "partial",
+            "refused",
+            "failed",
+            "cancelled",
+            "no_output"
+          ]
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/asset"
+          },
+          "minItems": 1
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/group"
+          },
+          "minItems": 1
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/issue"
+          },
+          "minItems": 1
+        },
+        "usage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/measurement"
+          },
+          "minItems": 1
+        },
+        "provider_request_id": {
+          "$ref": "#/$defs/name"
+        },
+        "provider_task_id": {
+          "$ref": "#/$defs/name"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "outcome"
+      ]
+    }
+  }
+}

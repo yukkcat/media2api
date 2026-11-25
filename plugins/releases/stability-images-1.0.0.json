@@ -1,0 +1,2356 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "stability-images",
+  "name": "Stability AI",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "官方图片格式经统一中间态转换；渠道与接入 Key 独立选择协议。",
+    "audience": "Media2API · Stability AI",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "Stable Image v2beta multipart"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、图生图、编辑、放大及异步查询"
+      },
+      {
+        "name": "转换规则",
+        "value": "提示词、数量、尺寸、种子等有对应字段时转换。同协议参数保存在中间态扩展并还原；跨协议无对应项则省略并记录。模型与参数范围由上游判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "Key 允许调用格式，渠道独立选择上游插件；同协议和跨协议均经过中间态，最终返回已保存的图片。"
+      },
+      {
+        "name": "验证范围",
+        "value": "2026-09-28 核对官方文档；模拟接口验证，尚未真实上游联调。未接 SSE、视频、回调或远程取消。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://api.stability.ai/v2beta"
+      },
+      {
+        "name": "平台调用",
+        "value": "模型名使用平台对外模型。原生格式保留；厂商签名替换为平台 Key。查询必须使用提交时同一 Key 和协议；返回平台任务 ID，不暴露上游任务 ID。"
+      },
+      {
+        "name": "模型与操作",
+        "value": "渠道上游模型填 core、ultra、sd3 或 edit/inpaint、upscale/creative 等操作路径。平台入口可保持官方路径，使用 X-Media2API-Model 选择对外模型；未填写则取路径末段。SD3 请求体 model 是官方引擎名，独立保留。"
+      },
+      {
+        "name": "蒙版",
+        "value": "Stability 的 mask 为亮度蒙版，白色区域可编辑；进入中间态时记录 luminance/one。OpenAI 的 alpha/zero 蒙版不能直接等同，目前跨这种语义时省略并记录。"
+      }
+    ],
+    "models": [
+      {
+        "id": "core",
+        "label": "core",
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "1:1",
+            "options": [
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "参考模型用于示例，不代表真实账号验收，也不限制其他上游模型。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/generate/core"
+          },
+          {
+            "name": "prompt / negative_prompt",
+            "value": "multipart 表单中的正向及可选负向提示词。Core 文生图，Ultra/SD3 可带原图；编辑、放大、控制接口见下方操作。"
+          },
+          {
+            "name": "aspect_ratio",
+            "value": "宽高比字符串，如 1:1、16:9、3:2。Core 没有分辨率或宽高字段；中间态尺寸只转换比例，分辨率省略并记录。"
+          },
+          {
+            "name": "seed",
+            "value": "整数随机种子；0 按官方语义为随机。同协议保留原值。"
+          },
+          {
+            "name": "style_preset / output_format",
+            "value": "style_preset 为专属风格选项；output_format 可为 png、jpeg、webp。风格仅同协议还原，图片格式可转换。"
+          },
+          {
+            "name": "Accept / 返回",
+            "value": "Accept: application/json 返回 image（Base64）、finish_reason、seed；Accept: image/* 或省略返回图片字节。平台渠道固定读取 JSON，再保存图片；平台入口可按 Accept 返回 JSON 或二进制。"
+          },
+          {
+            "name": "范围",
+            "value": "当前 v2beta 的生成、编辑、放大、控制接口均经素材和中间态转换；Creative 放大和换背景重打光采用任务查询。没有 n 和分辨率档位时省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "generate-ultra",
+        "label": "Ultra 图生图",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/generate/ultra，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, negative_prompt, aspect_ratio, seed, style_preset, strength, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "generate-sd3",
+        "label": "SD3 图生图",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/generate/sd3，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, mode, model, strength, aspect_ratio, negative_prompt, seed, style_preset, cfg_scale, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-inpaint",
+        "label": "蒙版修复",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/inpaint，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image, mask；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, negative_prompt, grow_mask, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-erase",
+        "label": "蒙版擦除",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/erase，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image, mask；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "grow_mask, seed, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-outpaint",
+        "label": "扩图",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/outpaint，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "left, right, up, down, creativity, prompt, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-search-and-replace",
+        "label": "搜索并替换",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/search-and-replace，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, search_prompt, negative_prompt, grow_mask, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-search-and-recolor",
+        "label": "搜索并改色",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/search-and-recolor，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, select_prompt, negative_prompt, grow_mask, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-remove-background",
+        "label": "移除背景",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/remove-background，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-replace-background-and-relight",
+        "label": "换背景与重打光",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/replace-background-and-relight，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "subject_image, background_reference, light_reference；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "background_prompt, foreground_prompt, negative_prompt, preserve_original_subject, original_background_depth, keep_original_background, light_source_direction, light_source_strength, seed, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          },
+          {
+            "name": "异步结果",
+            "value": "提交返回 id；GET https://your-media2api.example.com/protocols/stability/v1/results/{id}。202 处理中，200 完成；继续使用相同认证和 Accept。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "upscale-fast",
+        "label": "快速放大",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/upscale/fast，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "upscale-conservative",
+        "label": "保守放大",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/upscale/conservative，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, negative_prompt, seed, creativity, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "upscale-creative",
+        "label": "创意放大",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/upscale/creative，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, negative_prompt, seed, creativity, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          },
+          {
+            "name": "异步结果",
+            "value": "提交返回 id；GET https://your-media2api.example.com/protocols/stability/v1/stable-image/upscale/creative/result/{id}。202 处理中，200 完成；继续使用相同认证和 Accept。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "control-sketch",
+        "label": "草图控制",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/control/sketch，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, control_strength, negative_prompt, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "control-structure",
+        "label": "结构控制",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/control/structure，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, control_strength, negative_prompt, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "control-style",
+        "label": "风格控制",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/control/style，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, negative_prompt, aspect_ratio, fidelity, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "control-style-transfer",
+        "label": "风格迁移",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/stability/v1/stable-image/control/style-transfer，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "init_image, style_image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, negative_prompt, seed, style_strength, composition_fidelity, change_strength, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换示例地址、模型与凭据。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/generate/core",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "aspect_ratio": "1:1",
+              "output_format": "png",
+              "prompt": "一只蓝色陶瓷杯"
+            },
+            "files": []
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ]
+          }
+        ],
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "图片由平台保存后按请求格式交付；同协议保留非媒体元数据。"
+      },
+      {
+        "id": "generate-ultra",
+        "label": "Ultra 图生图",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/generate/ultra",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画",
+              "strength": 0.7
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "generate-sd3",
+        "label": "SD3 图生图",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/generate/sd3",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "mode": "image-to-image",
+              "model": "sd3.5-large",
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画",
+              "strength": 0.7
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-inpaint",
+        "label": "蒙版修复",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/inpaint",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "mask",
+                "file": "./mask.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-erase",
+        "label": "蒙版擦除",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/erase",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "mask",
+                "file": "./mask.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-outpaint",
+        "label": "扩图",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/outpaint",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "left": 256,
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-search-and-replace",
+        "label": "搜索并替换",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/search-and-replace",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画",
+              "search_prompt": "杯子"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-search-and-recolor",
+        "label": "搜索并改色",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/search-and-recolor",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画",
+              "select_prompt": "杯子"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-remove-background",
+        "label": "移除背景",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/remove-background",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-replace-background-and-relight",
+        "label": "换背景与重打光",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/edit/replace-background-and-relight",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "background_prompt": "阳光下的花园",
+              "output_format": "png"
+            },
+            "files": [
+              {
+                "field": "subject_image",
+                "file": "./subject_image.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "background_reference",
+                "file": "./background_reference.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "light_reference",
+                "file": "./light_reference.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "id": "RETURNED_TASK_ID"
+        },
+        "response_note": "保存任务 ID 并查询，避免重复提交。"
+      },
+      {
+        "id": "upscale-fast",
+        "label": "快速放大",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/upscale/fast",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "upscale-conservative",
+        "label": "保守放大",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/upscale/conservative",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "upscale-creative",
+        "label": "创意放大",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/upscale/creative",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "id": "RETURNED_TASK_ID"
+        },
+        "response_note": "保存任务 ID 并查询，避免重复提交。"
+      },
+      {
+        "id": "control-sketch",
+        "label": "草图控制",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/control/sketch",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "control-structure",
+        "label": "结构控制",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/control/structure",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "control-style",
+        "label": "风格控制",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/control/style",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "control-style-transfer",
+        "label": "风格迁移",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/stability/v1/stable-image/control/style-transfer",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "X-Media2API-Model": "image-pro"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "init_image",
+                "file": "./init_image.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "style_image",
+                "file": "./style_image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      }
+    ],
+    "links": [
+      {
+        "label": "Stability 官方 API",
+        "url": "https://platform.stability.ai/docs/api-reference"
+      },
+      {
+        "label": "Stability 官方 OpenAPI",
+        "url": "https://api.stability.ai/v2alpha/openapi"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "官方图片格式经统一中间态转换；渠道与接入 Key 独立选择协议。",
+    "audience": "Stability AI",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "Stable Image v2beta multipart"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、图生图、编辑、放大及异步查询"
+      },
+      {
+        "name": "转换规则",
+        "value": "提示词、数量、尺寸、种子等有对应字段时转换。同协议参数保存在中间态扩展并还原；跨协议无对应项则省略并记录。模型与参数范围由上游判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "Key 允许调用格式，渠道独立选择上游插件；同协议和跨协议均经过中间态，最终返回已保存的图片。"
+      },
+      {
+        "name": "验证范围",
+        "value": "2026-09-28 核对官方文档；模拟接口验证，尚未真实上游联调。未接 SSE、视频、回调或远程取消。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://api.stability.ai/v2beta"
+      },
+      {
+        "name": "模型与操作",
+        "value": "渠道上游模型填 core、ultra、sd3 或 edit/inpaint、upscale/creative 等操作路径。平台入口可保持官方路径，使用 X-Media2API-Model 选择对外模型；未填写则取路径末段。SD3 请求体 model 是官方引擎名，独立保留。"
+      },
+      {
+        "name": "蒙版",
+        "value": "Stability 的 mask 为亮度蒙版，白色区域可编辑；进入中间态时记录 luminance/one。OpenAI 的 alpha/zero 蒙版不能直接等同，目前跨这种语义时省略并记录。"
+      }
+    ],
+    "models": [
+      {
+        "id": "core",
+        "label": "core",
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "1:1",
+            "options": [
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "参考模型用于示例，不代表真实账号验收，也不限制其他上游模型。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/generate/core"
+          },
+          {
+            "name": "prompt / negative_prompt",
+            "value": "multipart 表单中的正向及可选负向提示词。Core 文生图，Ultra/SD3 可带原图；编辑、放大、控制接口见下方操作。"
+          },
+          {
+            "name": "aspect_ratio",
+            "value": "宽高比字符串，如 1:1、16:9、3:2。Core 没有分辨率或宽高字段；中间态尺寸只转换比例，分辨率省略并记录。"
+          },
+          {
+            "name": "seed",
+            "value": "整数随机种子；0 按官方语义为随机。同协议保留原值。"
+          },
+          {
+            "name": "style_preset / output_format",
+            "value": "style_preset 为专属风格选项；output_format 可为 png、jpeg、webp。风格仅同协议还原，图片格式可转换。"
+          },
+          {
+            "name": "Accept / 返回",
+            "value": "Accept: application/json 返回 image（Base64）、finish_reason、seed；Accept: image/* 或省略返回图片字节。平台渠道固定读取 JSON，再保存图片；平台入口可按 Accept 返回 JSON 或二进制。"
+          },
+          {
+            "name": "范围",
+            "value": "当前 v2beta 的生成、编辑、放大、控制接口均经素材和中间态转换；Creative 放大和换背景重打光采用任务查询。没有 n 和分辨率档位时省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "generate-ultra",
+        "label": "Ultra 图生图",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/generate/ultra，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, negative_prompt, aspect_ratio, seed, style_preset, strength, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "generate-sd3",
+        "label": "SD3 图生图",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/generate/sd3，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, mode, model, strength, aspect_ratio, negative_prompt, seed, style_preset, cfg_scale, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-inpaint",
+        "label": "蒙版修复",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/edit/inpaint，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image, mask；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, negative_prompt, grow_mask, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-erase",
+        "label": "蒙版擦除",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/edit/erase，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image, mask；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "grow_mask, seed, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-outpaint",
+        "label": "扩图",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/edit/outpaint，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "left, right, up, down, creativity, prompt, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-search-and-replace",
+        "label": "搜索并替换",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/edit/search-and-replace，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, search_prompt, negative_prompt, grow_mask, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-search-and-recolor",
+        "label": "搜索并改色",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/edit/search-and-recolor，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, select_prompt, negative_prompt, grow_mask, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-remove-background",
+        "label": "移除背景",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/edit/remove-background，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "edit-replace-background-and-relight",
+        "label": "换背景与重打光",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/edit/replace-background-and-relight，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "subject_image, background_reference, light_reference；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "background_prompt, foreground_prompt, negative_prompt, preserve_original_subject, original_background_depth, keep_original_background, light_source_direction, light_source_strength, seed, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          },
+          {
+            "name": "异步结果",
+            "value": "提交返回 id；GET https://api.stability.ai/v2beta/results/{id}。202 处理中，200 完成；继续使用相同认证和 Accept。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "upscale-fast",
+        "label": "快速放大",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/upscale/fast，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "upscale-conservative",
+        "label": "保守放大",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/upscale/conservative，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, negative_prompt, seed, creativity, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "upscale-creative",
+        "label": "创意放大",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/upscale/creative，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, negative_prompt, seed, creativity, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          },
+          {
+            "name": "异步结果",
+            "value": "提交返回 id；GET https://api.stability.ai/v2beta/stable-image/upscale/creative/result/{id}。202 处理中，200 完成；继续使用相同认证和 Accept。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "control-sketch",
+        "label": "草图控制",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/control/sketch，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, control_strength, negative_prompt, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "control-structure",
+        "label": "结构控制",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/control/structure，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, control_strength, negative_prompt, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "control-style",
+        "label": "风格控制",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/control/style，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, negative_prompt, aspect_ratio, fidelity, seed, style_preset, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      },
+      {
+        "id": "control-style-transfer",
+        "label": "风格迁移",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.stability.ai/v2beta/stable-image/control/style-transfer，multipart/form-data。"
+          },
+          {
+            "name": "图片文件",
+            "value": "init_image, style_image；所有文件均经过平台素材保存。是否必填及范围由上游检查。"
+          },
+          {
+            "name": "表单字段",
+            "value": "prompt, negative_prompt, seed, style_strength, composition_fidelity, change_strength, output_format。同协议保留显式 false、0、空值和扩展；跨协议无对应项省略。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Stability 官方 API",
+            "url": "https://platform.stability.ai/docs/api-reference"
+          },
+          {
+            "label": "Stability 官方 OpenAPI",
+            "url": "https://api.stability.ai/v2alpha/openapi"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换示例地址、模型与凭据。",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/generate/core",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "aspect_ratio": "1:1",
+              "output_format": "png",
+              "prompt": "一只蓝色陶瓷杯"
+            },
+            "files": []
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ]
+          }
+        ],
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "图片由平台保存后按请求格式交付；同协议保留非媒体元数据。"
+      },
+      {
+        "id": "generate-ultra",
+        "label": "Ultra 图生图",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/generate/ultra",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画",
+              "strength": 0.7
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "generate-sd3",
+        "label": "SD3 图生图",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/generate/sd3",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "mode": "image-to-image",
+              "model": "sd3.5-large",
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画",
+              "strength": 0.7
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-inpaint",
+        "label": "蒙版修复",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/edit/inpaint",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "mask",
+                "file": "./mask.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-erase",
+        "label": "蒙版擦除",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/edit/erase",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "mask",
+                "file": "./mask.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-outpaint",
+        "label": "扩图",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/edit/outpaint",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "left": 256,
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-search-and-replace",
+        "label": "搜索并替换",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/edit/search-and-replace",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画",
+              "search_prompt": "杯子"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-search-and-recolor",
+        "label": "搜索并改色",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/edit/search-and-recolor",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画",
+              "select_prompt": "杯子"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-remove-background",
+        "label": "移除背景",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/edit/remove-background",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "edit-replace-background-and-relight",
+        "label": "换背景与重打光",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/edit/replace-background-and-relight",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "background_prompt": "阳光下的花园",
+              "output_format": "png"
+            },
+            "files": [
+              {
+                "field": "subject_image",
+                "file": "./subject_image.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "background_reference",
+                "file": "./background_reference.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "light_reference",
+                "file": "./light_reference.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "id": "RETURNED_TASK_ID"
+        },
+        "response_note": "保存任务 ID 并查询，避免重复提交。"
+      },
+      {
+        "id": "upscale-fast",
+        "label": "快速放大",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/upscale/fast",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "upscale-conservative",
+        "label": "保守放大",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/upscale/conservative",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "upscale-creative",
+        "label": "创意放大",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/upscale/creative",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "id": "RETURNED_TASK_ID"
+        },
+        "response_note": "保存任务 ID 并查询，避免重复提交。"
+      },
+      {
+        "id": "control-sketch",
+        "label": "草图控制",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/control/sketch",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "control-structure",
+        "label": "结构控制",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/control/structure",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "control-style",
+        "label": "风格控制",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/control/style",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "./image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      },
+      {
+        "id": "control-style-transfer",
+        "label": "风格迁移",
+        "request": {
+          "endpoint": "https://api.stability.ai/v2beta/stable-image/control/style-transfer",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "output_format": "png",
+              "prompt": "将原图转换为水彩插画"
+            },
+            "files": [
+              {
+                "field": "init_image",
+                "file": "./init_image.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "style_image",
+                "file": "./style_image.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "finish_reason": "SUCCESS",
+          "image": "\u003cBASE64_IMAGE_DATA\u003e",
+          "seed": 42
+        },
+        "response_note": "按 Accept 返回已保存的图片；原生专属字段不会混入其他协议。"
+      }
+    ],
+    "links": [
+      {
+        "label": "Stability 官方 API",
+        "url": "https://platform.stability.ai/docs/api-reference"
+      },
+      {
+        "label": "Stability 官方 OpenAPI",
+        "url": "https://api.stability.ai/v2alpha/openapi"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-b8984bef2aeb9ac6dac798ddd42eff7f9964b63aa26c7ca437c66a1c5badbb36",
+    "executor": {
+      "id": "stability-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-b8984bef2aeb9ac6dac798ddd42eff7f9964b63aa26c7ca437c66a1c5badbb36",
+    "executor": {
+      "id": "stability-images",
+      "version": "1.0.0"
+    }
+  }
+}

@@ -1,0 +1,652 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "firefly-images",
+  "name": "Adobe Firefly",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "当前官方图片接口，经图片中间态进行双向转换。",
+    "audience": "Adobe Firefly",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "Firefly Image5 v4 JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、参考图编辑、图片上传及任务查询"
+      },
+      {
+        "name": "转换",
+        "value": "Key 选择可调用格式，渠道独立选择上游协议。所有请求和结果经过中间态；同协议保留原生选项，跨协议转换通用字段并省略无对应的可选参数。模型、尺寸和张数的支持范围由上游判断。"
+      },
+      {
+        "name": "验证范围",
+        "value": "依据官方文档核对于 2026-09-28；使用模拟上游验证，尚未进行真实付费调用。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://firefly-api.adobe.io"
+      },
+      {
+        "name": "平台模型",
+        "value": "Recraft model / Firefly modelId 填平台对外模型 ID；模型最终由渠道路由。平台使用 Bearer Key，Firefly 保留 x-model-version: image5。"
+      }
+    ],
+    "models": [
+      {
+        "id": "firefly_image",
+        "label": "firefly_image",
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "4:3",
+            "options": [
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "auto",
+                "label": "auto"
+              }
+            ]
+          },
+          {
+            "id": "resolution",
+            "label": "输出分辨率",
+            "default": "2.4MP",
+            "options": [
+              {
+                "value": "1MP",
+                "label": "1MP"
+              },
+              {
+                "value": "2.4MP",
+                "label": "2.4MP"
+              },
+              {
+                "value": "4MP",
+                "label": "4MP"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "模型名用于示例，不构成运行时白名单。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/firefly/v4/images/generate-async"
+          },
+          {
+            "name": "鉴权",
+            "value": "调用 Media2API 使用 Authorization: Bearer \u003c平台 Key\u003e，保留 x-model-version: image5。Adobe access token 与 Client ID 仅配置在上游渠道，不作为平台调用凭据。"
+          },
+          {
+            "name": "modelId / prompt / numVariations / seeds",
+            "value": "模型、提示词、张数、种子数组。单种子可跨协议转换；多种子原值同协议保留。官方当前仅支持一张，由上游判断，平台不拆分多次请求。"
+          },
+          {
+            "name": "aspectRatio / resolutionLevel",
+            "value": "比例与总像素量（1MP / 2.4MP / 4MP）。MP 与 1K/2K 不同：跨协议根据像素面积近似换算，同协议保留原值。官方当前比例例：1:1、4:3、3:4、16:9、9:16、auto。"
+          },
+          {
+            "name": "referenceBlobs",
+            "value": "source.url 或 source.uploadId，usage=general。官方 Image5 当前支持一个参考图，有参考图时要求 aspectRatio 省略或 auto；平台保留调用参数交上游判断。上传 ID 必须属于当前服务：平台 ID 不能与 Adobe ID 混用。"
+          },
+          {
+            "name": "modelSpecificPayload",
+            "value": "localeCode、prompt_reasoner 等原生字段进入协议扩展；跨协议无对应表达时省略。"
+          },
+          {
+            "name": "生命周期与范围",
+            "value": "提交后读取 links.result.href，再查询状态和 result.outputs[].image.url。参考图先保存到平台资产，上游调用时重新上传 Adobe。未接旧版 v3 生图/填充/扩图/合成、放大、视频和取消任务。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Adobe Firefly 官方 API",
+            "url": "https://developer.adobe.com/firefly-services/docs/firefly-api/api/"
+          },
+          {
+            "label": "官方 OpenAPI 源文件",
+            "url": "https://github.com/AdobeDocs/ffs-firefly-api/blob/main/static/firefly-api.json"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/firefly/v4/images/generate-async"
+          },
+          {
+            "name": "鉴权",
+            "value": "调用 Media2API 使用 Authorization: Bearer \u003c平台 Key\u003e，保留 x-model-version: image5。Adobe access token 与 Client ID 仅配置在上游渠道，不作为平台调用凭据。"
+          },
+          {
+            "name": "modelId / prompt / numVariations / seeds",
+            "value": "模型、提示词、张数、种子数组。单种子可跨协议转换；多种子原值同协议保留。官方当前仅支持一张，由上游判断，平台不拆分多次请求。"
+          },
+          {
+            "name": "aspectRatio / resolutionLevel",
+            "value": "比例与总像素量（1MP / 2.4MP / 4MP）。MP 与 1K/2K 不同：跨协议根据像素面积近似换算，同协议保留原值。官方当前比例例：1:1、4:3、3:4、16:9、9:16、auto。"
+          },
+          {
+            "name": "referenceBlobs",
+            "value": "source.url 或 source.uploadId，usage=general。官方 Image5 当前支持一个参考图，有参考图时要求 aspectRatio 省略或 auto；平台保留调用参数交上游判断。上传 ID 必须属于当前服务：平台 ID 不能与 Adobe ID 混用。"
+          },
+          {
+            "name": "modelSpecificPayload",
+            "value": "localeCode、prompt_reasoner 等原生字段进入协议扩展；跨协议无对应表达时省略。"
+          },
+          {
+            "name": "生命周期与范围",
+            "value": "提交后读取 links.result.href，再查询状态和 result.outputs[].image.url。参考图先保存到平台资产，上游调用时重新上传 Adobe。未接旧版 v3 生图/填充/扩图/合成、放大、视频和取消任务。"
+          },
+          {
+            "name": "转换",
+            "value": "参考图字节进入平台图片资产。跨协议不保留专用风格语义。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Adobe Firefly 官方 API",
+            "url": "https://developer.adobe.com/firefly-services/docs/firefly-api/api/"
+          },
+          {
+            "label": "官方 OpenAPI 源文件",
+            "url": "https://github.com/AdobeDocs/ffs-firefly-api/blob/main/static/firefly-api.json"
+          }
+        ]
+      },
+      {
+        "id": "upload",
+        "label": "上传参考图",
+        "fields": [
+          {
+            "name": "请求",
+            "value": "POST https://your-media2api.example.com/protocols/firefly/v2/storage/image；Content-Type: image/png（或 image/jpeg、image/webp），请求体为图片二进制。返回 images[0].id，作为后续 source.uploadId；平台验证资产归属。"
+          }
+        ]
+      },
+      {
+        "id": "poll",
+        "label": "查询任务",
+        "fields": [
+          {
+            "name": "请求",
+            "value": "GET https://your-media2api.example.com/protocols/firefly/v3/status/任务ID；与提交使用同一 Key。pending/running 继续查询；succeeded 读取 result.outputs；failed/cancelled/timeout 表示失败。平台查询返回平台任务 ID 与资产 URL。"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/firefly/v4/images/generate-async",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json",
+            "x-model-version": "image5"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspectRatio": "4:3",
+              "modelId": "image-pro",
+              "modelSpecificPayload": {
+                "prompt_reasoner": "quality"
+              },
+              "numVariations": 1,
+              "prompt": "一只在窗边晒太阳的橘猫",
+              "resolutionLevel": "2.4MP",
+              "seeds": [
+                42
+              ]
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "aspectRatio"
+            ]
+          },
+          {
+            "source": "resolution",
+            "target": "body",
+            "path": [
+              "resolutionLevel"
+            ]
+          }
+        ],
+        "response": {
+          "links": {
+            "result": {
+              "href": "https://your-media2api.example.com/protocols/firefly/v3/status/RETURNED_TASK_ID"
+            }
+          },
+          "progress": 0
+        },
+        "response_note": ""
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/firefly/v4/images/generate-async",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json",
+            "x-model-version": "image5"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "modelId": "image-pro",
+              "modelSpecificPayload": {
+                "prompt_reasoner": "quality"
+              },
+              "numVariations": 1,
+              "prompt": "一只在窗边晒太阳的橘猫",
+              "referenceBlobs": [
+                {
+                  "source": {
+                    "url": "https://your-image-host.example/reference.png"
+                  },
+                  "usage": "general"
+                }
+              ],
+              "resolutionLevel": "2.4MP",
+              "seeds": [
+                42
+              ]
+            }
+          }
+        },
+        "response": {
+          "links": {
+            "result": {
+              "href": "https://your-media2api.example.com/protocols/firefly/v3/status/RETURNED_TASK_ID"
+            }
+          },
+          "progress": 0
+        },
+        "response_note": ""
+      }
+    ],
+    "links": [
+      {
+        "label": "Adobe Firefly 官方 API",
+        "url": "https://developer.adobe.com/firefly-services/docs/firefly-api/api/"
+      },
+      {
+        "label": "官方 OpenAPI 源文件",
+        "url": "https://github.com/AdobeDocs/ffs-firefly-api/blob/main/static/firefly-api.json"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "当前官方图片接口，经图片中间态进行双向转换。",
+    "audience": "Adobe Firefly",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "Firefly Image5 v4 JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、参考图编辑、图片上传及任务查询"
+      },
+      {
+        "name": "转换",
+        "value": "Key 选择可调用格式，渠道独立选择上游协议。所有请求和结果经过中间态；同协议保留原生选项，跨协议转换通用字段并省略无对应的可选参数。模型、尺寸和张数的支持范围由上游判断。"
+      },
+      {
+        "name": "验证范围",
+        "value": "依据官方文档核对于 2026-09-28；使用模拟上游验证，尚未进行真实付费调用。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://firefly-api.adobe.io"
+      }
+    ],
+    "models": [
+      {
+        "id": "firefly_image",
+        "label": "firefly_image",
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "4:3",
+            "options": [
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "auto",
+                "label": "auto"
+              }
+            ]
+          },
+          {
+            "id": "resolution",
+            "label": "输出分辨率",
+            "default": "2.4MP",
+            "options": [
+              {
+                "value": "1MP",
+                "label": "1MP"
+              },
+              {
+                "value": "2.4MP",
+                "label": "2.4MP"
+              },
+              {
+                "value": "4MP",
+                "label": "4MP"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "模型名用于示例，不构成运行时白名单。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://firefly-api.adobe.io/v4/images/generate-async"
+          },
+          {
+            "name": "鉴权",
+            "value": "渠道 API Key 填 Adobe S2S access token，渠道请求头 x-api-key 填 Adobe Client ID。插件发送 x-model-version: image5；令牌过期需更新，本阶段不代办 OAuth 换取令牌。"
+          },
+          {
+            "name": "modelId / prompt / numVariations / seeds",
+            "value": "模型、提示词、张数、种子数组。单种子可跨协议转换；多种子原值同协议保留。官方当前仅支持一张，由上游判断，平台不拆分多次请求。"
+          },
+          {
+            "name": "aspectRatio / resolutionLevel",
+            "value": "比例与总像素量（1MP / 2.4MP / 4MP）。MP 与 1K/2K 不同：跨协议根据像素面积近似换算，同协议保留原值。官方当前比例例：1:1、4:3、3:4、16:9、9:16、auto。"
+          },
+          {
+            "name": "referenceBlobs",
+            "value": "source.url 或 source.uploadId，usage=general。官方 Image5 当前支持一个参考图，有参考图时要求 aspectRatio 省略或 auto；平台保留调用参数交上游判断。上传 ID 必须属于当前服务：平台 ID 不能与 Adobe ID 混用。"
+          },
+          {
+            "name": "modelSpecificPayload",
+            "value": "localeCode、prompt_reasoner 等原生字段进入协议扩展；跨协议无对应表达时省略。"
+          },
+          {
+            "name": "生命周期与范围",
+            "value": "提交后读取 links.result.href，再查询状态和 result.outputs[].image.url。参考图先保存到平台资产，上游调用时重新上传 Adobe。未接旧版 v3 生图/填充/扩图/合成、放大、视频和取消任务。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Adobe Firefly 官方 API",
+            "url": "https://developer.adobe.com/firefly-services/docs/firefly-api/api/"
+          },
+          {
+            "label": "官方 OpenAPI 源文件",
+            "url": "https://github.com/AdobeDocs/ffs-firefly-api/blob/main/static/firefly-api.json"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://firefly-api.adobe.io/v4/images/generate-async"
+          },
+          {
+            "name": "鉴权",
+            "value": "渠道 API Key 填 Adobe S2S access token，渠道请求头 x-api-key 填 Adobe Client ID。插件发送 x-model-version: image5；令牌过期需更新，本阶段不代办 OAuth 换取令牌。"
+          },
+          {
+            "name": "modelId / prompt / numVariations / seeds",
+            "value": "模型、提示词、张数、种子数组。单种子可跨协议转换；多种子原值同协议保留。官方当前仅支持一张，由上游判断，平台不拆分多次请求。"
+          },
+          {
+            "name": "aspectRatio / resolutionLevel",
+            "value": "比例与总像素量（1MP / 2.4MP / 4MP）。MP 与 1K/2K 不同：跨协议根据像素面积近似换算，同协议保留原值。官方当前比例例：1:1、4:3、3:4、16:9、9:16、auto。"
+          },
+          {
+            "name": "referenceBlobs",
+            "value": "source.url 或 source.uploadId，usage=general。官方 Image5 当前支持一个参考图，有参考图时要求 aspectRatio 省略或 auto；平台保留调用参数交上游判断。上传 ID 必须属于当前服务：平台 ID 不能与 Adobe ID 混用。"
+          },
+          {
+            "name": "modelSpecificPayload",
+            "value": "localeCode、prompt_reasoner 等原生字段进入协议扩展；跨协议无对应表达时省略。"
+          },
+          {
+            "name": "生命周期与范围",
+            "value": "提交后读取 links.result.href，再查询状态和 result.outputs[].image.url。参考图先保存到平台资产，上游调用时重新上传 Adobe。未接旧版 v3 生图/填充/扩图/合成、放大、视频和取消任务。"
+          },
+          {
+            "name": "转换",
+            "value": "参考图字节进入平台图片资产。跨协议不保留专用风格语义。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Adobe Firefly 官方 API",
+            "url": "https://developer.adobe.com/firefly-services/docs/firefly-api/api/"
+          },
+          {
+            "label": "官方 OpenAPI 源文件",
+            "url": "https://github.com/AdobeDocs/ffs-firefly-api/blob/main/static/firefly-api.json"
+          }
+        ]
+      },
+      {
+        "id": "upload",
+        "label": "上传参考图",
+        "fields": [
+          {
+            "name": "请求",
+            "value": "POST https://firefly-api.adobe.io/v2/storage/image；Content-Type: image/png（或 image/jpeg、image/webp），请求体为图片二进制。返回 images[0].id，作为后续 source.uploadId；平台验证资产归属。"
+          }
+        ]
+      },
+      {
+        "id": "poll",
+        "label": "查询任务",
+        "fields": [
+          {
+            "name": "请求",
+            "value": "GET https://firefly-api.adobe.io/v3/status/任务ID；与提交使用同一 Key。pending/running 继续查询；succeeded 读取 result.outputs；failed/cancelled/timeout 表示失败。平台查询返回平台任务 ID 与资产 URL。"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "request": {
+          "endpoint": "https://firefly-api.adobe.io/v4/images/generate-async",
+          "headers": {
+            "Authorization": "Bearer YOUR_ADOBE_ACCESS_TOKEN",
+            "Content-Type": "application/json",
+            "x-api-key": "YOUR_ADOBE_CLIENT_ID",
+            "x-model-version": "image5"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspectRatio": "4:3",
+              "modelId": "firefly_image",
+              "modelSpecificPayload": {
+                "prompt_reasoner": "quality"
+              },
+              "numVariations": 1,
+              "prompt": "一只在窗边晒太阳的橘猫",
+              "resolutionLevel": "2.4MP",
+              "seeds": [
+                42
+              ]
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "aspectRatio"
+            ]
+          },
+          {
+            "source": "resolution",
+            "target": "body",
+            "path": [
+              "resolutionLevel"
+            ]
+          }
+        ],
+        "response": {
+          "links": {
+            "result": {
+              "href": "https://firefly-api.adobe.io/v3/status/RETURNED_TASK_ID"
+            }
+          },
+          "progress": 0
+        },
+        "response_note": ""
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "request": {
+          "endpoint": "https://firefly-api.adobe.io/v4/images/generate-async",
+          "headers": {
+            "Authorization": "Bearer YOUR_ADOBE_ACCESS_TOKEN",
+            "Content-Type": "application/json",
+            "x-api-key": "YOUR_ADOBE_CLIENT_ID",
+            "x-model-version": "image5"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "modelId": "firefly_image",
+              "modelSpecificPayload": {
+                "prompt_reasoner": "quality"
+              },
+              "numVariations": 1,
+              "prompt": "一只在窗边晒太阳的橘猫",
+              "referenceBlobs": [
+                {
+                  "source": {
+                    "url": "https://your-image-host.example/reference.png"
+                  },
+                  "usage": "general"
+                }
+              ],
+              "resolutionLevel": "2.4MP",
+              "seeds": [
+                42
+              ]
+            }
+          }
+        },
+        "response": {
+          "links": {
+            "result": {
+              "href": "https://firefly-api.adobe.io/v3/status/RETURNED_TASK_ID"
+            }
+          },
+          "progress": 0
+        },
+        "response_note": ""
+      }
+    ],
+    "links": [
+      {
+        "label": "Adobe Firefly 官方 API",
+        "url": "https://developer.adobe.com/firefly-services/docs/firefly-api/api/"
+      },
+      {
+        "label": "官方 OpenAPI 源文件",
+        "url": "https://github.com/AdobeDocs/ffs-firefly-api/blob/main/static/firefly-api.json"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-8fbbaa6e79a8ec06e76d6a510e55af443ced0d0280212b1a880f7c65b1427d0f",
+    "executor": {
+      "id": "firefly-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-8fbbaa6e79a8ec06e76d6a510e55af443ced0d0280212b1a880f7c65b1427d0f",
+    "executor": {
+      "id": "firefly-images",
+      "version": "1.0.0"
+    }
+  }
+}

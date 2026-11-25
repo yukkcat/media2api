@@ -1,0 +1,325 @@
+openapi: 3.0.3
+info:
+  title: Media2API Input Artifact Ingress API
+  version: 0.1.0
+  license:
+    name: GNU Affero General Public License v3.0 only
+    url: https://www.gnu.org/licenses/agpl-3.0.html
+  description: |
+    Bounded upload sessions for client-owned input
+    media. The current implementation accepts image bytes only. A completed
+    session returns a stable Artifact ID that can be referenced by any Media2API
+    Client Protocol; bytes are never placed in PostgreSQL or ordinary logs.
+servers:
+  - url: /
+tags:
+  - name: Ingress
+    description: Create, inspect, and complete Input Artifact upload sessions
+paths:
+  /v1/artifacts/ingress:
+    post:
+      operationId: createArtifactIngressSession
+      summary: Reserve an Input Artifact upload session
+      description: |
+        Each POST creates a new upload session. The returned Artifact ID is
+        reserved before any bytes are uploaded.
+      tags: [Ingress]
+      security:
+        - ClientKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIngressRequest'
+      responses:
+        '201':
+          description: New upload session
+          headers:
+            Location:
+              $ref: '#/components/headers/SessionLocation'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressSessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/artifacts/ingress/{session_id}:
+    get:
+      operationId: getArtifactIngressSession
+      summary: Inspect an upload session
+      tags: [Ingress]
+      security:
+        - ClientKey: []
+      parameters:
+        - $ref: '#/components/parameters/SessionID'
+      responses:
+        '200':
+          description: Current upload session state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressSessionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Expired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/artifacts/ingress/{session_id}/content:
+    put:
+      operationId: uploadArtifactIngressContent
+      summary: Upload the session content
+      description: |
+        Send the complete body once. For `raw`, the body is the media bytes;
+        for `base64`, it is standard padded Base64 text. The server decodes,
+        hashes, validates, and publishes the Artifact atomically. The same
+        completed session may be replayed with identical bytes.
+      tags: [Ingress]
+      security:
+        - ClientKey: []
+      parameters:
+        - $ref: '#/components/parameters/SessionID'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+          text/plain:
+            schema:
+              type: string
+              format: byte
+      responses:
+        '200':
+          description: Uploaded and verified session, or an identical replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngressSessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Expired'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  securitySchemes:
+    ClientKey:
+      type: http
+      scheme: bearer
+      bearerFormat: m2a_live_...
+  parameters:
+    SessionID:
+      name: session_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^ing_[0-9A-HJKMNP-TV-Z]{26}$'
+        example: ing_01K3KGR6A00000000000000002
+  headers:
+    SessionLocation:
+      description: Canonical URL for the upload session
+      schema:
+        type: string
+  schemas:
+    CreateIngressRequest:
+      type: object
+      additionalProperties: false
+      required: [media_kind, media_type, encoding]
+      properties:
+        media_kind:
+          type: string
+          enum: [image]
+          description: Image-only in the current MVP; video ingress is a later extension
+        media_type:
+          type: string
+          pattern: '^image/[A-Za-z0-9.+-]+$'
+          maxLength: 128
+          example: image/png
+          description: Currently supported image/png, image/jpeg, image/gif, and image/webp inputs
+        encoding:
+          type: string
+          enum: [raw, base64]
+          description: Whether the upload body contains raw bytes or Base64 text
+    IngressSessionResponse:
+      type: object
+      required:
+        - object
+        - session
+      properties:
+        object:
+          type: string
+          enum: [artifact_ingress_session]
+        session:
+          $ref: '#/components/schemas/IngressSession'
+    IngressSession:
+      type: object
+      required:
+        - session_id
+        - artifact_id
+        - status
+        - encoding
+        - media_kind
+        - media_type
+        - max_bytes
+        - expires_at
+        - artifact_expires_at
+        - upload_url
+      properties:
+        session_id:
+          type: string
+          pattern: '^ing_[0-9A-HJKMNP-TV-Z]{26}$'
+        artifact_id:
+          type: string
+          pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$'
+        status:
+          type: string
+          enum: [OPEN, RECEIVING, VERIFYING, COMPLETED, FAILED, EXPIRED]
+        encoding:
+          type: string
+          enum: [RAW, BASE64]
+        media_kind:
+          type: string
+          enum: [image]
+        media_type:
+          type: string
+          pattern: '^image/[A-Za-z0-9.+-]+$'
+        max_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+        width:
+          type: integer
+          minimum: 1
+        height:
+          type: integer
+          minimum: 1
+        checksum_sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        expires_at:
+          type: string
+          format: date-time
+        artifact_expires_at:
+          type: string
+          format: date-time
+        upload_url:
+          type: string
+    ErrorResponse:
+      type: object
+      required: [error, request_id]
+      properties:
+        error:
+          $ref: '#/components/schemas/PublicError'
+        request_id:
+          type: string
+    PublicError:
+      type: object
+      required: [code, message, type]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        type:
+          type: string
+        param:
+          type: string
+        retryable:
+          type: boolean
+        retry_after_seconds:
+          type: integer
+          minimum: 0
+  responses:
+    BadRequest:
+      description: Malformed request or invalid upload body
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing, invalid, or disabled Client Key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Concurrent session state or conflicting completed content
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Expired:
+      description: Upload session has expired
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooLarge:
+      description: JSON or decoded media body exceeds a configured byte bound
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unprocessable:
+      description: Media is empty, unsupported, or fails image validation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Session is absent or not visible to this Client Key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: Unexpected Media2API failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: Artifact storage or process capacity is temporarily unavailable
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'

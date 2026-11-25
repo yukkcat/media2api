@@ -1,0 +1,970 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "qwen-native-images",
+  "name": "千问 · DashScope 原生",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "DashScope 原生生图与参考图编辑；同步及异步任务统一经过图片中间态。",
+    "audience": "千问 · DashScope 原生",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "DashScope 多模态 JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、参考图编辑、同步及异步任务"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/api/v1"
+      },
+      {
+        "name": "调用格式",
+        "value": "model + input.messages + parameters。Key 允许调用格式，渠道独立选择协议。千问的 OpenAI 兼容格式是另一个插件。"
+      },
+      {
+        "name": "渠道同步／异步",
+        "value": "渠道默认同步调用；在渠道凭据 JSON 的 headers 中配置 X-DashScope-Async: enable，改用原生异步提交并由后台查询。调用方使用同步还是异步入口，与渠道选择独立。"
+      },
+      {
+        "name": "异步渠道凭据示例",
+        "value": "{\"api_key\":\"YOUR_PROVIDER_KEY\",\"headers\":{\"X-DashScope-Async\":\"enable\"} }"
+      },
+      {
+        "name": "中间态",
+        "value": "提示词、参考图、张数、尺寸、负向提示词、种子进入通用字段。专属参数同协议还原；跨协议没有对应项时省略并记录。模型和参数范围由上游判断。"
+      },
+      {
+        "name": "默认张数",
+        "value": "本格式省略 parameters.n 时默认 1 张，接入时冻结用于额度预留；跨协议没有数量要求时显式请求 1 张。"
+      },
+      {
+        "name": "异步恢复",
+        "value": "保存 task_id 后持续查询；提交结果不明且没有 task_id 时进入核对，不自动重发。平台查询使用平台任务 ID、同一 Key 和同一协议。"
+      },
+      {
+        "name": "范围与测试",
+        "value": "当前接入新版 DashScope 同步和异步图片接口。官方图片任务文档提供提交、GET 查询和 CANCELED 结果状态，但没有可调用的客户端取消操作；平台不会伪造 DELETE/取消请求，远程取消明确返回不支持。旧版 text2image/image-synthesis、SSE 和回调未接入。2026-09-28 核对官方文档；使用模拟上游测试，真实供应商出图留待统一验证。"
+      }
+    ],
+    "models": [
+      {
+        "id": "qwen-image-3.0-pro",
+        "label": "qwen-image-3.0-pro",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1280x1280",
+            "options": [
+              {
+                "value": "1280x1280",
+                "label": "1280x1280"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "文生图参考模型；不作为运行时白名单。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "同步文生图",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/qwen-native/v1/services/aigc/multimodal-generation/generation"
+          },
+          {
+            "name": "鉴权",
+            "value": "Authorization: Bearer \u003cKey\u003e；Content-Type: application/json。调用平台使用平台 Key；调用厂商使用对应地域的百炼 Key。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string。调用平台填对外模型 ID，渠道模型映射决定上游模型。"
+          },
+          {
+            "name": "input.messages",
+            "value": "一个 role=user 消息，content 中一个 text；编辑可含有序 image 参考图。"
+          },
+          {
+            "name": "image",
+            "value": "HTTPS URL 或 Base64 Data URI；平台先验证并保存为素材，再从中间态构建上游输入。"
+          },
+          {
+            "name": "parameters.n",
+            "value": "正整数，默认 1。仅进行结构和资源额度校验；模型支持数量由上游判断。"
+          },
+          {
+            "name": "parameters.size",
+            "value": "WIDTH*HEIGHT，例如 1536*1024；同协议保留原值，跨协议按中间态比例与分辨率近似转换。"
+          },
+          {
+            "name": "parameters.negative_prompt / seed",
+            "value": "负向提示词和整数种子进入通用中间态，保留空字符串和 0。"
+          },
+          {
+            "name": "parameters.prompt_extend / watermark",
+            "value": "提示词改写、水印选项进入本协议扩展，同协议还原，保留显式 false。"
+          },
+          {
+            "name": "其他参数",
+            "value": "未知专属选项同协议保留，跨协议省略。千问 prompt_extend_mode / enable_thinking 同样保留；SSE 和 enable_interleave=true 不在本次基础图片范围。"
+          },
+          {
+            "name": "响应",
+            "value": "output.choices[].message.content[].image；平台返回已保存图片的访问地址，需要可用的签名对象存储。同协议保留 usage 等非媒体元数据。"
+          }
+        ],
+        "links": [
+          {
+            "label": "千问原生同步与异步官方接口",
+            "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "同步参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/qwen-native/v1/services/aigc/multimodal-generation/generation"
+          },
+          {
+            "name": "鉴权",
+            "value": "Authorization: Bearer \u003cKey\u003e；Content-Type: application/json。调用平台使用平台 Key；调用厂商使用对应地域的百炼 Key。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string。调用平台填对外模型 ID，渠道模型映射决定上游模型。"
+          },
+          {
+            "name": "input.messages",
+            "value": "一个 role=user 消息，content 中一个 text；编辑可含有序 image 参考图。"
+          },
+          {
+            "name": "image",
+            "value": "HTTPS URL 或 Base64 Data URI；平台先验证并保存为素材，再从中间态构建上游输入。"
+          },
+          {
+            "name": "parameters.n",
+            "value": "正整数，默认 1。仅进行结构和资源额度校验；模型支持数量由上游判断。"
+          },
+          {
+            "name": "parameters.size",
+            "value": "WIDTH*HEIGHT，例如 1536*1024；同协议保留原值，跨协议按中间态比例与分辨率近似转换。"
+          },
+          {
+            "name": "parameters.negative_prompt / seed",
+            "value": "负向提示词和整数种子进入通用中间态，保留空字符串和 0。"
+          },
+          {
+            "name": "parameters.prompt_extend / watermark",
+            "value": "提示词改写、水印选项进入本协议扩展，同协议还原，保留显式 false。"
+          },
+          {
+            "name": "其他参数",
+            "value": "未知专属选项同协议保留，跨协议省略。千问 prompt_extend_mode / enable_thinking 同样保留；SSE 和 enable_interleave=true 不在本次基础图片范围。"
+          },
+          {
+            "name": "响应",
+            "value": "output.choices[].message.content[].image；平台返回已保存图片的访问地址，需要可用的签名对象存储。同协议保留 usage 等非媒体元数据。"
+          }
+        ],
+        "links": [
+          {
+            "label": "千问原生同步与异步官方接口",
+            "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+          }
+        ]
+      },
+      {
+        "id": "submit",
+        "label": "提交异步任务",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/qwen-native/v1/services/aigc/image-generation/generation"
+          },
+          {
+            "name": "鉴权",
+            "value": "Authorization: Bearer \u003cKey\u003e；Content-Type: application/json。调用平台使用平台 Key；调用厂商使用对应地域的百炼 Key。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string。调用平台填对外模型 ID，渠道模型映射决定上游模型。"
+          },
+          {
+            "name": "input.messages",
+            "value": "一个 role=user 消息，content 中一个 text；编辑可含有序 image 参考图。"
+          },
+          {
+            "name": "image",
+            "value": "HTTPS URL 或 Base64 Data URI；平台先验证并保存为素材，再从中间态构建上游输入。"
+          },
+          {
+            "name": "parameters.n",
+            "value": "正整数，默认 1。仅进行结构和资源额度校验；模型支持数量由上游判断。"
+          },
+          {
+            "name": "parameters.size",
+            "value": "WIDTH*HEIGHT，例如 1536*1024；同协议保留原值，跨协议按中间态比例与分辨率近似转换。"
+          },
+          {
+            "name": "parameters.negative_prompt / seed",
+            "value": "负向提示词和整数种子进入通用中间态，保留空字符串和 0。"
+          },
+          {
+            "name": "parameters.prompt_extend / watermark",
+            "value": "提示词改写、水印选项进入本协议扩展，同协议还原，保留显式 false。"
+          },
+          {
+            "name": "其他参数",
+            "value": "未知专属选项同协议保留，跨协议省略。千问 prompt_extend_mode / enable_thinking 同样保留；SSE 和 enable_interleave=true 不在本次基础图片范围。"
+          },
+          {
+            "name": "响应",
+            "value": "output.choices[].message.content[].image；平台返回已保存图片的访问地址，需要可用的签名对象存储。同协议保留 usage 等非媒体元数据。"
+          },
+          {
+            "name": "异步请求头",
+            "value": "必须携带 X-DashScope-Async: enable；返回 output.task_id 和 task_status。请求体与同步入口相同。"
+          }
+        ],
+        "links": [
+          {
+            "label": "千问原生同步与异步官方接口",
+            "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+          }
+        ]
+      },
+      {
+        "id": "poll",
+        "label": "查询异步结果",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "GET https://your-media2api.example.com/protocols/qwen-native/v1/tasks/{task_id}"
+          },
+          {
+            "name": "请求头与请求体",
+            "value": "Authorization: Bearer \u003c提交时使用的 Key\u003e；无请求体，不需要 X-DashScope-Async。"
+          },
+          {
+            "name": "task_id",
+            "value": "使用提交返回的任务 ID；平台任务与供应商任务 ID 不可混用。"
+          },
+          {
+            "name": "output.task_status",
+            "value": "PENDING / RUNNING 表示处理中；SUCCEEDED 后读取 choices 中的图片；FAILED / CANCELED 表示终止；UNKNOWN 表示无法确认，不能盲目重新提交。"
+          },
+          {
+            "name": "结果",
+            "value": "成功包含 output.task_id、task_status、choices[].message.content[].image。平台仅返回已验证、已保存的图片，不暴露供应商临时地址。"
+          }
+        ],
+        "links": [
+          {
+            "label": "千问原生同步与异步官方接口",
+            "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "同步文生图",
+        "description": "替换地址、Key 和模型；参考图地址为占位示例。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/qwen-native/v1/services/aigc/multimodal-generation/generation",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "input": {
+                "messages": [
+                  {
+                    "content": [
+                      {
+                        "text": "画一只蓝色陶瓷杯"
+                      }
+                    ],
+                    "role": "user"
+                  }
+                ]
+              },
+              "model": "your-public-image-model",
+              "parameters": {
+                "n": 1,
+                "seed": 0,
+                "size": "1280*1280",
+                "watermark": false
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "size_star",
+            "target": "body",
+            "path": [
+              "parameters",
+              "size"
+            ]
+          }
+        ],
+        "response": {
+          "output": {
+            "choices": [
+              {
+                "finish_reason": "stop",
+                "message": {
+                  "content": [
+                    {
+                      "image": "https://image-host.example/result.png"
+                    }
+                  ],
+                  "role": "assistant"
+                }
+              }
+            ]
+          }
+        },
+        "response_note": "图片从结果中间态和已验证的平台素材重建。"
+      },
+      {
+        "id": "edit",
+        "label": "同步参考图编辑",
+        "description": "替换地址、Key 和模型；参考图地址为占位示例。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/qwen-native/v1/services/aigc/multimodal-generation/generation",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "input": {
+                "messages": [
+                  {
+                    "content": [
+                      {
+                        "text": "画一只蓝色陶瓷杯"
+                      },
+                      {
+                        "image": "https://your-image-host.example/reference.png"
+                      }
+                    ],
+                    "role": "user"
+                  }
+                ]
+              },
+              "model": "your-public-image-model",
+              "parameters": {
+                "n": 1,
+                "seed": 0,
+                "size": "1280*1280",
+                "watermark": false
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "size_star",
+            "target": "body",
+            "path": [
+              "parameters",
+              "size"
+            ]
+          }
+        ],
+        "response": {
+          "output": {
+            "choices": [
+              {
+                "finish_reason": "stop",
+                "message": {
+                  "content": [
+                    {
+                      "image": "https://image-host.example/result.png"
+                    }
+                  ],
+                  "role": "assistant"
+                }
+              }
+            ]
+          }
+        },
+        "response_note": "图片从结果中间态和已验证的平台素材重建。"
+      },
+      {
+        "id": "submit",
+        "label": "提交异步任务",
+        "description": "替换地址、Key 和模型；参考图地址为占位示例。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/qwen-native/v1/services/aigc/image-generation/generation",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json",
+            "X-DashScope-Async": "enable"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "input": {
+                "messages": [
+                  {
+                    "content": [
+                      {
+                        "text": "画一只蓝色陶瓷杯"
+                      }
+                    ],
+                    "role": "user"
+                  }
+                ]
+              },
+              "model": "your-public-image-model",
+              "parameters": {
+                "n": 1,
+                "seed": 0,
+                "size": "1280*1280",
+                "watermark": false
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "size_star",
+            "target": "body",
+            "path": [
+              "parameters",
+              "size"
+            ]
+          }
+        ],
+        "response": {
+          "output": {
+            "task_id": "RETURNED_TASK_ID",
+            "task_status": "PENDING"
+          }
+        },
+        "response_note": "保存返回 task_id；GET https://your-media2api.example.com/protocols/qwen-native/v1/tasks/{task_id} 查询，使用相同的 Bearer Key。异步响应尚未包含图片。"
+      }
+    ],
+    "links": [
+      {
+        "label": "千问原生同步与异步官方接口",
+        "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "DashScope 原生生图与参考图编辑；同步及异步任务统一经过图片中间态。",
+    "audience": "千问 · DashScope 原生",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "DashScope 多模态 JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、参考图编辑、同步及异步任务"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/api/v1"
+      },
+      {
+        "name": "调用格式",
+        "value": "model + input.messages + parameters。Key 允许调用格式，渠道独立选择协议。千问的 OpenAI 兼容格式是另一个插件。"
+      },
+      {
+        "name": "渠道同步／异步",
+        "value": "渠道默认同步调用；在渠道凭据 JSON 的 headers 中配置 X-DashScope-Async: enable，改用原生异步提交并由后台查询。调用方使用同步还是异步入口，与渠道选择独立。"
+      },
+      {
+        "name": "异步渠道凭据示例",
+        "value": "{\"api_key\":\"YOUR_PROVIDER_KEY\",\"headers\":{\"X-DashScope-Async\":\"enable\"} }"
+      },
+      {
+        "name": "中间态",
+        "value": "提示词、参考图、张数、尺寸、负向提示词、种子进入通用字段。专属参数同协议还原；跨协议没有对应项时省略并记录。模型和参数范围由上游判断。"
+      },
+      {
+        "name": "默认张数",
+        "value": "本格式省略 parameters.n 时默认 1 张，接入时冻结用于额度预留；跨协议没有数量要求时显式请求 1 张。"
+      },
+      {
+        "name": "异步恢复",
+        "value": "保存 task_id 后持续查询；提交结果不明且没有 task_id 时进入核对，不自动重发。平台查询使用平台任务 ID、同一 Key 和同一协议。"
+      },
+      {
+        "name": "范围与测试",
+        "value": "当前接入新版 DashScope 同步和异步图片接口。官方图片任务文档提供提交、GET 查询和 CANCELED 结果状态，但没有可调用的客户端取消操作；平台不会伪造 DELETE/取消请求，远程取消明确返回不支持。旧版 text2image/image-synthesis、SSE 和回调未接入。2026-09-28 核对官方文档；使用模拟上游测试，真实供应商出图留待统一验证。"
+      }
+    ],
+    "models": [
+      {
+        "id": "qwen-image-3.0-pro",
+        "label": "qwen-image-3.0-pro",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1280x1280",
+            "options": [
+              {
+                "value": "1280x1280",
+                "label": "1280x1280"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "文生图参考模型；不作为运行时白名单。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "同步文生图",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
+          },
+          {
+            "name": "鉴权",
+            "value": "Authorization: Bearer \u003cKey\u003e；Content-Type: application/json。调用平台使用平台 Key；调用厂商使用对应地域的百炼 Key。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string。调用平台填对外模型 ID，渠道模型映射决定上游模型。"
+          },
+          {
+            "name": "input.messages",
+            "value": "一个 role=user 消息，content 中一个 text；编辑可含有序 image 参考图。"
+          },
+          {
+            "name": "image",
+            "value": "HTTPS URL 或 Base64 Data URI；平台先验证并保存为素材，再从中间态构建上游输入。"
+          },
+          {
+            "name": "parameters.n",
+            "value": "正整数，默认 1。仅进行结构和资源额度校验；模型支持数量由上游判断。"
+          },
+          {
+            "name": "parameters.size",
+            "value": "WIDTH*HEIGHT，例如 1536*1024；同协议保留原值，跨协议按中间态比例与分辨率近似转换。"
+          },
+          {
+            "name": "parameters.negative_prompt / seed",
+            "value": "负向提示词和整数种子进入通用中间态，保留空字符串和 0。"
+          },
+          {
+            "name": "parameters.prompt_extend / watermark",
+            "value": "提示词改写、水印选项进入本协议扩展，同协议还原，保留显式 false。"
+          },
+          {
+            "name": "其他参数",
+            "value": "未知专属选项同协议保留，跨协议省略。千问 prompt_extend_mode / enable_thinking 同样保留；SSE 和 enable_interleave=true 不在本次基础图片范围。"
+          },
+          {
+            "name": "响应",
+            "value": "output.choices[].message.content[].image；平台返回已保存图片的访问地址，需要可用的签名对象存储。同协议保留 usage 等非媒体元数据。"
+          }
+        ],
+        "links": [
+          {
+            "label": "千问原生同步与异步官方接口",
+            "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "同步参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
+          },
+          {
+            "name": "鉴权",
+            "value": "Authorization: Bearer \u003cKey\u003e；Content-Type: application/json。调用平台使用平台 Key；调用厂商使用对应地域的百炼 Key。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string。调用平台填对外模型 ID，渠道模型映射决定上游模型。"
+          },
+          {
+            "name": "input.messages",
+            "value": "一个 role=user 消息，content 中一个 text；编辑可含有序 image 参考图。"
+          },
+          {
+            "name": "image",
+            "value": "HTTPS URL 或 Base64 Data URI；平台先验证并保存为素材，再从中间态构建上游输入。"
+          },
+          {
+            "name": "parameters.n",
+            "value": "正整数，默认 1。仅进行结构和资源额度校验；模型支持数量由上游判断。"
+          },
+          {
+            "name": "parameters.size",
+            "value": "WIDTH*HEIGHT，例如 1536*1024；同协议保留原值，跨协议按中间态比例与分辨率近似转换。"
+          },
+          {
+            "name": "parameters.negative_prompt / seed",
+            "value": "负向提示词和整数种子进入通用中间态，保留空字符串和 0。"
+          },
+          {
+            "name": "parameters.prompt_extend / watermark",
+            "value": "提示词改写、水印选项进入本协议扩展，同协议还原，保留显式 false。"
+          },
+          {
+            "name": "其他参数",
+            "value": "未知专属选项同协议保留，跨协议省略。千问 prompt_extend_mode / enable_thinking 同样保留；SSE 和 enable_interleave=true 不在本次基础图片范围。"
+          },
+          {
+            "name": "响应",
+            "value": "output.choices[].message.content[].image；平台返回已保存图片的访问地址，需要可用的签名对象存储。同协议保留 usage 等非媒体元数据。"
+          }
+        ],
+        "links": [
+          {
+            "label": "千问原生同步与异步官方接口",
+            "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+          }
+        ]
+      },
+      {
+        "id": "submit",
+        "label": "提交异步任务",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/image-generation/generation"
+          },
+          {
+            "name": "鉴权",
+            "value": "Authorization: Bearer \u003cKey\u003e；Content-Type: application/json。调用平台使用平台 Key；调用厂商使用对应地域的百炼 Key。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string。调用平台填对外模型 ID，渠道模型映射决定上游模型。"
+          },
+          {
+            "name": "input.messages",
+            "value": "一个 role=user 消息，content 中一个 text；编辑可含有序 image 参考图。"
+          },
+          {
+            "name": "image",
+            "value": "HTTPS URL 或 Base64 Data URI；平台先验证并保存为素材，再从中间态构建上游输入。"
+          },
+          {
+            "name": "parameters.n",
+            "value": "正整数，默认 1。仅进行结构和资源额度校验；模型支持数量由上游判断。"
+          },
+          {
+            "name": "parameters.size",
+            "value": "WIDTH*HEIGHT，例如 1536*1024；同协议保留原值，跨协议按中间态比例与分辨率近似转换。"
+          },
+          {
+            "name": "parameters.negative_prompt / seed",
+            "value": "负向提示词和整数种子进入通用中间态，保留空字符串和 0。"
+          },
+          {
+            "name": "parameters.prompt_extend / watermark",
+            "value": "提示词改写、水印选项进入本协议扩展，同协议还原，保留显式 false。"
+          },
+          {
+            "name": "其他参数",
+            "value": "未知专属选项同协议保留，跨协议省略。千问 prompt_extend_mode / enable_thinking 同样保留；SSE 和 enable_interleave=true 不在本次基础图片范围。"
+          },
+          {
+            "name": "响应",
+            "value": "output.choices[].message.content[].image；平台返回已保存图片的访问地址，需要可用的签名对象存储。同协议保留 usage 等非媒体元数据。"
+          },
+          {
+            "name": "异步请求头",
+            "value": "必须携带 X-DashScope-Async: enable；返回 output.task_id 和 task_status。请求体与同步入口相同。"
+          }
+        ],
+        "links": [
+          {
+            "label": "千问原生同步与异步官方接口",
+            "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+          }
+        ]
+      },
+      {
+        "id": "poll",
+        "label": "查询异步结果",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "GET https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/api/v1/tasks/{task_id}"
+          },
+          {
+            "name": "请求头与请求体",
+            "value": "Authorization: Bearer \u003c提交时使用的 Key\u003e；无请求体，不需要 X-DashScope-Async。"
+          },
+          {
+            "name": "task_id",
+            "value": "使用提交返回的任务 ID；平台任务与供应商任务 ID 不可混用。"
+          },
+          {
+            "name": "output.task_status",
+            "value": "PENDING / RUNNING 表示处理中；SUCCEEDED 后读取 choices 中的图片；FAILED / CANCELED 表示终止；UNKNOWN 表示无法确认，不能盲目重新提交。"
+          },
+          {
+            "name": "结果",
+            "value": "成功包含 output.task_id、task_status、choices[].message.content[].image。平台仅返回已验证、已保存的图片，不暴露供应商临时地址。"
+          }
+        ],
+        "links": [
+          {
+            "label": "千问原生同步与异步官方接口",
+            "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "同步文生图",
+        "description": "替换地址、Key 和模型；参考图地址为占位示例。",
+        "request": {
+          "endpoint": "https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+          "headers": {
+            "Authorization": "Bearer YOUR_PROVIDER_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "input": {
+                "messages": [
+                  {
+                    "content": [
+                      {
+                        "text": "画一只蓝色陶瓷杯"
+                      }
+                    ],
+                    "role": "user"
+                  }
+                ]
+              },
+              "model": "qwen-image-3.0-pro",
+              "parameters": {
+                "n": 1,
+                "seed": 0,
+                "size": "1280*1280",
+                "watermark": false
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "size_star",
+            "target": "body",
+            "path": [
+              "parameters",
+              "size"
+            ]
+          }
+        ],
+        "response": {
+          "output": {
+            "choices": [
+              {
+                "finish_reason": "stop",
+                "message": {
+                  "content": [
+                    {
+                      "image": "https://image-host.example/result.png"
+                    }
+                  ],
+                  "role": "assistant"
+                }
+              }
+            ]
+          }
+        },
+        "response_note": "图片从结果中间态和已验证的平台素材重建。"
+      },
+      {
+        "id": "edit",
+        "label": "同步参考图编辑",
+        "description": "替换地址、Key 和模型；参考图地址为占位示例。",
+        "request": {
+          "endpoint": "https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+          "headers": {
+            "Authorization": "Bearer YOUR_PROVIDER_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "input": {
+                "messages": [
+                  {
+                    "content": [
+                      {
+                        "text": "画一只蓝色陶瓷杯"
+                      },
+                      {
+                        "image": "https://your-image-host.example/reference.png"
+                      }
+                    ],
+                    "role": "user"
+                  }
+                ]
+              },
+              "model": "qwen-image-3.0-pro",
+              "parameters": {
+                "n": 1,
+                "seed": 0,
+                "size": "1280*1280",
+                "watermark": false
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "size_star",
+            "target": "body",
+            "path": [
+              "parameters",
+              "size"
+            ]
+          }
+        ],
+        "response": {
+          "output": {
+            "choices": [
+              {
+                "finish_reason": "stop",
+                "message": {
+                  "content": [
+                    {
+                      "image": "https://image-host.example/result.png"
+                    }
+                  ],
+                  "role": "assistant"
+                }
+              }
+            ]
+          }
+        },
+        "response_note": "图片从结果中间态和已验证的平台素材重建。"
+      },
+      {
+        "id": "submit",
+        "label": "提交异步任务",
+        "description": "替换地址、Key 和模型；参考图地址为占位示例。",
+        "request": {
+          "endpoint": "https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/image-generation/generation",
+          "headers": {
+            "Authorization": "Bearer YOUR_PROVIDER_KEY",
+            "Content-Type": "application/json",
+            "X-DashScope-Async": "enable"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "input": {
+                "messages": [
+                  {
+                    "content": [
+                      {
+                        "text": "画一只蓝色陶瓷杯"
+                      }
+                    ],
+                    "role": "user"
+                  }
+                ]
+              },
+              "model": "qwen-image-3.0-pro",
+              "parameters": {
+                "n": 1,
+                "seed": 0,
+                "size": "1280*1280",
+                "watermark": false
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "size_star",
+            "target": "body",
+            "path": [
+              "parameters",
+              "size"
+            ]
+          }
+        ],
+        "response": {
+          "output": {
+            "task_id": "RETURNED_TASK_ID",
+            "task_status": "PENDING"
+          }
+        },
+        "response_note": "保存返回 task_id；GET https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/api/v1/tasks/{task_id} 查询，使用相同的 Bearer Key。异步响应尚未包含图片。"
+      }
+    ],
+    "links": [
+      {
+        "label": "千问原生同步与异步官方接口",
+        "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-0ec2f025d0f96213892db9bf4d0f4915e899e1bf41d2de9d81c666742d343ad0",
+    "executor": {
+      "id": "qwen-native-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-0ec2f025d0f96213892db9bf4d0f4915e899e1bf41d2de9d81c666742d343ad0",
+    "executor": {
+      "id": "qwen-native-images",
+      "version": "1.0.0"
+    }
+  }
+}

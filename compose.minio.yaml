@@ -1,0 +1,43 @@
+services:
+  minio:
+    build:
+      context: ./deploy/minio
+      args: {TOOL: minio}
+    profiles: [minio]
+    restart: unless-stopped
+    command: minio server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-media2api}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-media2api_dev_only}
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: [CMD, curl, -fsS, http://127.0.0.1:9000/minio/health/ready]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio-init:
+    build:
+      context: ./deploy/minio
+      args: {TOOL: mc}
+    profiles: [minio]
+    restart: "no"
+    entrypoint: [sh, -c]
+    command:
+      - >-
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" &&
+        mc mb --ignore-existing "local/$${OBJECT_STORE_BUCKET}"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-media2api}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-media2api_dev_only}
+      OBJECT_STORE_BUCKET: ${OBJECT_STORE_BUCKET:-media2api}
+    depends_on:
+      minio:
+        condition: service_healthy
+
+volumes:
+  minio-data:

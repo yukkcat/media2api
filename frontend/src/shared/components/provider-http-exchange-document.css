@@ -1,0 +1,9 @@
+.m2-provider-http-exchange { min-width:0; padding:16px 0; border-top:1px solid var(--m2-border); }
+.m2-provider-http-exchange-heading { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 16px; margin-bottom:12px; }
+.m2-provider-http-exchange-heading strong { font-size:13px; font-weight:600; }
+.m2-provider-http-exchange-heading span { color:var(--m2-muted); font-size:12px; overflow-wrap:anywhere; }
+.m2-provider-http-note { margin:0 0 8px; color:var(--m2-muted); font-size:12px; line-height:1.7; }
+.m2-undelivered-images { display:grid; justify-items:start; gap:8px; margin-top:12px; }
+.m2-undelivered-images h4 { margin:0; font-size:13px; }
+.m2-undelivered-images small { display:block; color:var(--m2-muted); }
+.m2-undelivered-images iframe { width:min(100%, 360px); height:200px; border:1px solid var(--m2-border); background:var(--m2-surface-sunken); }

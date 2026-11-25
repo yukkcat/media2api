@@ -1,0 +1,21 @@
+.m2-request-preview-summary { display:grid; gap:8px; min-width:0; padding:8px 8px 20px; }
+.m2-request-preview-summary > span { color:var(--m2-muted); font-size:12px; overflow-wrap:anywhere; }
+.m2-request-preview-summary > strong { color:var(--m2-ink); font-size:16px; font-weight:600; }
+.m2-request-preview-summary > code { color:var(--m2-ink-2); font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+.m2-request-preview-navigation { display:grid; min-width:0; gap:16px; }
+.m2-request-preview-document { display:grid; min-width:0; align-content:start; gap:20px; }
+.m2-request-preview-overview { display:grid; min-width:0; align-content:start; gap:20px; }
+.m2-request-preview-outcome { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px; border:1px solid var(--m2-border); border-radius:var(--m2-radius-small); background:var(--m2-surface-sunken); }
+.m2-request-preview-outcome > span { color:var(--m2-muted); font-size:12px; }
+.m2-request-preview-outcome > strong { color:var(--m2-ink); font-size:13px; font-weight:600; text-align:right; overflow-wrap:anywhere; }
+.m2-request-preview-outcome[data-state="success"] { border-color:color-mix(in srgb,var(--m2-positive) 42%,var(--m2-border)); }
+.m2-request-preview-outcome[data-state="success"] > strong { color:var(--m2-positive); }
+.m2-request-preview-outcome[data-state="error"] { border-color:color-mix(in srgb,var(--m2-danger) 42%,var(--m2-border)); }
+.m2-request-preview-outcome[data-state="error"] > strong { color:var(--m2-danger); }
+.m2-request-preview-overview-facts { display:grid; min-width:0; }
+.m2-request-preview-note { margin:0; color:var(--m2-muted); font-size:12px; line-height:1.7; }
+.m2-request-preview-facts { display:grid; gap:20px; margin:0; }
+.m2-request-preview-facts > div { display:grid; gap:8px; min-width:0; }
+.m2-request-preview-facts dt { color:var(--m2-muted); font-size:12px; }
+.m2-request-preview-facts dd { margin:0; color:var(--m2-ink); font-size:13px; line-height:1.7; overflow-wrap:anywhere; }
+.m2-request-preview-dialog .m2-plugin-code pre { max-height:none; white-space:pre-wrap; overflow-wrap:anywhere; }

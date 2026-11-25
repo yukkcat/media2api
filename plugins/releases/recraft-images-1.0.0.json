@@ -1,0 +1,510 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "recraft-images",
+  "name": "Recraft",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "当前官方图片接口，经图片中间态进行双向转换。",
+    "audience": "Recraft",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "Recraft V4.1 JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "同步生图、图生图、风格参考（栅格图片）"
+      },
+      {
+        "name": "转换",
+        "value": "Key 选择可调用格式，渠道独立选择上游协议。所有请求和结果经过中间态；同协议保留原生选项，跨协议转换通用字段并省略无对应的可选参数。模型、尺寸和张数的支持范围由上游判断。"
+      },
+      {
+        "name": "验证范围",
+        "value": "依据官方文档核对于 2026-09-28；使用模拟上游验证，尚未进行真实付费调用。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://external.api.recraft.ai/v1"
+      },
+      {
+        "name": "平台模型",
+        "value": "Recraft model / Firefly modelId 填平台对外模型 ID；模型最终由渠道路由。平台使用 Bearer Key，Firefly 保留 x-model-version: image5。"
+      }
+    ],
+    "models": [
+      {
+        "id": "recraftv4_1",
+        "label": "recraftv4_1",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1536x1024",
+            "options": [
+              {
+                "value": "1536x1024",
+                "label": "1536x1024"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "模型名用于示例，不构成运行时白名单。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/recraft/v1/images/generations"
+          },
+          {
+            "name": "model / prompt / n",
+            "value": "模型、提示词、张数。model 可省略以使用官方默认模型名对应的平台模型；推荐明确填写。"
+          },
+          {
+            "name": "size",
+            "value": "WxH 像素或 w:h 比例。像素及可识别比例进入中间态；同协议保留原值。"
+          },
+          {
+            "name": "random_seed / image_format",
+            "value": "随机种子；栅格格式 png / webp。可转换为通用种子和图片 MIME。"
+          },
+          {
+            "name": "style / style_id / style_match / controls",
+            "value": "原生风格与控制选项存入 Recraft 扩展；同协议还原。style_id 由供应商账号管理，跨渠道需确保目标账号可以访问。"
+          },
+          {
+            "name": "style_reference_urls",
+            "value": "JSON 风格参考图片数组，URL 或 Data URL；先存入平台图片资产。同协议恢复风格用途，跨协议仅作为普通参考图。"
+          },
+          {
+            "name": "返回",
+            "value": "url / b64_json 从平台已验证图片重建。此阶段未接 response_format=multipart、SVG 矢量输出、创建风格及旧版专用编辑接口。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Recraft 官方接口",
+            "url": "https://www.recraft.ai/docs/api-reference/endpoints"
+          },
+          {
+            "label": "图片输入与结果",
+            "url": "https://www.recraft.ai/docs/api-reference/image-inputs-and-results"
+          },
+          {
+            "label": "Recraft V4.1",
+            "url": "https://www.recraft.ai/docs/api-reference/models/recraft-v4-1"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/recraft/v1/images/imageToImage"
+          },
+          {
+            "name": "model / prompt / n",
+            "value": "模型、提示词、张数。model 可省略以使用官方默认模型名对应的平台模型；推荐明确填写。"
+          },
+          {
+            "name": "random_seed / image_format",
+            "value": "随机种子；栅格格式 png / webp。可转换为通用种子和图片 MIME。"
+          },
+          {
+            "name": "style / style_id / style_match / controls",
+            "value": "原生风格与控制选项存入 Recraft 扩展；同协议还原。style_id 由供应商账号管理，跨渠道需确保目标账号可以访问。"
+          },
+          {
+            "name": "style_reference_urls",
+            "value": "JSON 风格参考图片数组，URL 或 Data URL；先存入平台图片资产。同协议恢复风格用途，跨协议仅作为普通参考图。"
+          },
+          {
+            "name": "返回",
+            "value": "url / b64_json 从平台已验证图片重建。此阶段未接 response_format=multipart、SVG 矢量输出、创建风格及旧版专用编辑接口。"
+          },
+          {
+            "name": "image_url / strength",
+            "value": "输入图片与变化强度。官方 strength 为必填；跨协议没有对应值时使用 0.5。支持 JSON，以及 multipart 的 image 文件，其他参数相同。"
+          },
+          {
+            "name": "转换",
+            "value": "参考图字节进入平台图片资产。跨协议不保留专用风格语义。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Recraft 官方接口",
+            "url": "https://www.recraft.ai/docs/api-reference/endpoints"
+          },
+          {
+            "label": "图片输入与结果",
+            "url": "https://www.recraft.ai/docs/api-reference/image-inputs-and-results"
+          },
+          {
+            "label": "Recraft V4.1",
+            "url": "https://www.recraft.ai/docs/api-reference/models/recraft-v4-1"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/recraft/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image_format": "png",
+              "model": "image-pro",
+              "n": 1,
+              "prompt": "一只在窗边晒太阳的橘猫",
+              "response_format": "url",
+              "size": "1536x1024"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1780000000,
+          "data": [
+            {
+              "url": "https://image-host.example/result.png"
+            }
+          ]
+        },
+        "response_note": ""
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/recraft/v1/images/imageToImage",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image_format": "png",
+              "image_url": "https://your-image-host.example/reference.png",
+              "model": "image-pro",
+              "n": 1,
+              "prompt": "一只在窗边晒太阳的橘猫",
+              "response_format": "url",
+              "strength": 0.5
+            }
+          }
+        },
+        "response": {
+          "created": 1780000000,
+          "data": [
+            {
+              "url": "https://image-host.example/result.png"
+            }
+          ]
+        },
+        "response_note": ""
+      }
+    ],
+    "links": [
+      {
+        "label": "Recraft 官方接口",
+        "url": "https://www.recraft.ai/docs/api-reference/endpoints"
+      },
+      {
+        "label": "图片输入与结果",
+        "url": "https://www.recraft.ai/docs/api-reference/image-inputs-and-results"
+      },
+      {
+        "label": "Recraft V4.1",
+        "url": "https://www.recraft.ai/docs/api-reference/models/recraft-v4-1"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "当前官方图片接口，经图片中间态进行双向转换。",
+    "audience": "Recraft",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "Recraft V4.1 JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "同步生图、图生图、风格参考（栅格图片）"
+      },
+      {
+        "name": "转换",
+        "value": "Key 选择可调用格式，渠道独立选择上游协议。所有请求和结果经过中间态；同协议保留原生选项，跨协议转换通用字段并省略无对应的可选参数。模型、尺寸和张数的支持范围由上游判断。"
+      },
+      {
+        "name": "验证范围",
+        "value": "依据官方文档核对于 2026-09-28；使用模拟上游验证，尚未进行真实付费调用。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://external.api.recraft.ai/v1"
+      }
+    ],
+    "models": [
+      {
+        "id": "recraftv4_1",
+        "label": "recraftv4_1",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1536x1024",
+            "options": [
+              {
+                "value": "1536x1024",
+                "label": "1536x1024"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "模型名用于示例，不构成运行时白名单。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://external.api.recraft.ai/v1/images/generations"
+          },
+          {
+            "name": "model / prompt / n",
+            "value": "模型、提示词、张数。model 可省略以使用官方默认模型名对应的平台模型；推荐明确填写。"
+          },
+          {
+            "name": "size",
+            "value": "WxH 像素或 w:h 比例。像素及可识别比例进入中间态；同协议保留原值。"
+          },
+          {
+            "name": "random_seed / image_format",
+            "value": "随机种子；栅格格式 png / webp。可转换为通用种子和图片 MIME。"
+          },
+          {
+            "name": "style / style_id / style_match / controls",
+            "value": "原生风格与控制选项存入 Recraft 扩展；同协议还原。style_id 由供应商账号管理，跨渠道需确保目标账号可以访问。"
+          },
+          {
+            "name": "style_reference_urls",
+            "value": "JSON 风格参考图片数组，URL 或 Data URL；先存入平台图片资产。同协议恢复风格用途，跨协议仅作为普通参考图。"
+          },
+          {
+            "name": "返回",
+            "value": "url / b64_json 从平台已验证图片重建。此阶段未接 response_format=multipart、SVG 矢量输出、创建风格及旧版专用编辑接口。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Recraft 官方接口",
+            "url": "https://www.recraft.ai/docs/api-reference/endpoints"
+          },
+          {
+            "label": "图片输入与结果",
+            "url": "https://www.recraft.ai/docs/api-reference/image-inputs-and-results"
+          },
+          {
+            "label": "Recraft V4.1",
+            "url": "https://www.recraft.ai/docs/api-reference/models/recraft-v4-1"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://external.api.recraft.ai/v1/images/imageToImage"
+          },
+          {
+            "name": "model / prompt / n",
+            "value": "模型、提示词、张数。model 可省略以使用官方默认模型名对应的平台模型；推荐明确填写。"
+          },
+          {
+            "name": "random_seed / image_format",
+            "value": "随机种子；栅格格式 png / webp。可转换为通用种子和图片 MIME。"
+          },
+          {
+            "name": "style / style_id / style_match / controls",
+            "value": "原生风格与控制选项存入 Recraft 扩展；同协议还原。style_id 由供应商账号管理，跨渠道需确保目标账号可以访问。"
+          },
+          {
+            "name": "style_reference_urls",
+            "value": "JSON 风格参考图片数组，URL 或 Data URL；先存入平台图片资产。同协议恢复风格用途，跨协议仅作为普通参考图。"
+          },
+          {
+            "name": "返回",
+            "value": "url / b64_json 从平台已验证图片重建。此阶段未接 response_format=multipart、SVG 矢量输出、创建风格及旧版专用编辑接口。"
+          },
+          {
+            "name": "image_url / strength",
+            "value": "输入图片与变化强度。官方 strength 为必填；跨协议没有对应值时使用 0.5。支持 JSON，以及 multipart 的 image 文件，其他参数相同。"
+          },
+          {
+            "name": "转换",
+            "value": "参考图字节进入平台图片资产。跨协议不保留专用风格语义。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Recraft 官方接口",
+            "url": "https://www.recraft.ai/docs/api-reference/endpoints"
+          },
+          {
+            "label": "图片输入与结果",
+            "url": "https://www.recraft.ai/docs/api-reference/image-inputs-and-results"
+          },
+          {
+            "label": "Recraft V4.1",
+            "url": "https://www.recraft.ai/docs/api-reference/models/recraft-v4-1"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "request": {
+          "endpoint": "https://external.api.recraft.ai/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_UPSTREAM_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image_format": "png",
+              "model": "recraftv4_1",
+              "n": 1,
+              "prompt": "一只在窗边晒太阳的橘猫",
+              "response_format": "url",
+              "size": "1536x1024"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1780000000,
+          "data": [
+            {
+              "url": "https://image-host.example/result.png"
+            }
+          ]
+        },
+        "response_note": ""
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "request": {
+          "endpoint": "https://external.api.recraft.ai/v1/images/imageToImage",
+          "headers": {
+            "Authorization": "Bearer YOUR_UPSTREAM_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image_format": "png",
+              "image_url": "https://your-image-host.example/reference.png",
+              "model": "recraftv4_1",
+              "n": 1,
+              "prompt": "一只在窗边晒太阳的橘猫",
+              "response_format": "url",
+              "strength": 0.5
+            }
+          }
+        },
+        "response": {
+          "created": 1780000000,
+          "data": [
+            {
+              "url": "https://image-host.example/result.png"
+            }
+          ]
+        },
+        "response_note": ""
+      }
+    ],
+    "links": [
+      {
+        "label": "Recraft 官方接口",
+        "url": "https://www.recraft.ai/docs/api-reference/endpoints"
+      },
+      {
+        "label": "图片输入与结果",
+        "url": "https://www.recraft.ai/docs/api-reference/image-inputs-and-results"
+      },
+      {
+        "label": "Recraft V4.1",
+        "url": "https://www.recraft.ai/docs/api-reference/models/recraft-v4-1"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-d4bfdab400cb7e0018b7b2006bbefd44bf779e2c0b7f97f8626264c2ffbf8a68",
+    "executor": {
+      "id": "recraft-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-d4bfdab400cb7e0018b7b2006bbefd44bf779e2c0b7f97f8626264c2ffbf8a68",
+    "executor": {
+      "id": "recraft-images",
+      "version": "1.0.0"
+    }
+  }
+}

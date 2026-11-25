@@ -1,0 +1,28 @@
+.m2-plugin-source-manager { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.m2-plugin-source-manager p { margin: 0; }
+.m2-plugin-source-intro { display: grid; gap: 6px; }
+.m2-plugin-source-intro > small { line-height: 1.6; }
+.m2-plugin-source-advanced { display: grid; gap: 12px; padding: 12px 14px; border: 1px solid var(--m2-border); border-radius: var(--m2-radius-control); background: var(--m2-surface-sunken); }
+.m2-plugin-source-advanced > summary { cursor: pointer; color: var(--m2-ink-2); font-size: 12px; font-weight: 600; }
+.m2-plugin-source-add { display: flex; align-items: end; gap: 12px; }
+.m2-plugin-source-add > label { flex: 1; min-width: 0; }
+.m2-plugin-source-toolbar { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.m2-plugin-source-toolbar > :first-child { flex: 1; min-width: 0; }
+.m2-plugin-source-toolbar .m2-select { width: 100%; min-width: 0; }
+.m2-plugin-source-toolbar > .m2-button { flex-shrink: 0; }
+.m2-plugin-source-current { min-width: 0; overflow: hidden; color: var(--m2-ink); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.m2-plugin-source-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--m2-muted); font-size: 12px; }
+.m2-plugin-source-meta > span:first-child { overflow-wrap: anywhere; }
+.m2-plugin-source-meta details { display: inline-flex; min-width: 0; align-items: baseline; gap: 6px; }
+.m2-plugin-source-meta summary { cursor: pointer; }
+.m2-plugin-source-meta code { max-width: min(100%, 560px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m2-plugin-source-table { min-width: 0; overflow-x: auto; }
+.m2-plugin-source-table .m2-table { width: 100%; min-width: 560px; }
+.m2-plugin-source-table .m2-table td { vertical-align: middle; }
+.m2-plugin-source-table td:last-child { text-align: right; white-space: nowrap; }
+.m2-plugin-source-actions-cell { width: 48px; padding-inline: 4px 8px !important; }
+.m2-plugin-source-table small { display: block; margin-top: 4px; color: var(--m2-muted); font-size: 11px; overflow-wrap: anywhere; }
+.m2-plugin-source-name { font-weight: 500; overflow-wrap: anywhere; }
+.m2-plugin-source-available { color: var(--m2-accent); font-size: 12px; font-weight: 500; }
+.m2-plugin-source-installed { color: var(--m2-positive); font-size: 12px; font-weight: 500; }
+@media (max-width: 600px) { .m2-plugin-source-add { flex-wrap: wrap; } .m2-plugin-source-add > label { flex-basis: 100%; } .m2-plugin-source-table table { min-width: 530px; } .m2-plugin-source-meta details { flex-basis: 100%; } }

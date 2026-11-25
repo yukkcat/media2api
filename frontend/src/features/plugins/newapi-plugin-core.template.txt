@@ -1,0 +1,250 @@
+/*__MEDIA2API_META__*/
+
+function objectBody(ctx) {
+  if (ctx.body?.kind !== "json" || !isObject(ctx.body.value)) {
+    throw new Error("JSON body required");
+  }
+  return ctx.body.value;
+}
+
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function apiUrl(baseUrl, path) {
+  return `${String(baseUrl || "").replace(/\/+$/, "")}${path}`;
+}
+
+function bearer(ctx) {
+  const key = ctx.apiKey || String(ctx.authHeader || "").replace(/^Bearer\s+/i, "");
+  if (!key) throw new Error("Media2API channel key is required");
+  return { Authorization: `Bearer ${key}` };
+}
+
+function jobBody(task) {
+  return isObject(task?.data) ? task.data : {};
+}
+
+function publicJob(task, artifacts = {}) {
+  const source = jobBody(task);
+  const id = task?.task_id || task?.taskId;
+  const result = isObject(source.result) ? { ...source.result } : source.result;
+  if (isObject(result) && Array.isArray(result.artifacts)) {
+    result.artifacts = result.artifacts.map((item) => {
+      if (!isObject(item)) return item;
+      const hosted = artifacts[item.id];
+      const { b64_json: _base64, url: _url, url_expires_at: _expiry, ...metadata } = item;
+      return hosted?.url ? { ...metadata, url: hosted.url } : metadata;
+    });
+  }
+  const hostStatus = statusToMedia2Api(task?.status);
+  const canceled = ["CANCELED", "CANCELLED"].includes(source.status);
+  const status = hostStatus === "FAILED" && canceled ? "CANCELED"
+    : ["FAILED", "SUCCEEDED", "CANCELED"].includes(hostStatus) ? hostStatus
+    : source.status || hostStatus;
+  const error = source.error ?? (status === "FAILED" && task?.fail_reason ? {
+    code: "upstream_task_failed",
+    message: task.fail_reason,
+    type: "upstream_error",
+    retryable: false,
+  } : null);
+  return {
+    id,
+    object: "media.job",
+    status,
+    model: task?.properties?.origin_model_name || source.model || task?.model,
+    media_kind: source.media_kind || "image",
+    operation: source.operation || task?.action || "generate",
+    created_at: source.created_at || dateFromUnix(task?.created_at),
+    updated_at: source.updated_at || dateFromUnix(task?.updated_at),
+    ...(source.started_at !== undefined ? { started_at: source.started_at } : {}),
+    ...(source.completed_at !== undefined ? { completed_at: source.completed_at } : {}),
+    cancel_requested: Boolean(source.cancel_requested),
+    ...(result !== undefined ? { result } : {}),
+    error,
+    ...(isObject(source.metadata) ? { metadata: source.metadata } : {}),
+    links: {
+      self: `/v1/jobs/${encodeURIComponent(id)}`,
+      artifacts: `/v1/jobs/${encodeURIComponent(id)}/artifacts`,
+      cancel: `/v1/jobs/${encodeURIComponent(id)}/cancel`,
+    },
+  };
+}
+
+function statusToMedia2Api(value) {
+  switch (String(value || "").toUpperCase()) {
+    case "CREATED": return "CREATED";
+    case "PREPARING_INPUTS": return "PREPARING_INPUTS";
+    case "QUEUED": case "SUBMITTED": return "QUEUED";
+    case "RUNNING": case "IN_PROGRESS": return "RUNNING";
+    case "PROVIDER_PENDING": return "PROVIDER_PENDING";
+    case "STORING_ARTIFACTS": return "STORING_ARTIFACTS";
+    case "FINALIZING": return "FINALIZING";
+    case "RETRY_WAIT": return "RETRY_WAIT";
+    case "RECONCILING": return "RECONCILING";
+    case "REVIEW_REQUIRED": return "REVIEW_REQUIRED";
+    case "CANCEL_REQUESTED": return "CANCEL_REQUESTED";
+    case "SUCCESS": case "SUCCEEDED": return "SUCCEEDED";
+    case "FAILURE": case "FAILED": return "FAILED";
+    case "CANCELED": case "CANCELLED": return "CANCELED";
+    default: return "QUEUED";
+  }
+}
+
+function dateFromUnix(seconds) {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds)) return new Date().toISOString();
+  return new Date(seconds * 1000).toISOString();
+}
+
+export const native = {
+  createJob(ctx) {
+    const body = objectBody(ctx);
+    if (body.media_kind !== "image") throw new Error("This Media2API integration currently supports image jobs only");
+    if (!["generate", "edit", "variation", "upscale"].includes(body.operation)) {
+      throw new Error("Unsupported image job operation");
+    }
+    if (typeof body.model !== "string" || !body.model.trim()) throw new Error("model is required");
+    if (body.output?.delivery === "base64") {
+      throw new Error("This async plugin delivers URL artifacts. Use a synchronous image endpoint or call Media2API directly for inline Base64.");
+    }
+    return { kind: "submit", model: body.model, action: body.operation, requestBody: body };
+  },
+
+  jobCreated(_ctx, task) {
+    const job = publicJob(task);
+    return {
+      __status: 202,
+      __headers: { Location: job.links.self },
+      __body: job,
+    };
+  },
+
+  jobStatus(ctx, task) {
+    return publicJob(task, ctx.artifacts || {});
+  },
+
+  jobArtifacts(ctx, task) {
+    const projection = ctx.query?.projection?.[0] || "url";
+    if (!new Set(["metadata", "url"]).has(projection)) {
+      return {
+        __status: 501,
+        __body: { error: { code: "projection_not_supported", message: "This New API task adapter supports metadata and URL artifact projections only.", type: "not_supported", retryable: false } },
+      };
+    }
+    const source = jobBody(task);
+    const items = Array.isArray(source?.result?.artifacts) ? source.result.artifacts : [];
+    const data = items.map((item) => {
+      const hosted = ctx.artifacts?.[item.id];
+      const { b64_json: _base64, url: _upstreamUrl, ...metadata } = item;
+      return projection === "url" && hosted?.url ? { ...metadata, url: hosted.url } : metadata;
+    });
+    return { object: "list", data };
+  },
+
+  cancelUnsupported() {
+    return {
+      __status: 501,
+      __body: { error: { code: "cancel_not_supported", message: "New API task plugins cannot forward cancellation to Media2API.", type: "not_supported", retryable: false } },
+    };
+  },
+
+  error(_ctx, error) {
+    const retryable = Boolean(error?.retryable);
+    return {
+      request_id: error?.requestId || "",
+      error: {
+        code: error?.code || "request_failed",
+        message: error?.message || "Media2API request failed",
+        type: error?.httpStatus >= 500 ? "server_error" : "request_error",
+        retryable,
+      },
+    };
+  },
+};
+
+export function buildSubmitRequest(ctx) {
+  const source = isObject(ctx.requestBody) ? ctx.requestBody : {};
+  const requestBody = {
+    ...source,
+    model: ctx.upstreamModel || ctx.model || source.model,
+  };
+  return {
+    url: apiUrl(ctx.baseUrl, "/v1/jobs"),
+    method: "POST",
+    headers: { ...bearer(ctx) },
+    body: requestBody,
+  };
+}
+
+export function parseSubmitResponse(_ctx, response) {
+  const body = response.body;
+  const id = body?.id;
+  if (response.statusCode !== 202 || typeof id !== "string" || !id) {
+    throw new Error("Media2API did not accept the image job");
+  }
+  return { taskId: id, taskData: body };
+}
+
+export function buildQueryRequest(ctx) {
+  const id = encodeURIComponent(ctx.taskId);
+  return {
+    url: apiUrl(ctx.baseUrl, `/v1/jobs/${id}`),
+    method: "GET",
+    headers: bearer(ctx),
+  };
+}
+
+export function parseTaskResult(_ctx, body, response) {
+  if (response.status < 200 || response.status >= 300 || !isObject(body)) {
+    return { status: "UNKNOWN", reason: "Unexpected Media2API job status response" };
+  }
+  const status = String(body.status || "").toUpperCase();
+  if (["SUCCEEDED", "SUCCESS"].includes(status)) return { status: "SUCCESS" };
+  if (["FAILED", "FAILURE"].includes(status)) {
+    return { status: "FAILURE", reason: body.error?.message || "Media2API image job failed" };
+  }
+  if (["CANCELED", "CANCELLED"].includes(status)) {
+    return { status: "FAILURE", reason: "Media2API image job was canceled" };
+  }
+  if (["CREATED", "PREPARING_INPUTS", "QUEUED", "RUNNING", "PROVIDER_PENDING", "STORING_ARTIFACTS", "FINALIZING", "RETRY_WAIT", "RECONCILING", "REVIEW_REQUIRED", "CANCEL_REQUESTED"].includes(status)) {
+    return { status: "IN_PROGRESS" };
+  }
+  return { status: "UNKNOWN", reason: `Unrecognized Media2API job status: ${status || "empty"}` };
+}
+
+export function listArtifacts(task) {
+  if (String(task.status).toUpperCase() !== "SUCCESS") return [];
+  const items = task.data?.result?.artifacts;
+  if (!Array.isArray(items)) return [];
+  return items.filter((item) => isObject(item) && typeof item.id === "string").map((item) => ({
+    key: item.id,
+    type: "image",
+    ...(typeof item.media_type === "string" ? { mimeType: item.media_type } : {}),
+  }));
+}
+
+export function buildContentRequest(ctx) {
+  const items = ctx.data?.result?.artifacts;
+  const index = Array.isArray(items) ? items.findIndex((item) => item?.id === ctx.artifactKey) : -1;
+  if (index < 0) throw new Error("Media2API output artifact was not found");
+  const response = utils.fetch({
+    url: apiUrl(ctx.baseUrl, `/v1/jobs/${encodeURIComponent(ctx.upstreamTaskId)}/artifacts?projection=url`),
+    method: "GET",
+    headers: bearer(ctx),
+    responseType: "json",
+  });
+  if (response.status < 200 || response.status >= 300 || !isObject(response.body)) {
+    throw new Error("Media2API could not resolve the output artifact URL");
+  }
+  const projected = Array.isArray(response.body.data)
+    ? response.body.data.find((item) => item?.id === ctx.artifactKey)
+    : undefined;
+  if (typeof projected?.url !== "string" || !/^https?:\/\//i.test(projected.url)) {
+    throw new Error("Media2API did not return a URL for this output artifact; check its delivery policy");
+  }
+  return {
+    url: projected.url,
+    method: ctx.clientRequest?.method || "GET",
+    credentialless: true,
+  };
+}

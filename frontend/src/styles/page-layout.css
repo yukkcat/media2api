@@ -1,0 +1,72 @@
+/* Shared console layout. Features own content, not page heading geometry. */
+.m2-main {
+  --m2-main-inline-padding: 24px;
+  width: 100%;
+  max-width: none;
+  min-height: calc(100dvh - var(--m2-header-height, 48px));
+  margin: 0;
+  padding: 24px var(--m2-main-inline-padding) 52px;
+  border: 1px solid var(--m2-border);
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  background: var(--m2-surface-sunken);
+  box-shadow: 0 -2px 8px rgb(15 23 42 / 3%);
+}
+.m2-console-page { display: grid; gap: 20px; min-width: 0; align-content: start; }
+.m2-console-page > *, .m2-console-section { min-width: 0; }
+.m2-main:has(> .m2-console-page.is-viewport-workspace) { padding-top: 12px; padding-bottom: 0; }
+.m2-page-header {
+  display: flex; min-height: 38px; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 20px; margin: 0; padding: 0; border: 0;
+}
+.m2-page-heading { min-width: 0; }
+.m2-page-heading h1 { margin: 0; font-size: 24px; line-height: 1.4; letter-spacing: 0; font-weight: var(--m2-font-heading-weight); }
+.m2-page-heading p { margin-top: 6px; max-width: 70ch; color: var(--m2-muted); font-size: 12px; }
+.m2-page-actions {
+  display: flex; min-width: 0; max-width: 100%; align-items: center; justify-content: flex-end;
+  flex-wrap: wrap; gap: 8px; margin-inline-start: auto;
+}
+
+/* Opt-in viewport layouts keep only designated work surfaces inside the
+   available height. Other routes retain normal document scrolling. */
+@media (min-width: 801px) {
+  .m2-app:has(.m2-console-page.is-viewport-workspace) {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .m2-workspace:has(.m2-console-page.is-viewport-workspace) {
+    display: flex;
+    height: 100dvh;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .m2-workspace:has(.m2-console-page.is-viewport-workspace) > .m2-topbar { flex: 0 0 var(--m2-header-height); }
+  .m2-main:has(> .m2-console-page.is-viewport-workspace) {
+    display: flex;
+    min-height: 0;
+    height: auto;
+    flex: 1 1 0;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .m2-console-page.is-viewport-workspace {
+    min-height: 0;
+    flex: 1 1 auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 1200px) {
+  .m2-main { --m2-main-inline-padding: 20px; padding-inline: var(--m2-main-inline-padding); }
+}
+@media (max-width: 800px) {
+  .m2-main { min-height: calc(100dvh - var(--m2-header-height, 52px)); margin-top: 0; padding: 22px var(--m2-main-inline-padding) 40px; border-radius: 12px 12px 0 0; }
+}
+@media (max-width: 540px) {
+  .m2-main { --m2-main-inline-padding: 16px; padding: 20px var(--m2-main-inline-padding) 32px; }
+  .m2-page-header { gap: 12px; }
+}

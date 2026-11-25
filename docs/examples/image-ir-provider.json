@@ -1,0 +1,16 @@
+{
+  "revision": "image-text-v1",
+  "protocol": "CUSTOM",
+  "image_contract": "image.request/0.1.0-draft.1",
+  "capability": { "kinds": ["image"], "operations": { "generate": { "minimum_inputs": 0, "maximum_inputs": 0 } } },
+  "submit": {
+    "method": "POST",
+    "path": "/images/generate",
+    "body": {
+      "model_name": { "$ref": "route.model" },
+      "description": { "$ref": "image.messages[0].parts[0].text" },
+      "amount": { "$ref": "image.output.count.value" }
+    },
+    "response": { "outputs": { "items_path": "data", "data_path": "value", "encoding": "base64" } }
+  }
+}

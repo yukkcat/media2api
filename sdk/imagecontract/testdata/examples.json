@@ -1,0 +1,1313 @@
+{
+  "description": "手工归一化的离线语义样例。测试校验中间对象及无损序列化，不运行字段映射、不请求上游、不验证账号模型可用性。示例 profile 与扩展版本是本地草案。",
+  "extensions": [
+    {
+      "namespace": "vendor.dashscope.image",
+      "version": "0.1.0",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "prompt_extend": {
+            "type": "boolean"
+          },
+          "enable_thinking": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "prompt_extend",
+          "enable_thinking"
+        ]
+      }
+    },
+    {
+      "namespace": "vendor.ark.image",
+      "version": "0.1.0",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "sequential_image_generation": {
+            "enum": [
+              "auto",
+              "disabled"
+            ]
+          }
+        },
+        "required": [
+          "sequential_image_generation"
+        ]
+      }
+    },
+    {
+      "namespace": "vendor.ideogram.v3",
+      "version": "0.1.0",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rendering_speed": {
+            "enum": [
+              "TURBO",
+              "DEFAULT",
+              "QUALITY"
+            ]
+          }
+        },
+        "required": [
+          "rendering_speed"
+        ]
+      }
+    },
+    {
+      "namespace": "custom.studio.style",
+      "version": "0.1.0",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "style_code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "strength": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "style_code",
+          "strength",
+          "enabled"
+        ]
+      }
+    },
+    {
+      "namespace": "vendor.google.part",
+      "version": "0.1.0",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "thought_signature": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scope_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "thought_signature",
+          "scope_id"
+        ]
+      }
+    },
+    {
+      "namespace": "vendor.minimax.image",
+      "version": "0.1.0",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "prompt_optimizer": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "prompt_optimizer"
+        ]
+      }
+    }
+  ],
+  "requests": [
+    {
+      "name": "openai-generate",
+      "source": {
+        "contract": "openai.images.generations",
+        "official_url": "https://developers.openai.com/api/docs/guides/image-generation",
+        "checked_on": "2026-09-26",
+        "body": {
+          "model": "gpt-image-2.5-sunburst",
+          "prompt": "画一只橘猫",
+          "n": 2,
+          "size": "1024x1024",
+          "quality": "high",
+          "output_format": "png"
+        }
+      },
+      "request": {
+        "schema_version": "image.request/0.1.0-draft.1",
+        "kind": "image",
+        "operation": "generate",
+        "model": "image-demo",
+        "messages": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "text",
+                "text": "画一只橘猫"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "count": {
+            "mode": "exact",
+            "value": 2
+          },
+          "geometry": {
+            "mode": "constrained",
+            "pixels": {
+              "width": 1024,
+              "height": 1024
+            }
+          },
+          "media_type": "image/png"
+        },
+        "generation": {
+          "quality": {
+            "profile": "openai.gpt-image-2.5-sunburst",
+            "version": "2026-09-26-draft",
+            "value": "high"
+          }
+        },
+        "provenance": [
+          {
+            "path": "/output/count",
+            "origin": "explicit",
+            "source_path": "/n"
+          },
+          {
+            "path": "/output/geometry/pixels",
+            "origin": "explicit",
+            "source_path": "/size"
+          }
+        ]
+      },
+      "rules": [
+        "prompt → messages[0].parts[0].text",
+        "n → count exact；不表示候选数",
+        "size → pixels，按小写 x 解析",
+        "quality → 带 profile/version 的 quality",
+        "output_format png → image/png"
+      ],
+      "notes": [
+        "model 经已配置的公共模型绑定解析为 image-demo；不根据字符串猜路由。"
+      ]
+    },
+    {
+      "name": "openai-mask-edit",
+      "source": {
+        "contract": "openai.images.edits multipart form fields (files shown as names)",
+        "official_url": "https://developers.openai.com/api/docs/guides/image-generation",
+        "checked_on": "2026-09-26",
+        "body": {
+          "model": "gpt-image-2.5-sunburst",
+          "prompt": "把沙发改为蓝色",
+          "image[]": [
+            "source.png"
+          ],
+          "mask": "mask.png",
+          "n": 1
+        }
+      },
+      "request": {
+        "schema_version": "image.request/0.1.0-draft.1",
+        "kind": "image",
+        "operation": "edit",
+        "model": "image-demo",
+        "messages": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "text",
+                "text": "把沙发改为蓝色"
+              },
+              {
+                "type": "image",
+                "binding_id": "main"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "count": {
+            "mode": "exact",
+            "value": 1
+          }
+        },
+        "assets": [
+          {
+            "id": "source",
+            "source": {
+              "kind": "artifact",
+              "artifact_id": "art_source"
+            },
+            "media_type": "image/png",
+            "pixels": {
+              "width": 1024,
+              "height": 1024
+            }
+          },
+          {
+            "id": "mask",
+            "source": {
+              "kind": "artifact",
+              "artifact_id": "art_mask"
+            },
+            "media_type": "image/png",
+            "pixels": {
+              "width": 1024,
+              "height": 1024
+            }
+          }
+        ],
+        "bindings": [
+          {
+            "id": "main",
+            "asset_id": "source",
+            "role": "source"
+          },
+          {
+            "id": "area",
+            "asset_id": "mask",
+            "role": "mask",
+            "target_binding_id": "main",
+            "mask": {
+              "channel": "alpha",
+              "selected": "zero",
+              "purpose": "editable_region",
+              "coordinate_space": "target_pixels"
+            }
+          }
+        ]
+      },
+      "rules": [
+        "image[] 文件经资产层入库 → source binding",
+        "mask 文件 → mask binding；目标是首张输入图",
+        "alpha=0 指向编辑区域，保留半透明软蒙版"
+      ],
+      "notes": [
+        "body 是 multipart 表单的逻辑快照，不是可直接 POST 的 JSON。文件名仅作样例，测试不读取文件。"
+      ]
+    },
+    {
+      "name": "gemini-conversation",
+      "source": {
+        "contract": "google.generateContent (explicitly separate from Interactions)",
+        "official_url": "https://ai.google.dev/gemini-api/docs/generate-content/image-generation",
+        "checked_on": "2026-09-26",
+        "body": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "画一只橘猫"
+                }
+              ]
+            },
+            {
+              "role": "model",
+              "parts": [
+                {
+                  "text": "已生成图片。"
+                },
+                {
+                  "fileData": {
+                    "mimeType": "image/png",
+                    "fileUri": "https://example.invalid/previous.png"
+                  },
+                  "thoughtSignature": "synthetic-signature"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "fileData": {
+                    "mimeType": "image/png",
+                    "fileUri": "https://example.invalid/previous.png"
+                  }
+                },
+                {
+                  "text": "保持这只猫，把背景改为海边"
+                }
+              ]
+            }
+          ],
+          "generationConfig": {
+            "responseModalities": [
+              "TEXT",
+              "IMAGE"
+            ],
+            "responseFormat": {
+              "image": {
+                "aspectRatio": "16:9",
+                "imageSize": "2K"
+              }
+            }
+          }
+        }
+      },
+      "request": {
+        "schema_version": "image.request/0.1.0-draft.1",
+        "kind": "image",
+        "operation": "edit",
+        "model": "image-demo",
+        "messages": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "text",
+                "text": "画一只橘猫"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "parts": [
+              {
+                "type": "text",
+                "text": "已生成图片。"
+              },
+              {
+                "type": "image",
+                "binding_id": "history",
+                "extensions": [
+                  {
+                    "namespace": "vendor.google.part",
+                    "version": "0.1.0",
+                    "value": {
+                      "thought_signature": "synthetic-signature",
+                      "scope_id": "scope-demo"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "image",
+                "binding_id": "main"
+              },
+              {
+                "type": "text",
+                "text": "保持这只猫，把背景改为海边"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "count": {
+            "mode": "auto"
+          },
+          "geometry": {
+            "mode": "constrained",
+            "ratio_label": {
+              "profile": "google.gemini-3.1-flash-image",
+              "version": "2026-09-26-draft",
+              "value": "16:9"
+            },
+            "resolution": {
+              "profile": "google.gemini-3.1-flash-image",
+              "version": "2026-09-26-draft",
+              "value": "2K"
+            }
+          },
+          "text_mode": "allow"
+        },
+        "assets": [
+          {
+            "id": "previous",
+            "source": {
+              "kind": "artifact",
+              "artifact_id": "art_previous"
+            },
+            "media_type": "image/png",
+            "pixels": {
+              "width": 1024,
+              "height": 1024
+            }
+          }
+        ],
+        "bindings": [
+          {
+            "id": "history",
+            "asset_id": "previous",
+            "role": "reference"
+          },
+          {
+            "id": "main",
+            "asset_id": "previous",
+            "role": "source"
+          }
+        ]
+      },
+      "rules": [
+        "contents/parts 顺序原样保留；model role → assistant",
+        "已材料化图像 → artifact；原文件引用不得跨权限作用域",
+        "thoughtSignature 保留在 part 扩展，绑定 scope",
+        "aspectRatio → ratio_label；imageSize → resolution",
+        "未声明图片数 → count auto，绝不猜 candidateCount"
+      ],
+      "notes": [
+        "签名、scope 和 URL 均为合成样例；拥有该扩展不表示另一家模型能消费它。",
+        "模型 ID 位于原请求 URL，由 fixture 的 profile 说明；素材入库及去重在校验前完成。",
+        "此 wire 样例采用访问日期时指南 REST 段的 generationConfig.responseFormat.image；同页部分 SDK 段仍写 ImageConfig。它们不能仅凭名称互换；发布适配器前需锁定 API 版本和原始 HTTP 样例。当前运行中的 imageConfig 实现未在本轮更改。"
+      ]
+    },
+    {
+      "name": "qwen-dashscope",
+      "source": {
+        "contract": "qwen-image-3.0 DashScope native",
+        "official_url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference",
+        "checked_on": "2026-09-26",
+        "body": {
+          "model": "qwen-image-3.0",
+          "input": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "text": "画一只橘猫"
+                  }
+                ]
+              }
+            ]
+          },
+          "parameters": {
+            "n": 1,
+            "size": "1024*1024",
+            "negative_prompt": "模糊",
+            "seed": 0,
+            "prompt_extend": false,
+            "enable_thinking": false
+          }
+        }
+      },
+      "request": {
+        "schema_version": "image.request/0.1.0-draft.1",
+        "kind": "image",
+        "operation": "generate",
+        "model": "image-demo",
+        "messages": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "text",
+                "text": "画一只橘猫"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "count": {
+            "mode": "exact",
+            "value": 1
+          },
+          "geometry": {
+            "mode": "constrained",
+            "pixels": {
+              "width": 1024,
+              "height": 1024
+            }
+          }
+        },
+        "generation": {
+          "negative_prompt": "模糊",
+          "seed": {
+            "mode": "fixed",
+            "value": "0"
+          }
+        },
+        "extensions": [
+          {
+            "namespace": "vendor.dashscope.image",
+            "version": "0.1.0",
+            "value": {
+              "prompt_extend": false,
+              "enable_thinking": false
+            }
+          }
+        ]
+      },
+      "rules": [
+        "input.messages[].content[] → messages[].parts[]",
+        "parameters.size 按 * 解析像素；兼容入口的 x 另建规则",
+        "parameters.n → count exact",
+        "seed 0 → fixed \"0\"；prompt_extend false 原样保留在扩展",
+        "prompt_extend=false 时显式保留 enable_thinking=false；依赖规则交给目标模型 profile"
+      ],
+      "notes": []
+    },
+    {
+      "name": "seedream-image-set",
+      "source": {
+        "contract": "ark.images.generations",
+        "official_url": "https://docs.volcengine.com/docs/ark/image-generation-api?lang=zh&redirect=1",
+        "checked_on": "2026-09-26",
+        "body": {
+          "model": "doubao-seedream-4-0-250828",
+          "prompt": "画一组四季风景",
+          "size": "2K",
+          "sequential_image_generation": "auto",
+          "sequential_image_generation_options": {
+            "max_images": 4
+          }
+        }
+      },
+      "request": {
+        "schema_version": "image.request/0.1.0-draft.1",
+        "kind": "image",
+        "operation": "generate",
+        "model": "image-demo",
+        "messages": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "text",
+                "text": "画一组四季风景"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "count": {
+            "mode": "at_most",
+            "value": 4
+          },
+          "geometry": {
+            "mode": "constrained",
+            "resolution": {
+              "profile": "ark.seedream-4.0",
+              "version": "2026-09-26-draft",
+              "value": "2K"
+            }
+          }
+        },
+        "extensions": [
+          {
+            "namespace": "vendor.ark.image",
+            "version": "0.1.0",
+            "value": {
+              "sequential_image_generation": "auto"
+            }
+          }
+        ]
+      },
+      "rules": [
+        "max_images → at_most，不能转为 exact",
+        "size 2K → 模型分辨率档位",
+        "组图意图在扩展中保留；结果按 sequence 分组"
+      ],
+      "notes": [
+        "上游数量限制还与输入图数量相关，必须由模型能力检查执行。"
+      ]
+    },
+    {
+      "name": "jimeng-force-single",
+      "source": {
+        "contract": "jimeng 4.0 CVSync2AsyncSubmitTask (body subset)",
+        "official_url": "https://www.volcengine.com/docs/85621/1863351",
+        "checked_on": "2026-09-26",
+        "body": {
+          "req_key": "jimeng_t2i_v40",
+          "prompt": "画一只橘猫",
+          "force_single": true
+        },
+        "supplementary_official_url": "https://github.com/volcengine/volc-openapi-demos/blob/main/signature/csharp/Program.cs"
+      },
+      "request": {
+        "schema_version": "image.request/0.1.0-draft.1",
+        "kind": "image",
+        "operation": "generate",
+        "model": "image-demo",
+        "messages": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "text",
+                "text": "画一只橘猫"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "count": {
+            "mode": "exact",
+            "value": 1
+          }
+        }
+      },
+      "rules": [
+        "req_key 是服务/模型选择依据，不是 prompt",
+        "force_single true → exact 1",
+        "Action/Version/签名/提交查询留在执行层"
+      ],
+      "notes": [
+        "只抽样已核对的请求字段；不是完整鉴权或任务适配器。",
+        "req_key 与提交 Action 由官方签名样例交叉核对；接口文档正文抓取受限，force_single 语义仍需在适配器发布前实测。"
+      ]
+    },
+    {
+      "name": "grok-ratio-resolution",
+      "source": {
+        "contract": "xai.images.generations",
+        "official_url": "https://docs.x.ai/developers/model-capabilities/images/generation",
+        "checked_on": "2026-09-26",
+        "body": {
+          "model": "grok-imagine-image-2.0",
+          "prompt": "画一只橘猫",
+          "n": 2,
+          "aspect_ratio": "19.5:9",
+          "resolution": "2k",
+          "response_format": "url"
+        }
+      },
+      "request": {
+        "schema_version": "image.request/0.1.0-draft.1",
+        "kind": "image",
+        "operation": "generate",
+        "model": "image-demo",
+        "messages": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "text",
+                "text": "画一只橘猫"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "count": {
+            "mode": "exact",
+            "value": 2
+          },
+          "geometry": {
+            "mode": "constrained",
+            "ratio_label": {
+              "profile": "xai.grok-imagine-image-2.0",
+              "version": "2026-09-26-draft",
+              "value": "19.5:9"
+            },
+            "resolution": {
+              "profile": "xai.grok-imagine-image-2.0",
+              "version": "2026-09-26-draft",
+              "value": "2k"
+            }
+          }
+        }
+      },
+      "rules": [
+        "n → exact",
+        "aspect_ratio 和 resolution → 各自带 profile 的标签",
+        "response_format url → 交付配置，不是图片 MIME"
+      ],
+      "notes": [
+        "保留模型的比例标签；若业务要求精确 19.5:9，则另用 aspect_ratio {width:13,height:6} 并检查模型能力。"
+      ]
+    },
+    {
+      "name": "flux-async",
+      "source": {
+        "contract": "bfl.flux-2-pro-preview",
+        "official_url": "https://docs.bfl.ai/quick_start/generating_images",
+        "checked_on": "2026-09-26",
+        "body": {
+          "prompt": "画一只橘猫",
+          "width": 1440,
+          "height": 2048
+        }
+      },
+      "request": {
+        "schema_version": "image.request/0.1.0-draft.1",
+        "kind": "image",
+        "operation": "generate",
+        "model": "image-demo",
+        "messages": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "text",
+                "text": "画一只橘猫"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "count": {
+            "mode": "exact",
+            "value": 1
+          },
+          "geometry": {
+            "mode": "constrained",
+            "pixels": {
+              "width": 1440,
+              "height": 2048
+            }
+          }
+        },
+        "provenance": [
+          {
+            "path": "/output/count",
+            "origin": "client_default",
+            "rule": "fixture.bfl-single-output@0.1.0"
+          }
+        ]
+      },
+      "rules": [
+        "width/height → pixels",
+        "返回 id/polling_url 由执行状态接管；不是终态图片结果"
+      ],
+      "notes": [
+        "单输出由此样例固定 profile 明确给出，不推广到所有 FLUX 模型。"
+      ]
+    },
+    {
+      "name": "ideogram-rendering-speed",
+      "source": {
+        "contract": "ideogram v3 multipart form fields",
+        "official_url": "https://developer.ideogram.ai/api-reference/generate-images/generate-v3",
+        "checked_on": "2026-09-26",
+        "body": {
+          "prompt": "画一只橘猫",
+          "num_images": 2,
+          "rendering_speed": "TURBO"
+        }
+      },
+      "request": {
+        "schema_version": "image.request/0.1.0-draft.1",
+        "kind": "image",
+        "operation": "generate",
+        "model": "image-demo",
+        "messages": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "text",
+                "text": "画一只橘猫"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "count": {
+            "mode": "exact",
+            "value": 2
+          }
+        },
+        "extensions": [
+          {
+            "namespace": "vendor.ideogram.v3",
+            "version": "0.1.0",
+            "value": {
+              "rendering_speed": "TURBO"
+            }
+          }
+        ]
+      },
+      "rules": [
+        "num_images → exact",
+        "rendering_speed → 扩展，不强行映射成通用 quality"
+      ],
+      "notes": [
+        "body 是 multipart 表单逻辑快照，版本限于 v3。"
+      ]
+    },
+    {
+      "name": "minimax-prompt-options",
+      "source": {
+        "contract": "minimax.image_generation",
+        "official_url": "https://platform.minimax.io/docs/api-reference/image-generation-t2i",
+        "checked_on": "2026-09-26",
+        "body": {
+          "model": "image-01",
+          "prompt": "画一只橘猫",
+          "aspect_ratio": "16:9",
+          "n": 3,
+          "response_format": "url",
+          "prompt_optimizer": false
+        }
+      },
+      "request": {
+        "schema_version": "image.request/0.1.0-draft.1",
+        "kind": "image",
+        "operation": "generate",
+        "model": "image-demo",
+        "messages": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "text",
+                "text": "画一只橘猫"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "count": {
+            "mode": "exact",
+            "value": 3
+          },
+          "geometry": {
+            "mode": "constrained",
+            "ratio_label": {
+              "profile": "minimax.image-01",
+              "version": "2026-09-26-draft",
+              "value": "16:9"
+            }
+          }
+        },
+        "extensions": [
+          {
+            "namespace": "vendor.minimax.image",
+            "version": "0.1.0",
+            "value": {
+              "prompt_optimizer": false
+            }
+          }
+        ]
+      },
+      "rules": [
+        "n → exact；aspect_ratio → ratio_label",
+        "prompt_optimizer → 独立扩展，不能默认和千问 prompt_extend 等价",
+        "response_format url → 交付配置"
+      ],
+      "notes": [
+        "width/height 与 aspect_ratio 同时出现时，上游有优先级规则；映射器必须按所选接口记录归一化依据。"
+      ]
+    },
+    {
+      "name": "recraft-vector",
+      "source": {
+        "contract": "recraft.images.generations",
+        "official_url": "https://www.recraft.ai/docs/api-reference/endpoints",
+        "checked_on": "2026-09-26",
+        "body": {
+          "model": "recraftv4_vector",
+          "prompt": "生成一枚树叶矢量图标",
+          "n": 1,
+          "response_format": "url"
+        }
+      },
+      "request": {
+        "schema_version": "image.request/0.1.0-draft.1",
+        "kind": "image",
+        "operation": "generate",
+        "model": "image-demo",
+        "messages": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "text",
+                "text": "生成一枚树叶矢量图标"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "count": {
+            "mode": "exact",
+            "value": 1
+          },
+          "media_type": "image/svg+xml"
+        },
+        "provenance": [
+          {
+            "path": "/output/media_type",
+            "origin": "derived",
+            "rule": "fixture.recraft-vector-model@0.1.0",
+            "source_path": "/model"
+          }
+        ]
+      },
+      "rules": [
+        "n → exact",
+        "所选矢量模型 → image/svg+xml，记录为模型 profile 推导",
+        "response_format url → 交付配置"
+      ],
+      "notes": [
+        "矢量图片可无固有像素宽高；不能静默栅格化成 PNG。模型名只是本轮示例，不表示默认推荐或账号可用。"
+      ]
+    },
+    {
+      "name": "stability-multipart",
+      "source": {
+        "contract": "stability.stable-image.generate.core multipart form fields",
+        "official_url": "https://kb.stability.ai/knowledge-base/integrating-stability-ai-with-n8n",
+        "checked_on": "2026-09-26",
+        "body": {
+          "prompt": "画一只橘猫",
+          "aspect_ratio": "16:9",
+          "output_format": "png"
+        },
+        "headers": {
+          "Accept": "image/*"
+        }
+      },
+      "request": {
+        "schema_version": "image.request/0.1.0-draft.1",
+        "kind": "image",
+        "operation": "generate",
+        "model": "image-demo",
+        "messages": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "text",
+                "text": "画一只橘猫"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "count": {
+            "mode": "exact",
+            "value": 1
+          },
+          "geometry": {
+            "mode": "constrained",
+            "ratio_label": {
+              "profile": "stability.stable-image-core",
+              "version": "2026-09-26-draft",
+              "value": "16:9"
+            }
+          },
+          "media_type": "image/png"
+        },
+        "provenance": [
+          {
+            "path": "/output/count",
+            "origin": "client_default",
+            "rule": "fixture.stability-core-single-output@0.1.0"
+          }
+        ]
+      },
+      "rules": [
+        "multipart 表单 → 相同图片意图",
+        "output_format png → image/png",
+        "Accept image/* → 二进制交付；不是模型语义",
+        "无 n 时，单输出默认来自此接口的 profile"
+      ],
+      "notes": [
+        "官方知识库示例抽样；不是全量 Stable Diffusion 采样器参数或错误契约。"
+      ]
+    },
+    {
+      "name": "custom-vector-style",
+      "source": {
+        "contract": "synthetic custom image protocol",
+        "official_url": null,
+        "checked_on": "2026-09-26",
+        "body": {
+          "instruction": "生成一枚树叶矢量图标",
+          "format": "svg",
+          "copies": 1,
+          "style": "botanical",
+          "strength": 0,
+          "enabled": false
+        }
+      },
+      "request": {
+        "schema_version": "image.request/0.1.0-draft.1",
+        "kind": "image",
+        "operation": "generate",
+        "model": "image-demo",
+        "messages": [
+          {
+            "role": "user",
+            "parts": [
+              {
+                "type": "text",
+                "text": "生成一枚树叶矢量图标"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "count": {
+            "mode": "exact",
+            "value": 1
+          },
+          "media_type": "image/svg+xml"
+        },
+        "extensions": [
+          {
+            "namespace": "custom.studio.style",
+            "version": "0.1.0",
+            "value": {
+              "style_code": "botanical",
+              "strength": 0,
+              "enabled": false
+            }
+          }
+        ]
+      },
+      "rules": [
+        "instruction → text；copies → exact；svg → image/svg+xml",
+        "style/strength/enabled → 注册的 custom.studio.style 扩展"
+      ],
+      "notes": [
+        "完全自定义样例；不是 Recraft 的原生字段。strength 0 与 enabled false 必须保留。"
+      ]
+    }
+  ],
+  "results": [
+    {
+      "name": "image-and-revised-prompt",
+      "result": {
+        "schema_version": "image.result/0.1.0-draft.1",
+        "kind": "image",
+        "outcome": "complete",
+        "assets": [
+          {
+            "id": "output1",
+            "source": {
+              "kind": "artifact",
+              "artifact_id": "art_output1"
+            },
+            "media_type": "image/png",
+            "pixels": {
+              "width": 1024,
+              "height": 1024
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "batch1",
+            "kind": "independent",
+            "parts": [
+              {
+                "type": "image",
+                "asset_id": "output1",
+                "role": "final"
+              },
+              {
+                "type": "text",
+                "role": "revised_prompt",
+                "text": "暖色日光下的一只橘猫。"
+              }
+            ]
+          }
+        ],
+        "usage": [
+          {
+            "unit": "images",
+            "quantity": "1",
+            "direction": "output",
+            "source": "measured"
+          }
+        ]
+      }
+    },
+    {
+      "name": "text-only",
+      "result": {
+        "schema_version": "image.result/0.1.0-draft.1",
+        "kind": "image",
+        "outcome": "no_output",
+        "groups": [
+          {
+            "id": "candidate1",
+            "kind": "candidate",
+            "parts": [
+              {
+                "type": "text",
+                "role": "message",
+                "text": "请补充需要修改的图片。"
+              }
+            ]
+          }
+        ],
+        "issues": [
+          {
+            "code": "no_image_generated",
+            "message": "上游完成，但未返回最终图片。",
+            "retryable": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "partial-with-usage",
+      "result": {
+        "schema_version": "image.result/0.1.0-draft.1",
+        "kind": "image",
+        "outcome": "partial",
+        "assets": [
+          {
+            "id": "output1",
+            "source": {
+              "kind": "artifact",
+              "artifact_id": "art_output1"
+            },
+            "media_type": "image/png",
+            "pixels": {
+              "width": 1024,
+              "height": 1024
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "sequence1",
+            "kind": "sequence",
+            "parts": [
+              {
+                "type": "image",
+                "asset_id": "output1",
+                "role": "final"
+              }
+            ]
+          }
+        ],
+        "issues": [
+          {
+            "code": "partial_generation",
+            "message": "请求两张，仅完成一张。"
+          }
+        ],
+        "usage": [
+          {
+            "unit": "provider.credit",
+            "quantity": "0.125",
+            "direction": "total",
+            "source": "provider"
+          }
+        ]
+      }
+    },
+    {
+      "name": "vector-output",
+      "result": {
+        "schema_version": "image.result/0.1.0-draft.1",
+        "kind": "image",
+        "outcome": "complete",
+        "assets": [
+          {
+            "id": "vector",
+            "source": {
+              "kind": "artifact",
+              "artifact_id": "art_vector"
+            },
+            "media_type": "image/svg+xml",
+            "size_bytes": 2048
+          }
+        ],
+        "groups": [
+          {
+            "id": "vector1",
+            "kind": "independent",
+            "parts": [
+              {
+                "type": "image",
+                "asset_id": "vector",
+                "role": "final"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "layer-output",
+      "result": {
+        "schema_version": "image.result/0.1.0-draft.1",
+        "kind": "image",
+        "outcome": "complete",
+        "assets": [
+          {
+            "id": "foreground",
+            "source": {
+              "kind": "artifact",
+              "artifact_id": "art_foreground"
+            },
+            "media_type": "image/png",
+            "pixels": {
+              "width": 1024,
+              "height": 1024
+            }
+          },
+          {
+            "id": "background",
+            "source": {
+              "kind": "artifact",
+              "artifact_id": "art_background"
+            },
+            "media_type": "image/png",
+            "pixels": {
+              "width": 1024,
+              "height": 1024
+            }
+          }
+        ],
+        "groups": [
+          {
+            "id": "stack1",
+            "kind": "layers",
+            "parts": [
+              {
+                "type": "image",
+                "asset_id": "background",
+                "role": "layer"
+              },
+              {
+                "type": "image",
+                "asset_id": "foreground",
+                "role": "layer"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "refusal",
+      "result": {
+        "schema_version": "image.result/0.1.0-draft.1",
+        "kind": "image",
+        "outcome": "refused",
+        "issues": [
+          {
+            "code": "provider_refusal",
+            "message": "上游拒绝生成；该记录并不证明用量为零。",
+            "retryable": false
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+.m2-support-page { display: flex; flex-direction: column; }
+.m2-support-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.m2-support-heading h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: 0; }
+.m2-support-page .m2-support-panel { padding: 22px; border-radius: var(--m2-radius-panel); min-width: 0; }
+.m2-support-page .m2-section-heading { margin-bottom: 12px; }
+.m2-support-page .m2-section-heading h2 { font-size: 15px; }
+.m2-support-page .m2-section-heading a,
+.m2-overview-quick-links a,
+.m2-guide-next a { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; text-decoration: none; color: inherit; }
+.m2-overview-resources { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.m2-overview-resource-summary { display: flex; flex-direction: column; gap: 12px; padding: 22px; border: 1px solid var(--m2-border, #e9e9e9); border-radius: var(--m2-radius-panel); text-decoration: none; color: inherit; background: var(--m2-surface, #fff); transition: background-color 160ms ease; }
+.m2-overview-resource-summary:hover { background: var(--m2-surface-sunken, #fafafa); }
+.m2-overview-resource-summary > span { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+.m2-overview-resource-summary > strong { font-size: 30px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.m2-overview-resource-summary > small { color: var(--m2-muted, #707070); font-size: 12px; }
+.m2-overview-live-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
+.m2-support-resource-list { list-style: none; padding: 0; margin: 0; }
+.m2-support-resource-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 12px 0; }
+.m2-support-resource-list li + li { border-top: 1px solid var(--m2-border, #e9e9e9); }
+.m2-support-resource-list a { display: grid; gap: 5px; min-width: 0; text-decoration: none; color: inherit; }
+.m2-support-resource-list strong { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.m2-support-resource-list span:not(.m2-status) { font-size: 12px; color: var(--m2-muted, #707070); }
+.m2-overview-quick-links { display: flex; gap: 28px; flex-wrap: wrap; }
+.m2-support-page .m2-toolbar { margin: 0; }
+.m2-support-page .m2-plugin-meta { display: flex; flex-wrap: wrap; gap: 5px; }
+.m2-plugin-detail-hero { display: flex; align-items: center; gap: 12px; }
+.m2-plugin-detail-hero p { color: var(--m2-muted, #707070); line-height: 1.6; font-size: 13px; }
+.m2-plugin-detail-section { margin-top: 20px; }
+.m2-plugin-detail-section h3 { font-size: 13px; margin: 0 0 10px; }
+.m2-plugin-detail-section .m2-code-line { display: block; padding: 8px 0; overflow-wrap: anywhere; font-size: 12px; }
+.m2-guide-builder { display: flex; flex-direction: column; gap: 24px; }
+.m2-guide-builder .m2-guide-fields { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; margin: 0; }
+.m2-support-code { min-width: 0; border-radius: var(--m2-radius-small); background: var(--m2-surface-sunken, #f7f7f7); }
+.m2-support-code > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 3px 8px 3px 12px; border-bottom: 1px solid var(--m2-border, #e9e9e9); }
+.m2-support-code > div > span { font-size: 12px; color: var(--m2-muted, #707070); }
+.m2-support-code pre { margin: 0; padding: var(--m2-code-padding); overflow-x: auto; font-size: 12px; line-height: var(--m2-code-leading); tab-size: 2; }
+.m2-support-code pre code { font-size: inherit; }
+.m2-support-note { margin: 0; line-height: 1.6; color: var(--m2-muted, #707070); font-size: 12px; }
+.m2-guide-next { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+.m2-guide-next > span { color: var(--m2-muted, #707070); font-size: 13px; margin-right: auto; }
+.m2-guide-builder > .m2-segmented { align-self: flex-start; }
+@media (max-width: 700px) {
+  .m2-overview-resources { grid-template-columns: 1fr; gap: 10px; }
+  .m2-overview-resource-summary { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 16px; }
+  .m2-overview-resource-summary > strong { grid-area: 1 / 2 / 3; font-size: 25px; }
+  .m2-overview-resource-summary > span > svg { display: none; }
+  .m2-overview-live-grid { grid-template-columns: 1fr; gap: 16px; }
+  .m2-support-page .m2-support-panel { padding: 18px; }
+  .m2-guide-builder .m2-guide-fields { grid-template-columns: 1fr; }
+  .m2-guide-builder .m2-support-heading { flex-wrap: wrap; }
+}

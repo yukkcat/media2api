@@ -1,0 +1,346 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "unified-async",
+  "name": "M2A Async Jobs",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "平台统一异步任务协议，支持提交、查询、结果和取消，并参与上下游协议的中间态转换",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "平台统一异步任务协议，定义提交、查询、结果和取消；可作为下游调用格式，也可参与上游渠道的中间态协议转换。",
+    "audience": "下游调用方与上游渠道；平台 API Key 和渠道上游 Key 分别管理。",
+    "overview": [
+      {
+        "name": "认证",
+        "value": "Authorization: Bearer \u003cAPI Key\u003e"
+      },
+      {
+        "name": "任务生命周期",
+        "value": "提交返回任务 ID；查询进度、读取结果和取消使用同一个 Key 与协议。"
+      },
+      {
+        "name": "渠道",
+        "value": "默认使用模型路由；可用 X-Media2API-Channel 指定已有的启用渠道，不扩大模型授权。"
+      },
+      {
+        "name": "部署",
+        "value": "此协议由服务端内置实现；更新实现需要升级服务端。协议包文档更新不热替换 Go 代码。"
+      }
+    ],
+    "models": [
+      {
+        "id": "image",
+        "label": "通用图片参数",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024"
+              }
+            ],
+            "dimensions": true
+          }
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "submit",
+        "label": "提交任务",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST /v1/jobs；每次 POST 创建新任务。"
+          }
+        ]
+      },
+      {
+        "id": "status",
+        "label": "查询状态",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "GET /v1/jobs/{job_id}"
+          }
+        ]
+      },
+      {
+        "id": "artifacts",
+        "label": "获取图片",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "GET /v1/jobs/{job_id}/artifacts?projection=url"
+          },
+          {
+            "name": "投影",
+            "value": "url、base64 或 metadata"
+          }
+        ]
+      },
+      {
+        "id": "cancel",
+        "label": "取消任务",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST /v1/jobs/{job_id}/cancel"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "异步文生图",
+        "request": {
+          "method": "POST",
+          "endpoint": "https://your-media2api.example.com/v1/jobs",
+          "headers": {
+            "Authorization": "Bearer \u003cAPI_KEY\u003e",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "input": {
+                "prompt": "A lighthouse at sunrise"
+              },
+              "media_kind": "image",
+              "model": "your-public-model",
+              "operation": "generate",
+              "output": {
+                "count": 1,
+                "delivery": "url",
+                "height": 1024,
+                "width": 1024
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "output",
+              "width"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "output",
+              "height"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "id": "job_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+          "status": "QUEUED"
+        },
+        "response_note": "响应示意；收到任务 ID 后轮询状态，成功后读取 artifacts。model 必须替换为此 Key 授权的对外模型。"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "通过渠道上游的 M2A Async Jobs API 提交并管理异步媒体任务。",
+    "audience": "渠道 · 上游调用",
+    "overview": [
+      {
+        "name": "Base URL",
+        "value": "https://your-upstream.example.com/v1；填写 API 基础地址，不包含 /jobs。"
+      },
+      {
+        "name": "接口格式",
+        "value": "M2A Async Jobs；渠道地址填写 API 基础地址，例如 https://your-upstream.example.com/v1。"
+      },
+      {
+        "name": "用途",
+        "value": "渠道选择此插件后，平台把规范化的媒体请求转换为上游 Jobs 请求，并使用当前渠道保存的 Key。"
+      },
+      {
+        "name": "接口",
+        "value": "POST /jobs 提交，GET /jobs/{job_id} 查询，GET /jobs/{job_id}/artifacts?projection=url 获取结果，POST /jobs/{job_id}/cancel 取消。"
+      },
+      {
+        "name": "参考素材",
+        "value": "平台通过已授权的 Artifact 解析器生成临时 URL，再交给上游 Jobs API；不会把平台内部 Artifact ID 发送给上游。"
+      },
+      {
+        "name": "支持范围",
+        "value": "当前平台开放图片生成、编辑、变体和放大；上游任务状态和结果由 Worker 持续查询。"
+      },
+      {
+        "name": "视频状态",
+        "value": "协议结构包含视频生成字段，但当前平台尚未开放视频任务执行，提交视频任务会被拒绝。"
+      },
+      {
+        "name": "鉴权",
+        "value": "Authorization: Bearer \u003c上游 API Key\u003e，使用此渠道保存的上游 Key。"
+      }
+    ],
+    "models": [
+      {
+        "id": "image",
+        "label": "通用图片参数",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024"
+              }
+            ],
+            "dimensions": true
+          }
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "submit",
+        "label": "提交任务",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST /v1/jobs；每次提交创建新的平台任务，返回任务 ID 后通过查询接口读取状态和结果。"
+          }
+        ]
+      },
+      {
+        "id": "poll",
+        "label": "查询任务",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "GET /v1/jobs/{job_id}；成功后再读取结果 Artifact。"
+          }
+        ]
+      },
+      {
+        "id": "artifacts",
+        "label": "获取结果",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "GET /v1/jobs/{job_id}/artifacts?projection=url；仅接收 output 类型且已可用的结果。"
+          }
+        ]
+      },
+      {
+        "id": "cancel",
+        "label": "取消任务",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST /v1/jobs/{job_id}/cancel；是否成功以返回的任务状态为准。"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "异步图片生成",
+        "request": {
+          "method": "POST",
+          "endpoint": "https://your-upstream.example.com/v1/jobs",
+          "headers": {
+            "Authorization": "Bearer YOUR_UPSTREAM_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "input": {
+                "prompt": "A lighthouse at sunrise"
+              },
+              "media_kind": "image",
+              "model": "your-upstream-model",
+              "operation": "generate",
+              "output": {
+                "count": 1,
+                "delivery": "url",
+                "height": 1024,
+                "width": 1024
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "output",
+              "width"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "output",
+              "height"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "id": "job_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+          "status": "QUEUED"
+        },
+        "response_note": "收到任务 ID 后轮询状态；成功后通过 artifacts 接口读取结果。"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-433ec0d448d4883647e1eafaa808538951f019a43b21f4034a8a1c9e4a99c044",
+    "executor": {
+      "id": "unified-async",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-433ec0d448d4883647e1eafaa808538951f019a43b21f4034a8a1c9e4a99c044",
+    "executor": {
+      "id": "unified-async",
+      "version": "1.0.0"
+    }
+  }
+}

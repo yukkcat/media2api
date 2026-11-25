@@ -1,0 +1,544 @@
+openapi: 3.1.0
+info:
+  title: Media2API Unified Async API
+  version: 0.1.0
+  description: |
+    Stable asynchronous media API. An accepted request creates a durable Job,
+    schedules execution. Delivery is
+    independent of client polling and artifact downloads.
+  license:
+    name: GNU Affero General Public License v3.0 only
+    identifier: AGPL-3.0-only
+servers:
+  - url: /
+    description: Current deployment
+tags:
+  - name: Jobs
+    description: Durable media execution and cancellation
+  - name: Artifacts
+    description: Generated and uploaded media objects
+paths:
+  /v1/jobs:
+    post:
+      operationId: createJob
+      summary: Create a media job
+      tags: [Jobs]
+      security:
+        - ClientKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJobRequest'
+      responses:
+        '202':
+          description: Job, usage identity, and queue intent were committed
+          headers:
+            Location:
+              description: Canonical URL for the created Job
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Request conflicts with the current resource state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: Request body exceeds the bounded inline media limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/jobs/{job_id}:
+    get:
+      operationId: getJob
+      summary: Get current Job state
+      tags: [Jobs]
+      security:
+        - ClientKey: []
+      parameters:
+        - $ref: '#/components/parameters/JobID'
+      responses:
+        '200':
+          description: Current durable Job projection
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/jobs/{job_id}/cancel:
+    post:
+      operationId: cancelJob
+      summary: Request Job cancellation
+      description: |
+        Cancellation is idempotent. It is immediate before provider submission.
+        After acceptance it is best effort and does not change the recorded
+        execution or usage facts.
+      tags: [Jobs]
+      security:
+        - ClientKey: []
+      parameters:
+        - $ref: '#/components/parameters/JobID'
+      responses:
+        '200':
+          description: Current Job state after recording cancellation intent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/jobs/{job_id}/artifacts:
+    get:
+      operationId: listJobArtifacts
+      summary: List Job output artifacts
+      tags: [Artifacts]
+      security:
+        - ClientKey: []
+      parameters:
+        - $ref: '#/components/parameters/JobID'
+        - name: projection
+          in: query
+          description: For completed images, omission uses the delivery resolved when the job was routed. An explicit url or base64 overrides a default but cannot override a forced format. Metadata always returns metadata only. Other media and unfinished jobs default to url. An external URL is returned unchanged; fetching it for base64 requires a live link and is subject to size limits.
+          schema:
+            type: string
+            enum: [metadata, url, base64]
+      responses:
+        '200':
+          description: Output artifacts visible to this Client Key
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data]
+                properties:
+                  object:
+                    const: list
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Artifact'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          description: Requested Base64 projection exceeds the configured limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  securitySchemes:
+    ClientKey:
+      type: http
+      scheme: bearer
+      bearerFormat: m2a_live_...
+  parameters:
+    JobID:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/JobID'
+  schemas:
+    JobID:
+      type: string
+      pattern: '^job_[0-9A-HJKMNP-TV-Z]{26}$'
+      examples: [job_01ARZ3NDEKTSV4RRFFQ69G5FAV]
+    ArtifactID:
+      type: string
+      pattern: '^art_[0-9A-HJKMNP-TV-Z]{26}$'
+    CreateJobRequest:
+      type: object
+      additionalProperties: false
+      required: [model, media_kind, operation, input]
+      properties:
+        model:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Public Model ID, not an upstream model name
+        media_kind:
+          type: string
+          enum: [image, video]
+        operation:
+          type: string
+          enum: [generate, edit, variation, upscale]
+        input:
+          $ref: '#/components/schemas/MediaInput'
+        output:
+          $ref: '#/components/schemas/OutputOptions'
+        provider_options:
+          type: object
+          description: Namespaced provider options. An empty Public Model provider-option allowlist adds no restriction; the selected Provider Route still validates whether its adapter can encode each option.
+          maxProperties: 32
+          additionalProperties: true
+          x-go-type: jsonvalue.Object
+          x-go-type-import:
+            path: github.com/yukkcat/media2api/internal/jsonvalue
+        webhook:
+          $ref: '#/components/schemas/WebhookRequest'
+        metadata:
+          type: object
+          maxProperties: 16
+          propertyNames:
+            maxLength: 64
+          additionalProperties:
+            type: string
+            maxLength: 512
+    MediaInput:
+      type: object
+      additionalProperties: false
+      properties:
+        prompt:
+          type: string
+          maxLength: 100000
+        negative_prompt:
+          type: string
+          maxLength: 100000
+        artifacts:
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/InputArtifact'
+        mask:
+          $ref: '#/components/schemas/InputArtifact'
+      anyOf:
+        - required: [prompt]
+        - required: [artifacts]
+    InputArtifact:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [artifact_id]
+          properties:
+            artifact_id:
+              $ref: '#/components/schemas/ArtifactID'
+        - type: object
+          additionalProperties: false
+          required: [url]
+          properties:
+            url:
+              type: string
+              format: uri
+              maxLength: 4096
+        - type: object
+          additionalProperties: false
+          required: [b64_json, media_type]
+          properties:
+            b64_json:
+              type: string
+              contentEncoding: base64
+              maxLength: 16777216
+              description: Bounded compatibility input; larger media must use an upload session
+            media_type:
+              type: string
+              pattern: '^(image|video)/[A-Za-z0-9.+-]+$'
+    OutputOptions:
+      type: object
+      additionalProperties: false
+      properties:
+        count:
+          type: integer
+          minimum: 1
+          maximum: 16
+          default: 1
+        width:
+          type: integer
+          minimum: 1
+        height:
+          type: integer
+          minimum: 1
+        aspect_ratio:
+          type: string
+          maxLength: 16
+          examples: ['1:1', '16:9']
+        quality:
+          type: string
+          maxLength: 32
+        duration_seconds:
+          type: number
+          exclusiveMinimum: 0
+        delivery:
+          type: string
+          enum: [artifact, url, base64, auto]
+          default: artifact
+    WebhookRequest:
+      type: object
+      additionalProperties: false
+      required: [url, secret_ref]
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+        secret_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z0-9_-]{1,128}$'
+    JobStatus:
+      type: string
+      enum:
+        - CREATED
+        - PREPARING_INPUTS
+        - QUEUED
+        - RUNNING
+        - PROVIDER_PENDING
+        - STORING_ARTIFACTS
+        - FINALIZING
+        - RETRY_WAIT
+        - RECONCILING
+        - REVIEW_REQUIRED
+        - CANCEL_REQUESTED
+        - SUCCEEDED
+        - FAILED
+        - CANCELED
+    Job:
+      type: object
+      required:
+        - id
+        - object
+        - status
+        - model
+        - media_kind
+        - operation
+        - created_at
+        - updated_at
+        - cancel_requested
+        - links
+      properties:
+        id:
+          $ref: '#/components/schemas/JobID'
+        object:
+          const: media.job
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        model:
+          type: string
+        media_kind:
+          type: string
+          enum: [image, video]
+        operation:
+          type: string
+          enum: [generate, edit, variation, upscale]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        started_at:
+          type: [string, 'null']
+          format: date-time
+        completed_at:
+          type: [string, 'null']
+          format: date-time
+        cancel_requested:
+          type: boolean
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/JobResult'
+            - type: 'null'
+        error:
+          oneOf:
+            - $ref: '#/components/schemas/PublicError'
+            - type: 'null'
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+        links:
+          $ref: '#/components/schemas/JobLinks'
+    JobResult:
+      type: object
+      required: [artifact_count, artifacts]
+      properties:
+        artifact_count:
+          type: integer
+          minimum: 0
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Artifact'
+        revised_prompt:
+          type: string
+        warnings:
+          type: array
+          items:
+            type: string
+    Artifact:
+      type: object
+      required: [id, object, kind, content_status, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/ArtifactID'
+        object:
+          const: media.artifact
+        kind:
+          type: string
+          enum: [input, output]
+        media_type:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        width:
+          type: integer
+          minimum: 1
+        height:
+          type: integer
+          minimum: 1
+        duration_seconds:
+          type: number
+          minimum: 0
+        checksum_sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        content_status:
+          type: string
+          description: EXTERNAL identifies a provider link whose bytes are not stored by the platform.
+          enum: [RESERVED, TRANSFERRING, VERIFYING, AVAILABLE, EXTERNAL, QUARANTINED, FAILED]
+        retention_status:
+          type: string
+          description: Applies only to files stored by the platform.
+          enum: [RETAINED, DELETE_PENDING, DELETING, DELETE_FAILED, DELETED]
+        url:
+          type: string
+          format: uri
+        url_expires_at:
+          type: string
+          format: date-time
+        b64_json:
+          type: string
+          contentEncoding: base64
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+    JobLinks:
+      type: object
+      required: [self, artifacts, cancel]
+      properties:
+        self:
+          type: string
+        artifacts:
+          type: string
+        cancel:
+          type: string
+    PublicError:
+      type: object
+      required: [code, message, type, retryable]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        type:
+          type: string
+        param:
+          type: [string, 'null']
+        retryable:
+          type: boolean
+        retry_after_seconds:
+          type: integer
+          minimum: 0
+    ErrorResponse:
+      type: object
+      required: [error, request_id]
+      properties:
+        error:
+          $ref: '#/components/schemas/PublicError'
+        request_id:
+          type: string
+  responses:
+    BadRequest:
+      description: Malformed request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing, invalid, or disabled Client Key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    UnprocessableEntity:
+      description: Valid JSON that violates model capability or policy
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RateLimited:
+      description: Channel concurrency or other transport capacity limit reached
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Job is absent or not visible to this Client Key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: An unexpected server failure occurred
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: A required durable Module is not ready
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'

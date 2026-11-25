@@ -1,0 +1,570 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "flux-images",
+  "name": "FLUX · BFL",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "官方图片格式经统一中间态转换；渠道与接入 Key 独立选择协议。",
+    "audience": "Media2API · FLUX · BFL",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "BFL FLUX.2 任务 JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、参考图编辑、提交与查询"
+      },
+      {
+        "name": "转换规则",
+        "value": "提示词、数量、尺寸、种子等有对应字段时转换。同协议参数保存在中间态扩展并还原；跨协议无对应项则省略并记录。模型与参数范围由上游判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "Key 允许调用格式，渠道独立选择上游插件；同协议和跨协议均经过中间态，最终返回已保存的图片。"
+      },
+      {
+        "name": "验证范围",
+        "value": "2026-09-28 核对官方文档；模拟接口验证，尚未真实上游联调。未接 SSE、视频、回调或远程取消。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://api.bfl.ai/v1"
+      },
+      {
+        "name": "平台调用",
+        "value": "模型名使用平台对外模型。原生格式保留；厂商签名替换为平台 Key。查询必须使用提交时同一 Key 和协议；返回平台任务 ID，不暴露上游任务 ID。"
+      }
+    ],
+    "models": [
+      {
+        "id": "flux-2-pro",
+        "label": "flux-2-pro",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "参考模型用于示例，不代表真实账号验收，也不限制其他上游模型。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/flux/v1/image-pro"
+          },
+          {
+            "name": "模型路径 / prompt",
+            "value": "POST /{model}；模型在路径中，prompt 为提示词。当前接入 FLUX.2 的生图及 input_image 系列参考图格式。"
+          },
+          {
+            "name": "width / height",
+            "value": "可选整数像素宽高。跨协议按中间态尺寸转换；不在平台限制模型的像素范围或取整倍数。"
+          },
+          {
+            "name": "input_image / input_image_2 … input_image_8",
+            "value": "按顺序提供 URL 或 Base64 参考图。输入先保存为平台素材，调用上游时重新编码；超过目标格式数量的图片省略。"
+          },
+          {
+            "name": "seed / output_format",
+            "value": "seed 为可选整数种子；output_format 为 png / jpeg / webp 等上游格式。已知格式进入中间态输出类型，其他值同协议保留。"
+          },
+          {
+            "name": "disable_pup / safety_tolerance / user",
+            "value": "官方专属参数同协议保留；跨协议没有对应字段时省略。webhook_url / webhook_secret 不执行、不转发，使用轮询。"
+          },
+          {
+            "name": "数量",
+            "value": "本接口单任务单图，没有 n；跨协议 n 无对应字段时省略，不拆分付费请求。"
+          }
+        ],
+        "links": [
+          {
+            "label": "BFL 官方 OpenAPI",
+            "url": "https://api.bfl.ai/openapi.json"
+          },
+          {
+            "label": "FLUX 官方任务与查询说明",
+            "url": "https://docs.bfl.ai/api_integration/integration_guidelines"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/flux/v1/image-pro"
+          },
+          {
+            "name": "模型路径 / prompt",
+            "value": "POST /{model}；模型在路径中，prompt 为提示词。当前接入 FLUX.2 的生图及 input_image 系列参考图格式。"
+          },
+          {
+            "name": "width / height",
+            "value": "可选整数像素宽高。跨协议按中间态尺寸转换；不在平台限制模型的像素范围或取整倍数。"
+          },
+          {
+            "name": "input_image / input_image_2 … input_image_8",
+            "value": "按顺序提供 URL 或 Base64 参考图。输入先保存为平台素材，调用上游时重新编码；超过目标格式数量的图片省略。"
+          },
+          {
+            "name": "seed / output_format",
+            "value": "seed 为可选整数种子；output_format 为 png / jpeg / webp 等上游格式。已知格式进入中间态输出类型，其他值同协议保留。"
+          },
+          {
+            "name": "disable_pup / safety_tolerance / user",
+            "value": "官方专属参数同协议保留；跨协议没有对应字段时省略。webhook_url / webhook_secret 不执行、不转发，使用轮询。"
+          },
+          {
+            "name": "数量",
+            "value": "本接口单任务单图，没有 n；跨协议 n 无对应字段时省略，不拆分付费请求。"
+          }
+        ],
+        "links": [
+          {
+            "label": "BFL 官方 OpenAPI",
+            "url": "https://api.bfl.ai/openapi.json"
+          },
+          {
+            "label": "FLUX 官方任务与查询说明",
+            "url": "https://docs.bfl.ai/api_integration/integration_guidelines"
+          }
+        ]
+      },
+      {
+        "id": "poll",
+        "label": "查询任务",
+        "fields": [
+          {
+            "name": "查询",
+            "value": "GET 提交返回的 polling_url；X-Key 与提交时相同，无请求体。平台返回以当前请求域名组成的查询地址。反向代理须保留外部 Host；若终止 TLS，调用方可使用平台公开 Base URL 加 /protocols/flux/v1/get_result?id=任务ID。"
+          },
+          {
+            "name": "状态与结果",
+            "value": "Pending / Reasoning / Generating 表示处理中；Ready 后读取 result.sample；Error 或 Moderated 表示失败。Task not found 不能证明未提交，不应自动重复生成。"
+          }
+        ],
+        "links": [
+          {
+            "label": "BFL 官方 OpenAPI",
+            "url": "https://api.bfl.ai/openapi.json"
+          },
+          {
+            "label": "FLUX 官方任务与查询说明",
+            "url": "https://docs.bfl.ai/api_integration/integration_guidelines"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换示例地址、模型与凭据。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/flux/v1/image-pro",
+          "headers": {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-Key": "YOUR_MEDIA2API_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "height": 1024,
+              "output_format": "png",
+              "prompt": "一只蓝色陶瓷杯",
+              "width": 1024
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "width"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "height"
+            ]
+          }
+        ],
+        "response": {
+          "id": "RETURNED_TASK_ID",
+          "polling_url": "https://your-media2api.example.com/protocols/flux/v1/get_result?id=RETURNED_TASK_ID"
+        },
+        "response_note": "保存 id 和 polling_url；GET polling_url 查询。BFL 全球入口可能返回其他 BFL 集群地址，后台保存该地址，不能自行拼回全球入口。"
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/flux/v1/image-pro",
+          "headers": {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-Key": "YOUR_MEDIA2API_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "height": 1024,
+              "input_image": "https://your-image-host.example/reference.png",
+              "output_format": "png",
+              "prompt": "一只蓝色陶瓷杯",
+              "width": 1024
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "width"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "height"
+            ]
+          }
+        ],
+        "response": {
+          "id": "RETURNED_TASK_ID",
+          "polling_url": "https://your-media2api.example.com/protocols/flux/v1/get_result?id=RETURNED_TASK_ID"
+        },
+        "response_note": "保存 id 和 polling_url；GET polling_url 查询。BFL 全球入口可能返回其他 BFL 集群地址，后台保存该地址，不能自行拼回全球入口。"
+      }
+    ],
+    "links": [
+      {
+        "label": "BFL 官方 OpenAPI",
+        "url": "https://api.bfl.ai/openapi.json"
+      },
+      {
+        "label": "FLUX 官方任务与查询说明",
+        "url": "https://docs.bfl.ai/api_integration/integration_guidelines"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "官方图片格式经统一中间态转换；渠道与接入 Key 独立选择协议。",
+    "audience": "FLUX · BFL",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "BFL FLUX.2 任务 JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、参考图编辑、提交与查询"
+      },
+      {
+        "name": "转换规则",
+        "value": "提示词、数量、尺寸、种子等有对应字段时转换。同协议参数保存在中间态扩展并还原；跨协议无对应项则省略并记录。模型与参数范围由上游判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "Key 允许调用格式，渠道独立选择上游插件；同协议和跨协议均经过中间态，最终返回已保存的图片。"
+      },
+      {
+        "name": "验证范围",
+        "value": "2026-09-28 核对官方文档；模拟接口验证，尚未真实上游联调。未接 SSE、视频、回调或远程取消。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://api.bfl.ai/v1"
+      }
+    ],
+    "models": [
+      {
+        "id": "flux-2-pro",
+        "label": "flux-2-pro",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "参考模型用于示例，不代表真实账号验收，也不限制其他上游模型。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://api.bfl.ai/v1/flux-2-pro"
+          },
+          {
+            "name": "模型路径 / prompt",
+            "value": "POST /{model}；模型在路径中，prompt 为提示词。当前接入 FLUX.2 的生图及 input_image 系列参考图格式。"
+          },
+          {
+            "name": "width / height",
+            "value": "可选整数像素宽高。跨协议按中间态尺寸转换；不在平台限制模型的像素范围或取整倍数。"
+          },
+          {
+            "name": "input_image / input_image_2 … input_image_8",
+            "value": "按顺序提供 URL 或 Base64 参考图。输入先保存为平台素材，调用上游时重新编码；超过目标格式数量的图片省略。"
+          },
+          {
+            "name": "seed / output_format",
+            "value": "seed 为可选整数种子；output_format 为 png / jpeg / webp 等上游格式。已知格式进入中间态输出类型，其他值同协议保留。"
+          },
+          {
+            "name": "disable_pup / safety_tolerance / user",
+            "value": "官方专属参数同协议保留；跨协议没有对应字段时省略。webhook_url / webhook_secret 不执行、不转发，使用轮询。"
+          },
+          {
+            "name": "数量",
+            "value": "本接口单任务单图，没有 n；跨协议 n 无对应字段时省略，不拆分付费请求。"
+          }
+        ],
+        "links": [
+          {
+            "label": "BFL 官方 OpenAPI",
+            "url": "https://api.bfl.ai/openapi.json"
+          },
+          {
+            "label": "FLUX 官方任务与查询说明",
+            "url": "https://docs.bfl.ai/api_integration/integration_guidelines"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://api.bfl.ai/v1/flux-2-pro"
+          },
+          {
+            "name": "模型路径 / prompt",
+            "value": "POST /{model}；模型在路径中，prompt 为提示词。当前接入 FLUX.2 的生图及 input_image 系列参考图格式。"
+          },
+          {
+            "name": "width / height",
+            "value": "可选整数像素宽高。跨协议按中间态尺寸转换；不在平台限制模型的像素范围或取整倍数。"
+          },
+          {
+            "name": "input_image / input_image_2 … input_image_8",
+            "value": "按顺序提供 URL 或 Base64 参考图。输入先保存为平台素材，调用上游时重新编码；超过目标格式数量的图片省略。"
+          },
+          {
+            "name": "seed / output_format",
+            "value": "seed 为可选整数种子；output_format 为 png / jpeg / webp 等上游格式。已知格式进入中间态输出类型，其他值同协议保留。"
+          },
+          {
+            "name": "disable_pup / safety_tolerance / user",
+            "value": "官方专属参数同协议保留；跨协议没有对应字段时省略。webhook_url / webhook_secret 不执行、不转发，使用轮询。"
+          },
+          {
+            "name": "数量",
+            "value": "本接口单任务单图，没有 n；跨协议 n 无对应字段时省略，不拆分付费请求。"
+          }
+        ],
+        "links": [
+          {
+            "label": "BFL 官方 OpenAPI",
+            "url": "https://api.bfl.ai/openapi.json"
+          },
+          {
+            "label": "FLUX 官方任务与查询说明",
+            "url": "https://docs.bfl.ai/api_integration/integration_guidelines"
+          }
+        ]
+      },
+      {
+        "id": "poll",
+        "label": "查询任务",
+        "fields": [
+          {
+            "name": "查询",
+            "value": "GET 提交返回的 polling_url；X-Key 与提交时相同，无请求体。平台返回以当前请求域名组成的查询地址。反向代理须保留外部 Host；若终止 TLS，调用方可使用平台公开 Base URL 加 /protocols/flux/v1/get_result?id=任务ID。"
+          },
+          {
+            "name": "状态与结果",
+            "value": "Pending / Reasoning / Generating 表示处理中；Ready 后读取 result.sample；Error 或 Moderated 表示失败。Task not found 不能证明未提交，不应自动重复生成。"
+          }
+        ],
+        "links": [
+          {
+            "label": "BFL 官方 OpenAPI",
+            "url": "https://api.bfl.ai/openapi.json"
+          },
+          {
+            "label": "FLUX 官方任务与查询说明",
+            "url": "https://docs.bfl.ai/api_integration/integration_guidelines"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换示例地址、模型与凭据。",
+        "request": {
+          "endpoint": "https://api.bfl.ai/v1/flux-2-pro",
+          "headers": {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-Key": "YOUR_BFL_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "height": 1024,
+              "output_format": "png",
+              "prompt": "一只蓝色陶瓷杯",
+              "width": 1024
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "width"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "height"
+            ]
+          }
+        ],
+        "response": {
+          "id": "RETURNED_TASK_ID",
+          "polling_url": "https://api.bfl.ai/v1/get_result?id=RETURNED_TASK_ID"
+        },
+        "response_note": "保存 id 和 polling_url；GET polling_url 查询。BFL 全球入口可能返回其他 BFL 集群地址，后台保存该地址，不能自行拼回全球入口。"
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "request": {
+          "endpoint": "https://api.bfl.ai/v1/flux-2-pro",
+          "headers": {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-Key": "YOUR_BFL_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "height": 1024,
+              "input_image": "https://your-image-host.example/reference.png",
+              "output_format": "png",
+              "prompt": "一只蓝色陶瓷杯",
+              "width": 1024
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "width"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "height"
+            ]
+          }
+        ],
+        "response": {
+          "id": "RETURNED_TASK_ID",
+          "polling_url": "https://api.bfl.ai/v1/get_result?id=RETURNED_TASK_ID"
+        },
+        "response_note": "保存 id 和 polling_url；GET polling_url 查询。BFL 全球入口可能返回其他 BFL 集群地址，后台保存该地址，不能自行拼回全球入口。"
+      }
+    ],
+    "links": [
+      {
+        "label": "BFL 官方 OpenAPI",
+        "url": "https://api.bfl.ai/openapi.json"
+      },
+      {
+        "label": "FLUX 官方任务与查询说明",
+        "url": "https://docs.bfl.ai/api_integration/integration_guidelines"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-915e2ad7386c6d5a264d29b3010fd54e5dc3228a9b80357e6b9824c18ff60ade",
+    "executor": {
+      "id": "flux-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-915e2ad7386c6d5a264d29b3010fd54e5dc3228a9b80357e6b9824c18ff60ade",
+    "executor": {
+      "id": "flux-images",
+      "version": "1.0.0"
+    }
+  }
+}

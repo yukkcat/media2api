@@ -1,0 +1,15 @@
+// Compatibility barrel for feature pages. New UI work should import from the
+// focused modules under shared/components instead of growing this file again.
+export * from './components/primitives'
+export * from './components/feedback'
+export * from './components/structure'
+export * from './components/charts'
+export * from './components/workspace'
+export * from './components/resource-table'
+export * from './components/resource-directory'
+export * from './components/health-list'
+export * from './components/provider-icon'
+export * from './components/console-page'
+export * from './components/switch'
+export * from './components/resource-actions'
+export * from './components/view-toggle'

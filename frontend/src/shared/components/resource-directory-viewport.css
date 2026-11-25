@@ -1,0 +1,170 @@
+/* Shared viewport layout for resource directories such as channels and models. */
+.m2-resource-viewport-page .m2-resource-list-workspace {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+}
+.m2-resource-viewport-page .m2-resource-list-workspace > .m2-resource-browser {
+  min-width: 0;
+  container-type: inline-size;
+  container-name: m2-resource-browser;
+}
+.m2-resource-viewport-page.is-viewport-workspace {
+  --m2-resource-space: 12px;
+  --m2-resource-content-space: 12px;
+  --m2-resource-footer-height: 56px;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: visible;
+}
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-list-workspace > .m2-resource-browser {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  width: calc(100% + var(--m2-main-inline-padding) + var(--m2-main-inline-padding));
+  margin-inline: calc(0px - var(--m2-main-inline-padding));
+  overflow: hidden;
+}
+.m2-resource-viewport-page .m2-resource-directory-viewport {
+  --m2-directory-inset: var(--m2-main-inline-padding);
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+}
+.m2-resource-viewport-page .m2-resource-directory-viewport > .m2-resource-filter-row {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding-top: 8px;
+  padding-bottom: 0;
+}
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-results {
+  box-sizing: border-box;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  padding: var(--m2-resource-content-space) var(--m2-main-inline-padding);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-results > .m2-error.is-compact { margin: 0 0 var(--m2-resource-space); }
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-results > .m2-loading,
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-results > .m2-error:not(.is-compact),
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-results > .m2-empty { min-height: 0; flex: 1 1 auto; }
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-results > .m2-resource-card-grid {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+}
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-results > .m2-resource-table {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  margin: 0;
+}
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-results > .m2-resource-table > .m2-table-wrap {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-results > .m2-resource-table.has-empty > .m2-table-wrap { flex: 0 0 auto; }
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-results > .m2-resource-table.has-empty > .m2-resource-table-empty {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+}
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-results > .m2-resource-table.has-empty > .m2-resource-table-empty > .m2-empty { min-height: 0; }
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-results > .m2-resource-table .m2-table thead th { position: sticky; top: 0; z-index: 2; }
+.m2-resource-viewport-page.is-viewport-workspace .m2-resource-results > .m2-resource-table .m2-table thead th.m2-resource-actions-cell { z-index: 3; }
+.m2-resource-viewport-page .m2-resource-directory-viewport > .m2-resource-footer {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  min-height: var(--m2-resource-footer-height);
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--m2-border);
+  border-radius: 0;
+  background: transparent;
+  padding: 8px var(--m2-directory-inset) max(8px, env(safe-area-inset-bottom, 0px));
+  justify-content: flex-end;
+  gap: 4px 12px;
+  flex-wrap: nowrap;
+}
+.m2-resource-viewport-page .m2-resource-footer .m2-resource-directory-footer-content {
+  min-height: 0;
+  gap: 4px 12px;
+}
+.m2-resource-viewport-page .m2-resource-footer .m2-resource-directory-footer-actions {
+  max-width: 100%;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.m2-resource-viewport-page .m2-resource-footer .m2-resource-directory-footer-summary {
+  flex: 0 0 auto;
+  margin-left: 0;
+  text-align: right;
+}
+.m2-resource-viewport-page .m2-resource-pagination-controls { display: flex; min-width: 0; align-items: center; gap: 12px; margin-left: 0; }
+.m2-resource-viewport-page .m2-resource-pagination-controls > .m2-select-wrap { width: 108px; }
+.m2-resource-viewport-page .m2-resource-pagination-controls .m2-select { padding-inline: 8px; }
+.m2-resource-viewport-page .m2-resource-page-jump { display: inline-flex; min-width: 0; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.m2-resource-viewport-page .m2-resource-page-jump input { width: 42px; padding-inline: 4px; text-align: center; appearance: textfield; }
+.m2-resource-viewport-page .m2-resource-page-jump input::-webkit-inner-spin-button,
+.m2-resource-viewport-page .m2-resource-page-jump input::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
+.m2-resource-viewport-page .m2-resource-page-jump-status { flex-basis: 100%; color: var(--m2-muted); text-align: right; }
+.m2-resource-filter-row { min-width: 0; }
+.m2-resource-filter-controls { min-width: 0; }
+.m2-resource-filter-controls .m2-search { min-width: 180px; }
+.m2-resource-filter-controls > .m2-select-wrap { width: 140px; min-width: 0; }
+.m2-resource-filter-group { display: flex; min-width: 0; gap: 8px; }
+.m2-resource-filter-group .m2-select-wrap { width: 140px; min-width: 0; }
+.m2-resource-viewport-page .m2-cursor-pagination { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 6px; }
+
+@container m2-resource-browser (max-width: 620px) {
+  .m2-resource-viewport-page .m2-resource-filter-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .m2-resource-viewport-page .m2-resource-filter-controls { display: contents; }
+  .m2-resource-viewport-page .m2-resource-directory-viewport > .m2-toolbar > .m2-toolbar-left .m2-search { width: 100%; max-width: none; min-width: 0; }
+  .m2-resource-viewport-page .m2-resource-filter-controls > .m2-select-wrap { width: 100%; }
+  .m2-resource-viewport-page .m2-resource-filter-controls > .m2-select-wrap .m2-select { min-width: 0; }
+  .m2-resource-filter-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .m2-resource-filter-group .m2-select-wrap { width: 100%; }
+  .m2-resource-filter-group .m2-select { min-width: 0; }
+}
+
+@media (max-width: 800px) {
+  .m2-resource-viewport-page.is-viewport-workspace { --m2-resource-footer-height: 56px; }
+  .m2-main:has(> .m2-resource-viewport-page.is-viewport-workspace) { height: calc(100dvh - var(--m2-header-height, 52px)); min-height: 0; overflow: hidden; }
+  .m2-resource-viewport-page.is-viewport-workspace { min-height: 0; height: 100%; grid-template-rows: minmax(0, 1fr); align-content: stretch; overflow: visible; }
+  .m2-resource-viewport-page.is-viewport-workspace:has(.m2-bulk-action-bar.is-floating) .m2-bulk-action-bar.is-floating { bottom: calc(var(--m2-resource-footer-height) + var(--m2-resource-space) + env(safe-area-inset-bottom, 0px)); }
+}
+@container m2-resource-browser (max-width: 620px) {
+  .m2-resource-viewport-page .m2-resource-pagination-controls { gap: 6px; }
+  .m2-resource-viewport-page .m2-resource-pagination-controls > .m2-select-wrap { width: 96px; }
+  .m2-resource-viewport-page .m2-resource-page-jump-status { order: 3; text-align: left; }
+}
+
+@container m2-resource-browser (max-width: 440px) {
+  .m2-resource-viewport-page .m2-resource-pagination-controls > .m2-select-wrap { width: 76px; }
+  .m2-resource-viewport-page .m2-resource-footer .m2-resource-directory-footer-content { column-gap: 8px; }
+}

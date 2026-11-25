@@ -1,0 +1,2 @@
+.m2-segmented.m2-view-toggle .m2-segmented-option { width: var(--m2-control-small); padding: 0; }
+.m2-segmented.m2-view-toggle-labeled .m2-segmented-option { width: auto; padding-inline: 10px; }

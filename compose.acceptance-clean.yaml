@@ -1,0 +1,4 @@
+services:
+  api:
+    ports: !override
+      - "${ACCEPTANCE_API_PORT:-18080}:8080"

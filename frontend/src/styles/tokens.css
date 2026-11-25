@@ -1,0 +1,110 @@
+/*
+ * Media2API console design tokens.
+ *
+ * Keep shared semantic colors, dimensions and surfaces here. `console.css`
+ * owns component rules; `visual-system.css` owns the application shell.
+ */
+:root {
+  color-scheme: light;
+  --m2-canvas: #f5f5f4;
+  --m2-surface: #ffffff;
+  --m2-surface-raised: #ffffff;
+  --m2-surface-sunken: #f8f8f8;
+  --m2-surface-muted: #f0f0f0;
+  --m2-ink: #191919;
+  --m2-ink-2: #525252;
+  --m2-muted: #6b6b6b;
+  --m2-faint: #858585;
+  --m2-border: #e3e3e3;
+  --m2-border-strong: #c9c9c9;
+  --m2-positive: #087f5b;
+  --m2-positive-bg: #ecfaf4;
+  --m2-danger: #c24155;
+  --m2-danger-bg: #fdf0f2;
+  --m2-warning: #a66409;
+  --m2-warning-bg: #fff6e6;
+  --m2-health-success: #10b77f;
+  --m2-health-mixed: #e99517;
+  --m2-health-failure: #e84965;
+  --m2-accent: #191919;
+  --m2-accent-soft: #f2f2f2;
+  --m2-focus: #727272;
+  --m2-shadow-soft: 0 2px 8px rgb(25 25 25 / 5%);
+  --m2-shadow-panel: 0 1px 2px rgb(15 23 42 / 3.5%);
+  --m2-shadow-float: 0 20px 50px rgb(30 30 30 / 15%), 0 3px 10px rgb(30 30 30 / 8%);
+  --m2-radius-small: 8px;
+  --m2-radius-control: 12px;
+  --m2-radius-panel: 16px;
+  --m2-radius-dialog: 16px;
+  --m2-radius-tooltip: 8px;
+  --m2-shadow-tooltip: 0 4px 12px rgb(25 25 25 / 8%);
+  /* Select, DropdownMenu, and Popover share one floating surface. */
+  --m2-shadow-menu: var(--m2-shadow-tooltip);
+  --m2-radius-menu: var(--m2-radius-control);
+  /* Menu hover/selection follows the Query control radius across all pages. */
+  --m2-radius-menu-item: var(--m2-radius-control);
+  --m2-control-radius: var(--m2-radius-control);
+  --m2-ease: cubic-bezier(.16, 1, .3, 1);
+  /* Shared control sizes. Touch layouts widen these in console.css. */
+  --m2-control-height: 36px;
+  --m2-control-small: 32px;
+  --m2-control-large: 40px;
+  --m2-resource-actions-width: calc(var(--m2-control-small) * 3 + 20px);
+  --m2-toolbar-search-width: 300px;
+  --m2-code-padding: 12px;
+  --m2-code-leading: 1.55;
+  --m2-table-header-height: 44px;
+  --m2-table-row-height: 68px;
+  --m2-table-cell-padding-inline: 16px;
+  --m2-table-cell-padding-block: 10px;
+  --border: var(--m2-border);
+  --foreground: var(--m2-ink);
+  --muted: var(--m2-surface-sunken);
+  --muted-foreground: var(--m2-muted);
+  /* New API's Anthropic stack applies to the entire UI. Lora's latin subset
+     is self-hosted; the remaining families are installed system fallbacks. */
+  --m2-font-ui: "Lora Variable", "Lora", "Source Serif Pro", "Source Serif 4", "Noto Serif SC", "Noto Serif TC", "Noto Serif JP", "Noto Serif KR", "Source Han Serif SC", "Source Han Serif TC", "Source Han Serif", "Songti SC", "STSong", "STSongti-SC-Regular", "PingFang SC", "SimSun", "NSimSun", "宋体", "FangSong", "仿宋", "KaiTi", "楷体", Georgia, "Times New Roman", Cambria, "Liberation Serif", serif;
+  --m2-font-heading: var(--m2-font-ui);
+  --m2-font-mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  --m2-font-heading-weight: 500;
+  /* Existing shared components consume these compatibility names. */
+  --m2-display: var(--m2-font-ui);
+  --m2-mono: var(--m2-font-mono);
+  font-family: var(--m2-font-ui);
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1, "tnum" 1;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --m2-canvas: #191919;
+  --m2-surface: #222222;
+  --m2-surface-raised: #292929;
+  --m2-surface-sunken: #272727;
+  --m2-surface-muted: #303030;
+  --m2-ink: #f5f5f5;
+  --m2-ink-2: #d0d0d0;
+  --m2-muted: #aaaaaa;
+  --m2-faint: #929292;
+  --m2-border: #383838;
+  --m2-border-strong: #535353;
+  --m2-positive: #6dd3ab;
+  --m2-positive-bg: #1f382e;
+  --m2-danger: #f394a3;
+  --m2-danger-bg: #3d252b;
+  --m2-warning: #edbe77;
+  --m2-warning-bg: #3c3021;
+  --m2-health-success: #6dd3ab;
+  --m2-health-mixed: #edbe77;
+  --m2-health-failure: #f394a3;
+  --m2-accent: #f5f5f5;
+  --m2-accent-soft: #303030;
+  --m2-focus: #bdbdbd;
+  --m2-shadow-soft: 0 2px 10px rgb(0 0 0 / 22%);
+  --m2-shadow-panel: 0 1px 2px rgb(0 0 0 / 12%);
+  --m2-shadow-float: 0 22px 56px rgb(0 0 0 / 42%), 0 4px 12px rgb(0 0 0 / 26%);
+  --m2-shadow-tooltip: 0 4px 12px rgb(0 0 0 / 28%);
+  --m2-shadow-menu: var(--m2-shadow-tooltip);
+}

@@ -1,0 +1,478 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "imagen-images",
+  "name": "Google Imagen",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "基础同步图片接口，经统一图片中间态转换；具体操作范围见文档。",
+    "audience": "Google Imagen",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "Vertex AI predict JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "文本生图"
+      },
+      {
+        "name": "转换",
+        "value": "提示词、图片素材、数量、尺寸、负向提示词、种子等有对应项时转换；专属选项进入本协议中间态扩展，同协议还原，跨协议省略。尺寸按平台近似规则处理，模型接受范围由供应商判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "平台 Key 选择允许的调用格式，接口路径识别格式；渠道独立选择供应商协议。"
+      },
+      {
+        "name": "测试状态",
+        "value": "官方文档核对日期 2026-09-28；模拟接口测试，尚未真实付费生图验证。本插件当前仅接同步基础图片接口。"
+      },
+      {
+        "name": "平台与模型",
+        "value": "Imagen 是 Google 的图片模型系列，Vertex AI 是提供此接口的 Google Cloud 平台。此插件使用 predict 格式；Gemini 插件使用 generateContent，二者通过同一图片中间态转换。"
+      },
+      {
+        "name": "范围",
+        "value": "Vertex AI Imagen :predict 文生图，独立于 Gemini generateContent。渠道 Base URL 包含项目、区域及 publishers/google；凭据填 OAuth access token，本轮不自动刷新。只接收内联图片结果，GCS 存取和参考图编辑另行接入。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://REGION-aiplatform.googleapis.com/v1/projects/YOUR_PROJECT/locations/REGION/publishers/google"
+      }
+    ],
+    "models": [
+      {
+        "id": "imagen-4.0-generate-001",
+        "label": "imagen-4.0-generate-001",
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "1:1",
+            "options": [
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              }
+            ]
+          },
+          {
+            "id": "resolution",
+            "label": "分辨率",
+            "default": "1K",
+            "options": [
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "参考模型和选项来自官方文档；不代表账号已开通或经过真实供应商测试。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/imagen/v1/models/your-public-image-model:predict"
+          },
+          {
+            "name": "请求头",
+            "value": "Authorization: \u003cKey\u003e；Content-Type: application/json"
+          },
+          {
+            "name": "模型路径",
+            "value": "POST /models/{model}:predict；model 在 URL 中，平台调用填对外模型 ID。"
+          },
+          {
+            "name": "instances[0].prompt",
+            "value": "提示词 string；本基础接口处理单个 instance。"
+          },
+          {
+            "name": "parameters.sampleCount",
+            "value": "本接入要求显式图片数量，冻结额度和输出数量；官方示例使用 1–4，不在平台建立模型白名单。"
+          },
+          {
+            "name": "parameters.aspectRatio / sampleImageSize",
+            "value": "比例及分辨率档位，如 16:9 / 2K。像素尺寸经平台规则近似为比例和档位，供应商决定是否接受。"
+          },
+          {
+            "name": "parameters.negativePrompt / seed",
+            "value": "负向提示词、种子进入通用中间态；具体模型支持由上游判断。"
+          },
+          {
+            "name": "parameters.outputOptions",
+            "value": "mimeType 为 image/png 或 image/jpeg 时转换输出类型；compressionQuality 等专属选项同协议保留。"
+          },
+          {
+            "name": "其他 parameters",
+            "value": "addWatermark、enhancePrompt、personGeneration、safetySetting、includeRaiReason、includeSafetyAttributes 等同协议还原；跨协议无等价字段时省略。storageUri 需要尚未接入的 GCS 素材流程。"
+          },
+          {
+            "name": "响应",
+            "value": "predictions[].bytesBase64Encoded / mimeType，由已验证的图片产物重建，保留本协议的非媒体元数据。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Vertex AI Imagen 官方生图文档",
+            "url": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/generate-images"
+          },
+          {
+            "label": "Google 官方 SDK 字段映射",
+            "url": "https://github.com/googleapis/python-genai/blob/main/google/genai/models.py"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换地址、凭据和模型；示例图片地址和图片数据均为占位内容。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/imagen/v1/models/your-public-image-model:predict",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "instances": [
+                {
+                  "prompt": "A blue ceramic cup."
+                }
+              ],
+              "parameters": {
+                "aspectRatio": "1:1",
+                "outputOptions": {
+                  "mimeType": "image/png"
+                },
+                "sampleCount": 1,
+                "sampleImageSize": "1K"
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "parameters",
+              "aspectRatio"
+            ]
+          },
+          {
+            "source": "resolution",
+            "target": "body",
+            "path": [
+              "parameters",
+              "sampleImageSize"
+            ]
+          }
+        ],
+        "response": {
+          "predictions": [
+            {
+              "bytesBase64Encoded": "\u003cBASE64_IMAGE_DATA\u003e",
+              "mimeType": "image/png"
+            }
+          ]
+        },
+        "response_note": "成功结果结构示意；平台返回经过验证和保存的图片。"
+      }
+    ],
+    "links": [
+      {
+        "label": "Vertex AI Imagen 官方生图文档",
+        "url": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/generate-images"
+      },
+      {
+        "label": "Google 官方 SDK 字段映射",
+        "url": "https://github.com/googleapis/python-genai/blob/main/google/genai/models.py"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "基础同步图片接口，经统一图片中间态转换；具体操作范围见文档。",
+    "audience": "Google Imagen",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "Vertex AI predict JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "文本生图"
+      },
+      {
+        "name": "转换",
+        "value": "提示词、图片素材、数量、尺寸、负向提示词、种子等有对应项时转换；专属选项进入本协议中间态扩展，同协议还原，跨协议省略。尺寸按平台近似规则处理，模型接受范围由供应商判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "平台 Key 选择允许的调用格式，接口路径识别格式；渠道独立选择供应商协议。"
+      },
+      {
+        "name": "测试状态",
+        "value": "官方文档核对日期 2026-09-28；模拟接口测试，尚未真实付费生图验证。本插件当前仅接同步基础图片接口。"
+      },
+      {
+        "name": "平台与模型",
+        "value": "Imagen 是 Google 的图片模型系列，Vertex AI 是提供此接口的 Google Cloud 平台。此插件使用 predict 格式；Gemini 插件使用 generateContent，二者通过同一图片中间态转换。"
+      },
+      {
+        "name": "范围",
+        "value": "Vertex AI Imagen :predict 文生图，独立于 Gemini generateContent。渠道 Base URL 包含项目、区域及 publishers/google；凭据填 OAuth access token，本轮不自动刷新。只接收内联图片结果，GCS 存取和参考图编辑另行接入。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://REGION-aiplatform.googleapis.com/v1/projects/YOUR_PROJECT/locations/REGION/publishers/google"
+      }
+    ],
+    "models": [
+      {
+        "id": "imagen-4.0-generate-001",
+        "label": "imagen-4.0-generate-001",
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "1:1",
+            "options": [
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              }
+            ]
+          },
+          {
+            "id": "resolution",
+            "label": "分辨率",
+            "default": "1K",
+            "options": [
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "参考模型和选项来自官方文档；不代表账号已开通或经过真实供应商测试。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://REGION-aiplatform.googleapis.com/v1/projects/YOUR_PROJECT/locations/REGION/publishers/google/models/imagen-4.0-generate-001:predict"
+          },
+          {
+            "name": "请求头",
+            "value": "Authorization: \u003cKey\u003e；Content-Type: application/json"
+          },
+          {
+            "name": "模型路径",
+            "value": "POST /models/{model}:predict；model 在 URL 中，平台调用填对外模型 ID。"
+          },
+          {
+            "name": "instances[0].prompt",
+            "value": "提示词 string；本基础接口处理单个 instance。"
+          },
+          {
+            "name": "parameters.sampleCount",
+            "value": "本接入要求显式图片数量，冻结额度和输出数量；官方示例使用 1–4，不在平台建立模型白名单。"
+          },
+          {
+            "name": "parameters.aspectRatio / sampleImageSize",
+            "value": "比例及分辨率档位，如 16:9 / 2K。像素尺寸经平台规则近似为比例和档位，供应商决定是否接受。"
+          },
+          {
+            "name": "parameters.negativePrompt / seed",
+            "value": "负向提示词、种子进入通用中间态；具体模型支持由上游判断。"
+          },
+          {
+            "name": "parameters.outputOptions",
+            "value": "mimeType 为 image/png 或 image/jpeg 时转换输出类型；compressionQuality 等专属选项同协议保留。"
+          },
+          {
+            "name": "其他 parameters",
+            "value": "addWatermark、enhancePrompt、personGeneration、safetySetting、includeRaiReason、includeSafetyAttributes 等同协议还原；跨协议无等价字段时省略。storageUri 需要尚未接入的 GCS 素材流程。"
+          },
+          {
+            "name": "响应",
+            "value": "predictions[].bytesBase64Encoded / mimeType，由已验证的图片产物重建，保留本协议的非媒体元数据。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Vertex AI Imagen 官方生图文档",
+            "url": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/generate-images"
+          },
+          {
+            "label": "Google 官方 SDK 字段映射",
+            "url": "https://github.com/googleapis/python-genai/blob/main/google/genai/models.py"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换地址、凭据和模型；示例图片地址和图片数据均为占位内容。",
+        "request": {
+          "endpoint": "https://REGION-aiplatform.googleapis.com/v1/projects/YOUR_PROJECT/locations/REGION/publishers/google/models/imagen-4.0-generate-001:predict",
+          "headers": {
+            "Authorization": "Bearer YOUR_GOOGLE_ACCESS_TOKEN",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "instances": [
+                {
+                  "prompt": "A blue ceramic cup."
+                }
+              ],
+              "parameters": {
+                "aspectRatio": "1:1",
+                "outputOptions": {
+                  "mimeType": "image/png"
+                },
+                "sampleCount": 1,
+                "sampleImageSize": "1K"
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "parameters",
+              "aspectRatio"
+            ]
+          },
+          {
+            "source": "resolution",
+            "target": "body",
+            "path": [
+              "parameters",
+              "sampleImageSize"
+            ]
+          }
+        ],
+        "response": {
+          "predictions": [
+            {
+              "bytesBase64Encoded": "\u003cBASE64_IMAGE_DATA\u003e",
+              "mimeType": "image/png"
+            }
+          ]
+        },
+        "response_note": "成功结果结构示意；平台返回经过验证和保存的图片。"
+      }
+    ],
+    "links": [
+      {
+        "label": "Vertex AI Imagen 官方生图文档",
+        "url": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/generate-images"
+      },
+      {
+        "label": "Google 官方 SDK 字段映射",
+        "url": "https://github.com/googleapis/python-genai/blob/main/google/genai/models.py"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-62b87cdb526c31102ab4ffe95f23c043f97da8d732d30e8feff65ebcc5a1eb69",
+    "executor": {
+      "id": "imagen-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-62b87cdb526c31102ab4ffe95f23c043f97da8d732d30e8feff65ebcc5a1eb69",
+    "executor": {
+      "id": "imagen-images",
+      "version": "1.0.0"
+    }
+  }
+}

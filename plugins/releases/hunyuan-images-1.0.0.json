@@ -1,0 +1,676 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "hunyuan-images",
+  "name": "腾讯混元",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "官方图片格式经统一中间态转换；渠道与接入 Key 独立选择协议。",
+    "audience": "Media2API · 腾讯混元",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "腾讯云混元任务 JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、单图参考、签名提交与查询"
+      },
+      {
+        "name": "转换规则",
+        "value": "提示词、数量、尺寸、种子等有对应字段时转换。同协议参数保存在中间态扩展并还原；跨协议无对应项则省略并记录。模型与参数范围由上游判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "Key 允许调用格式，渠道独立选择上游插件；同协议和跨协议均经过中间态，最终返回已保存的图片。"
+      },
+      {
+        "name": "验证范围",
+        "value": "2026-09-28 核对官方文档；模拟接口验证，尚未真实上游联调。未接 SSE、视频、回调或远程取消。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://hunyuan.tencentcloudapi.com"
+      },
+      {
+        "name": "平台调用",
+        "value": "模型名使用平台对外模型。原生格式保留；厂商签名替换为平台 Key。查询必须使用提交时同一 Key 和协议；返回平台任务 ID，不暴露上游任务 ID。"
+      }
+    ],
+    "models": [
+      {
+        "id": "hunyuan-image",
+        "label": "hunyuan-image",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "参考模型用于示例，不代表真实账号验收，也不限制其他上游模型。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/hunyuan/v1/models/image-pro"
+          },
+          {
+            "name": "Prompt / NegativePrompt",
+            "value": "正向及可选负向提示词；按原生大小写填写。"
+          },
+          {
+            "name": "Resolution / Num",
+            "value": "Resolution 是像素宽高字符串，如 1024:1024；Num 是图片数量，官方当前范围 1–4。范围不作为平台白名单。"
+          },
+          {
+            "name": "ContentImage",
+            "value": "可选参考图对象，Base64 或 Url；两者均有时优先 Base64。平台保存素材后以 Base64 调用，跨协议只取第一张参考图，其余记录省略。"
+          },
+          {
+            "name": "Seed / Revise / Style / Clarity",
+            "value": "Seed 为种子；Revise（扩写开关）、Style（风格）、Clarity（超分）保留在同协议扩展。超分结果不保证等同于其他协议的尺寸约束。"
+          },
+          {
+            "name": "LogoAdd / LogoParam",
+            "value": "显式标识开关与配置，同协议还原，跨协议无对应字段时省略。"
+          },
+          {
+            "name": "凭据",
+            "value": "渠道凭据 JSON：{\"access_key_id\":\"SecretId\",\"secret_access_key\":\"SecretKey\"}；临时凭据加 session_token。平台计算 TC3-HMAC-SHA256；默认地域 ap-guangzhou。"
+          },
+          {
+            "name": "模型与路由",
+            "value": "该官方 Action 不接收 model。平台接入以 /models/{对外模型} 选择路由；上游仍发送官方请求体，不添加 model。"
+          }
+        ],
+        "links": [
+          {
+            "label": "混元官方提交接口",
+            "url": "https://cloud.tencent.com/document/product/1729/105969"
+          },
+          {
+            "label": "混元官方查询接口",
+            "url": "https://cloud.tencent.com/document/product/1729/105970"
+          },
+          {
+            "label": "腾讯云签名 v3",
+            "url": "https://cloud.tencent.com/document/api/213/30654"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/hunyuan/v1/models/image-pro"
+          },
+          {
+            "name": "Prompt / NegativePrompt",
+            "value": "正向及可选负向提示词；按原生大小写填写。"
+          },
+          {
+            "name": "Resolution / Num",
+            "value": "Resolution 是像素宽高字符串，如 1024:1024；Num 是图片数量，官方当前范围 1–4。范围不作为平台白名单。"
+          },
+          {
+            "name": "ContentImage",
+            "value": "可选参考图对象，Base64 或 Url；两者均有时优先 Base64。平台保存素材后以 Base64 调用，跨协议只取第一张参考图，其余记录省略。"
+          },
+          {
+            "name": "Seed / Revise / Style / Clarity",
+            "value": "Seed 为种子；Revise（扩写开关）、Style（风格）、Clarity（超分）保留在同协议扩展。超分结果不保证等同于其他协议的尺寸约束。"
+          },
+          {
+            "name": "LogoAdd / LogoParam",
+            "value": "显式标识开关与配置，同协议还原，跨协议无对应字段时省略。"
+          },
+          {
+            "name": "凭据",
+            "value": "渠道凭据 JSON：{\"access_key_id\":\"SecretId\",\"secret_access_key\":\"SecretKey\"}；临时凭据加 session_token。平台计算 TC3-HMAC-SHA256；默认地域 ap-guangzhou。"
+          },
+          {
+            "name": "模型与路由",
+            "value": "该官方 Action 不接收 model。平台接入以 /models/{对外模型} 选择路由；上游仍发送官方请求体，不添加 model。"
+          }
+        ],
+        "links": [
+          {
+            "label": "混元官方提交接口",
+            "url": "https://cloud.tencent.com/document/product/1729/105969"
+          },
+          {
+            "label": "混元官方查询接口",
+            "url": "https://cloud.tencent.com/document/product/1729/105970"
+          },
+          {
+            "label": "腾讯云签名 v3",
+            "url": "https://cloud.tencent.com/document/api/213/30654"
+          }
+        ]
+      },
+      {
+        "id": "poll",
+        "label": "查询任务",
+        "fields": [
+          {
+            "name": "查询地址",
+            "value": "POST https://your-media2api.example.com/protocols/hunyuan/v1/models/image-pro；X-TC-Action: QueryHunyuanImageJob；X-TC-Version: 2023-09-01；JSON 请求体 {\"JobId\":\"提交返回的 ID\"}。"
+          },
+          {
+            "name": "状态与结果",
+            "value": "Response.JobStatusCode：1 等待、2 运行、4 失败、5 完成。完成后读取 ResultImage、ResultDetails 和 RevisedPrompt；还须检查 Response.Error 与 JobErrorCode。"
+          }
+        ],
+        "links": [
+          {
+            "label": "混元官方提交接口",
+            "url": "https://cloud.tencent.com/document/product/1729/105969"
+          },
+          {
+            "label": "混元官方查询接口",
+            "url": "https://cloud.tencent.com/document/product/1729/105970"
+          },
+          {
+            "label": "腾讯云签名 v3",
+            "url": "https://cloud.tencent.com/document/api/213/30654"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换示例地址、模型与凭据。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/hunyuan/v1/models/image-pro",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json",
+            "X-TC-Action": "SubmitHunyuanImageJob",
+            "X-TC-Version": "2023-09-01"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "Num": 1,
+              "Prompt": "一只蓝色陶瓷杯",
+              "Resolution": "1024:1024",
+              "Revise": 0
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "size_colon",
+            "target": "body",
+            "path": [
+              "Resolution"
+            ]
+          }
+        ],
+        "response": {
+          "Response": {
+            "JobId": "RETURNED_TASK_ID",
+            "RequestId": "REQUEST_ID"
+          }
+        },
+        "response_note": "供应商示例签名与时间戳必须实时计算。平台调用只用 Bearer Key，不需要腾讯云签名；保存 JobId 后查询。"
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/hunyuan/v1/models/image-pro",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json",
+            "X-TC-Action": "SubmitHunyuanImageJob",
+            "X-TC-Version": "2023-09-01"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "ContentImage": {
+                "Url": "https://your-image-host.example/reference.png"
+              },
+              "Num": 1,
+              "Prompt": "一只蓝色陶瓷杯",
+              "Resolution": "1024:1024",
+              "Revise": 0
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "size_colon",
+            "target": "body",
+            "path": [
+              "Resolution"
+            ]
+          }
+        ],
+        "response": {
+          "Response": {
+            "JobId": "RETURNED_TASK_ID",
+            "RequestId": "REQUEST_ID"
+          }
+        },
+        "response_note": "供应商示例签名与时间戳必须实时计算。平台调用只用 Bearer Key，不需要腾讯云签名；保存 JobId 后查询。"
+      },
+      {
+        "id": "poll",
+        "label": "查询结果",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/hunyuan/v1/models/image-pro",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json",
+            "X-TC-Action": "QueryHunyuanImageJob",
+            "X-TC-Version": "2023-09-01"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "JobId": "RETURNED_TASK_ID"
+            }
+          }
+        },
+        "response": {
+          "Response": {
+            "JobStatusCode": "5",
+            "ResultDetails": [
+              "Success"
+            ],
+            "ResultImage": [
+              "https://image-host.example/result.png"
+            ]
+          }
+        },
+        "response_note": "使用提交时的 Key 和模型路径。"
+      }
+    ],
+    "links": [
+      {
+        "label": "混元官方提交接口",
+        "url": "https://cloud.tencent.com/document/product/1729/105969"
+      },
+      {
+        "label": "混元官方查询接口",
+        "url": "https://cloud.tencent.com/document/product/1729/105970"
+      },
+      {
+        "label": "腾讯云签名 v3",
+        "url": "https://cloud.tencent.com/document/api/213/30654"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "官方图片格式经统一中间态转换；渠道与接入 Key 独立选择协议。",
+    "audience": "腾讯混元",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "腾讯云混元任务 JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、单图参考、签名提交与查询"
+      },
+      {
+        "name": "转换规则",
+        "value": "提示词、数量、尺寸、种子等有对应字段时转换。同协议参数保存在中间态扩展并还原；跨协议无对应项则省略并记录。模型与参数范围由上游判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "Key 允许调用格式，渠道独立选择上游插件；同协议和跨协议均经过中间态，最终返回已保存的图片。"
+      },
+      {
+        "name": "验证范围",
+        "value": "2026-09-28 核对官方文档；模拟接口验证，尚未真实上游联调。未接 SSE、视频、回调或远程取消。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://hunyuan.tencentcloudapi.com"
+      }
+    ],
+    "models": [
+      {
+        "id": "hunyuan-image",
+        "label": "hunyuan-image",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "参考模型用于示例，不代表真实账号验收，也不限制其他上游模型。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://hunyuan.tencentcloudapi.com/"
+          },
+          {
+            "name": "Prompt / NegativePrompt",
+            "value": "正向及可选负向提示词；按原生大小写填写。"
+          },
+          {
+            "name": "Resolution / Num",
+            "value": "Resolution 是像素宽高字符串，如 1024:1024；Num 是图片数量，官方当前范围 1–4。范围不作为平台白名单。"
+          },
+          {
+            "name": "ContentImage",
+            "value": "可选参考图对象，Base64 或 Url；两者均有时优先 Base64。平台保存素材后以 Base64 调用，跨协议只取第一张参考图，其余记录省略。"
+          },
+          {
+            "name": "Seed / Revise / Style / Clarity",
+            "value": "Seed 为种子；Revise（扩写开关）、Style（风格）、Clarity（超分）保留在同协议扩展。超分结果不保证等同于其他协议的尺寸约束。"
+          },
+          {
+            "name": "LogoAdd / LogoParam",
+            "value": "显式标识开关与配置，同协议还原，跨协议无对应字段时省略。"
+          },
+          {
+            "name": "凭据",
+            "value": "渠道凭据 JSON：{\"access_key_id\":\"SecretId\",\"secret_access_key\":\"SecretKey\"}；临时凭据加 session_token。平台计算 TC3-HMAC-SHA256；默认地域 ap-guangzhou。"
+          },
+          {
+            "name": "模型与路由",
+            "value": "该官方 Action 不接收 model。平台接入以 /models/{对外模型} 选择路由；上游仍发送官方请求体，不添加 model。"
+          }
+        ],
+        "links": [
+          {
+            "label": "混元官方提交接口",
+            "url": "https://cloud.tencent.com/document/product/1729/105969"
+          },
+          {
+            "label": "混元官方查询接口",
+            "url": "https://cloud.tencent.com/document/product/1729/105970"
+          },
+          {
+            "label": "腾讯云签名 v3",
+            "url": "https://cloud.tencent.com/document/api/213/30654"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://hunyuan.tencentcloudapi.com/"
+          },
+          {
+            "name": "Prompt / NegativePrompt",
+            "value": "正向及可选负向提示词；按原生大小写填写。"
+          },
+          {
+            "name": "Resolution / Num",
+            "value": "Resolution 是像素宽高字符串，如 1024:1024；Num 是图片数量，官方当前范围 1–4。范围不作为平台白名单。"
+          },
+          {
+            "name": "ContentImage",
+            "value": "可选参考图对象，Base64 或 Url；两者均有时优先 Base64。平台保存素材后以 Base64 调用，跨协议只取第一张参考图，其余记录省略。"
+          },
+          {
+            "name": "Seed / Revise / Style / Clarity",
+            "value": "Seed 为种子；Revise（扩写开关）、Style（风格）、Clarity（超分）保留在同协议扩展。超分结果不保证等同于其他协议的尺寸约束。"
+          },
+          {
+            "name": "LogoAdd / LogoParam",
+            "value": "显式标识开关与配置，同协议还原，跨协议无对应字段时省略。"
+          },
+          {
+            "name": "凭据",
+            "value": "渠道凭据 JSON：{\"access_key_id\":\"SecretId\",\"secret_access_key\":\"SecretKey\"}；临时凭据加 session_token。平台计算 TC3-HMAC-SHA256；默认地域 ap-guangzhou。"
+          },
+          {
+            "name": "模型与路由",
+            "value": "该官方 Action 不接收 model。平台接入以 /models/{对外模型} 选择路由；上游仍发送官方请求体，不添加 model。"
+          }
+        ],
+        "links": [
+          {
+            "label": "混元官方提交接口",
+            "url": "https://cloud.tencent.com/document/product/1729/105969"
+          },
+          {
+            "label": "混元官方查询接口",
+            "url": "https://cloud.tencent.com/document/product/1729/105970"
+          },
+          {
+            "label": "腾讯云签名 v3",
+            "url": "https://cloud.tencent.com/document/api/213/30654"
+          }
+        ]
+      },
+      {
+        "id": "poll",
+        "label": "查询任务",
+        "fields": [
+          {
+            "name": "查询地址",
+            "value": "POST https://hunyuan.tencentcloudapi.com/；X-TC-Action: QueryHunyuanImageJob；X-TC-Version: 2023-09-01；JSON 请求体 {\"JobId\":\"提交返回的 ID\"}。"
+          },
+          {
+            "name": "状态与结果",
+            "value": "Response.JobStatusCode：1 等待、2 运行、4 失败、5 完成。完成后读取 ResultImage、ResultDetails 和 RevisedPrompt；还须检查 Response.Error 与 JobErrorCode。"
+          }
+        ],
+        "links": [
+          {
+            "label": "混元官方提交接口",
+            "url": "https://cloud.tencent.com/document/product/1729/105969"
+          },
+          {
+            "label": "混元官方查询接口",
+            "url": "https://cloud.tencent.com/document/product/1729/105970"
+          },
+          {
+            "label": "腾讯云签名 v3",
+            "url": "https://cloud.tencent.com/document/api/213/30654"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换示例地址、模型与凭据。",
+        "request": {
+          "endpoint": "https://hunyuan.tencentcloudapi.com/",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "TC3-HMAC-SHA256 Credential=YOUR_SECRET_ID/DATE/hunyuan/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=COMPUTED_SIGNATURE",
+            "Content-Type": "application/json",
+            "X-TC-Action": "SubmitHunyuanImageJob",
+            "X-TC-Region": "ap-guangzhou",
+            "X-TC-Timestamp": "COMPUTED_UNIX_TIMESTAMP",
+            "X-TC-Version": "2023-09-01"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "Num": 1,
+              "Prompt": "一只蓝色陶瓷杯",
+              "Resolution": "1024:1024",
+              "Revise": 0
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "size_colon",
+            "target": "body",
+            "path": [
+              "Resolution"
+            ]
+          }
+        ],
+        "response": {
+          "Response": {
+            "JobId": "RETURNED_TASK_ID",
+            "RequestId": "REQUEST_ID"
+          }
+        },
+        "response_note": "供应商示例签名与时间戳必须实时计算。平台调用只用 Bearer Key，不需要腾讯云签名；保存 JobId 后查询。"
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "request": {
+          "endpoint": "https://hunyuan.tencentcloudapi.com/",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "TC3-HMAC-SHA256 Credential=YOUR_SECRET_ID/DATE/hunyuan/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=COMPUTED_SIGNATURE",
+            "Content-Type": "application/json",
+            "X-TC-Action": "SubmitHunyuanImageJob",
+            "X-TC-Region": "ap-guangzhou",
+            "X-TC-Timestamp": "COMPUTED_UNIX_TIMESTAMP",
+            "X-TC-Version": "2023-09-01"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "ContentImage": {
+                "Url": "https://your-image-host.example/reference.png"
+              },
+              "Num": 1,
+              "Prompt": "一只蓝色陶瓷杯",
+              "Resolution": "1024:1024",
+              "Revise": 0
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "size_colon",
+            "target": "body",
+            "path": [
+              "Resolution"
+            ]
+          }
+        ],
+        "response": {
+          "Response": {
+            "JobId": "RETURNED_TASK_ID",
+            "RequestId": "REQUEST_ID"
+          }
+        },
+        "response_note": "供应商示例签名与时间戳必须实时计算。平台调用只用 Bearer Key，不需要腾讯云签名；保存 JobId 后查询。"
+      },
+      {
+        "id": "poll",
+        "label": "查询结果",
+        "request": {
+          "endpoint": "https://hunyuan.tencentcloudapi.com/",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "TC3-HMAC-SHA256 Credential=YOUR_SECRET_ID/DATE/hunyuan/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=COMPUTED_SIGNATURE",
+            "Content-Type": "application/json",
+            "X-TC-Action": "QueryHunyuanImageJob",
+            "X-TC-Region": "ap-guangzhou",
+            "X-TC-Timestamp": "COMPUTED_UNIX_TIMESTAMP",
+            "X-TC-Version": "2023-09-01"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "JobId": "RETURNED_TASK_ID"
+            }
+          }
+        },
+        "response": {
+          "Response": {
+            "JobStatusCode": "5",
+            "ResultDetails": [
+              "Success"
+            ],
+            "ResultImage": [
+              "https://image-host.example/result.png"
+            ]
+          }
+        },
+        "response_note": "使用提交时的 Key 和模型路径。"
+      }
+    ],
+    "links": [
+      {
+        "label": "混元官方提交接口",
+        "url": "https://cloud.tencent.com/document/product/1729/105969"
+      },
+      {
+        "label": "混元官方查询接口",
+        "url": "https://cloud.tencent.com/document/product/1729/105970"
+      },
+      {
+        "label": "腾讯云签名 v3",
+        "url": "https://cloud.tencent.com/document/api/213/30654"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-602f5f3b86e348ce22d39ac3acde743a67ab783bf750438aac28a8f56f5b1185",
+    "executor": {
+      "id": "hunyuan-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-602f5f3b86e348ce22d39ac3acde743a67ab783bf750438aac28a8f56f5b1185",
+    "executor": {
+      "id": "hunyuan-images",
+      "version": "1.0.0"
+    }
+  }
+}

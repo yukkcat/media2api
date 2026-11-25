@@ -1,0 +1,27 @@
+{
+  "revision": "image-text-v1",
+  "mode": "sync",
+  "request": {
+    "kind": "image",
+    "operation": "generate",
+    "image_contract": {
+      "schema_version": "image.request/0.1.0-draft.1",
+      "kind": "image",
+      "operation": "generate",
+      "model": { "$ref": "input.model" },
+      "messages": [{ "role": "user", "parts": [{ "type": "text", "text": { "$ref": "input.description" } }] }],
+      "output": { "count": { "mode": "exact", "value": { "$ref": "input.amount" } } }
+    }
+  },
+  "response": {
+    "projection": "base64",
+    "accepted": { "id": { "$ref": "job.id" }, "status": "accepted" },
+    "pending": { "id": { "$ref": "job.id" }, "status": "pending" },
+    "succeeded": {
+      "result": { "$ref": "job.result.image_contract" },
+      "images": { "$for_each": { "path": "job.artifacts", "item": { "id": { "$ref": "artifact.id" }, "base64": { "$ref": "artifact.base64" } } } }
+    },
+    "failed": { "status": "failed" },
+    "canceled": { "status": "canceled" }
+  }
+}

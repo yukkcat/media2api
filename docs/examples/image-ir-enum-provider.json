@@ -1,0 +1,81 @@
+{
+  "revision": "image-enum-v1",
+  "protocol": "CUSTOM",
+  "image_contract": "image.request/0.1.0-draft.1",
+  "capability": {
+    "kinds": [
+      "image"
+    ],
+    "operations": {
+      "generate": {
+        "minimum_inputs": 0,
+        "maximum_inputs": 0,
+        "supports_quality": true
+      }
+    }
+  },
+  "submit": {
+    "method": "POST",
+    "path": "/images/generate",
+    "body": {
+      "model_name": {
+        "$ref": "route.model"
+      },
+      "description": {
+        "$ref": "image.messages[0].parts[0].text"
+      },
+      "amount": {
+        "$ref": "image.output.count.value"
+      },
+      "quality": {
+        "$omit_if_missing": {
+          "$enum": {
+            "ref": "image.generation.quality",
+            "cases": [
+              {
+                "from": {
+                  "profile": "openai.images.quality",
+                  "version": "1.0.0",
+                  "value": "low"
+                },
+                "to": "draft"
+              },
+              {
+                "from": {
+                  "profile": "openai.images.quality",
+                  "version": "1.0.0",
+                  "value": "high"
+                },
+                "to": "hd"
+              }
+            ]
+          }
+        }
+      },
+      "format": {
+        "$omit_if_missing": {
+          "$enum": {
+            "ref": "image.output.media_type",
+            "cases": [
+              {
+                "from": "image/png",
+                "to": "png"
+              },
+              {
+                "from": "image/jpeg",
+                "to": "jpeg"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "response": {
+      "outputs": {
+        "items_path": "data",
+        "data_path": "value",
+        "encoding": "base64"
+      }
+    }
+  }
+}

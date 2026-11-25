@@ -1,0 +1,49 @@
+.m2-hover-details-trigger {
+  display: inline-flex;
+  min-width: 28px;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--m2-radius-small);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.m2-hover-details-trigger:focus-visible {
+  outline: 2px solid var(--m2-focus);
+  outline-offset: 3px;
+}
+
+.m2-hover-details-content {
+  z-index: 80;
+  box-sizing: border-box;
+  width: 208px;
+  max-width: calc(100vw - 24px);
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--m2-border);
+  border-radius: var(--m2-radius-tooltip);
+  background: var(--m2-surface-raised);
+  color: var(--m2-ink);
+  box-shadow: var(--m2-shadow-tooltip);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  overscroll-behavior: contain;
+}
+
+.m2-hover-details-content :is(strong, b, th) { font-weight: 400; }
+.m2-hover-details-content :where(p) { margin: 0; }
+.m2-hover-details-content :where(p + p) { margin-top: 6px; }
+.m2-hover-details-content ::selection { background: var(--m2-accent-soft); color: var(--m2-ink); }

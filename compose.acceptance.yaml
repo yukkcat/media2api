@@ -1,0 +1,29 @@
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+
+  redis:
+    ports: !override
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+
+  api:
+    env_file: !reset []
+
+  fake-provider:
+    image: media2api-fake-provider:${MEDIA2API_IMAGE_TAG:-dev}
+    build:
+      context: .
+      target: fake-provider
+    profiles: [acceptance]
+    restart: "no"
+    environment:
+      MEDIA2API_FAKE_PROVIDER_ADDR: :8090
+      MEDIA2API_FAKE_PROVIDER_PROCESSING_POLLS: ${MEDIA2API_FAKE_PROVIDER_PROCESSING_POLLS:-1}
+    ports:
+      - "127.0.0.1:${FAKE_PROVIDER_PORT:-8090}:8090"
+    healthcheck:
+      test: [CMD, /media2api-fake-provider, --health]
+      interval: 5s
+      timeout: 3s
+      retries: 20

@@ -1,0 +1,303 @@
+/*
+ * Motion for the local shadcn-style surfaces.
+ *
+ * The project intentionally does not load tw-animate-css, so shadcn's
+ * `animate-in` utility names are not available here. Keep these keyframes
+ * local to the new primitives and leave the existing m2-modal/m2-sheet
+ * transitions untouched.
+ */
+.m2-ui-select-trigger {
+  /* console.css deliberately keeps its form reset outside Tailwind layers. */
+  box-sizing: border-box;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  color: var(--m2-ink);
+}
+
+.m2-ui-select-trigger[data-placeholder] { color: var(--m2-muted); }
+
+.m2-ui-menu-content {
+  box-sizing: border-box;
+  font-family: var(--m2-display);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  animation-duration: 150ms;
+  animation-timing-function: var(--m2-ease, cubic-bezier(.16, 1, .3, 1));
+  animation-fill-mode: both;
+}
+
+.m2-ui-dropdown-content,
+.m2-ui-popover-content {
+  --m2-ui-floating-available-width: var(--radix-dropdown-menu-content-available-width, var(--radix-popover-content-available-width, calc(100vw - 16px)));
+  --m2-ui-floating-available-height: var(--radix-dropdown-menu-content-available-height, var(--radix-popover-content-available-height, calc(100dvh - 16px)));
+  max-width: min(440px, var(--m2-ui-floating-available-width));
+  max-height: min(320px, var(--m2-ui-floating-available-height));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.m2-ui-dropdown-content { min-width: min(8rem, var(--m2-ui-floating-available-width)); }
+.m2-ui-popover-content { min-width: 0; }
+
+.m2-ui-menu-content .m2-ui-menu-item,
+.m2-ui-menu-content [role='option'],
+.m2-ui-menu-label {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.m2-ui-tooltip-content { width: max-content; max-width: min(220px, calc(100vw - 24px)); padding: 5px 9px; font-size: 12px; line-height: 16px; }
+
+.m2-ui-menu-surface {
+  border: 1px solid var(--m2-border);
+  border-radius: var(--m2-radius-menu);
+  background: var(--m2-surface-raised);
+  color: var(--m2-ink);
+  box-shadow: var(--m2-shadow-menu);
+}
+
+.m2-ui-menu-content .m2-ui-menu-item,
+.m2-ui-menu-content [role='option'] {
+  border-radius: var(--m2-radius-menu-item);
+  transition: background-color 120ms var(--m2-ease), color 120ms var(--m2-ease);
+}
+
+.m2-ui-menu-label {
+  display: block;
+  padding: 6px 8px;
+  color: var(--m2-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.m2-ui-menu-separator { height: 1px; background: var(--m2-border); }
+
+.m2-ui-menu-content .m2-ui-menu-item[data-highlighted],
+.m2-ui-menu-content .m2-ui-menu-item[data-state='open'],
+.m2-ui-menu-content [role='option'][data-highlighted],
+.m2-ui-menu-content [role^='menuitem'][data-highlighted] {
+  background-color: var(--m2-accent-soft);
+  color: var(--m2-ink);
+}
+
+.m2-ui-menu-content [role='option'][data-state='checked'] {
+  /* Selection typography must not change as pointer/keyboard focus moves. */
+  font-weight: 500;
+}
+
+.m2-ui-menu-content [role='option'][data-state='checked']:not([data-highlighted]) {
+  background-color: var(--m2-surface-sunken);
+  color: var(--m2-ink);
+}
+
+.m2-ui-menu-content [data-disabled] {
+  color: var(--m2-muted);
+  opacity: .5;
+  pointer-events: none;
+}
+
+.m2-ui-dropdown-item.is-danger { color: var(--m2-danger); }
+.m2-ui-dropdown-item.is-danger[data-highlighted] {
+  background-color: var(--m2-danger-bg);
+  color: var(--m2-danger);
+}
+
+.m2-ui-select-content { transform-origin: var(--radix-select-content-transform-origin); }
+.m2-ui-popover-content { transform-origin: var(--radix-popover-content-transform-origin); }
+.m2-ui-dropdown-content { transform-origin: var(--radix-dropdown-menu-content-transform-origin); }
+.m2-ui-menu-content[data-side='top'] { --m2-ui-menu-offset-x: 0px; --m2-ui-menu-offset-y: 3px; }
+.m2-ui-menu-content[data-side='bottom'] { --m2-ui-menu-offset-x: 0px; --m2-ui-menu-offset-y: -3px; }
+.m2-ui-menu-content[data-side='left'] { --m2-ui-menu-offset-x: 3px; --m2-ui-menu-offset-y: 0px; }
+.m2-ui-menu-content[data-side='right'] { --m2-ui-menu-offset-x: -3px; --m2-ui-menu-offset-y: 0px; }
+.m2-ui-menu-content[data-state='open'] { animation-name: m2-ui-menu-in; }
+.m2-ui-menu-content[data-state='closed'] {
+  animation-duration: 100ms;
+  animation-timing-function: ease-in;
+  animation-name: m2-ui-menu-out;
+}
+
+.m2-ui-popover-content[data-state='open'] {
+  animation: m2-ui-popover-in 150ms var(--m2-ease, cubic-bezier(.16, 1, .3, 1));
+}
+.m2-ui-popover-content[data-state='closed'] {
+  animation: m2-ui-popover-out 100ms ease-in;
+}
+
+@keyframes m2-ui-menu-in {
+  from { opacity: 0; transform: translate(var(--m2-ui-menu-offset-x, 0px), var(--m2-ui-menu-offset-y, -3px)) scale(.98); }
+  to { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+
+@keyframes m2-ui-menu-out {
+  from { opacity: 1; transform: translate(0, 0) scale(1); }
+  to { opacity: 0; transform: translate(var(--m2-ui-menu-offset-x, 0px), var(--m2-ui-menu-offset-y, -3px)) scale(.98); }
+}
+
+@keyframes m2-ui-popover-in {
+  from { opacity: 0; transform: translateY(-3px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes m2-ui-popover-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-2px) scale(.98); }
+}
+
+/* The console's unlayered global outline otherwise overrides Tailwind's
+ * outline-none. Keep one focus signal: control rings or menu highlighting. */
+.m2-ui-select-trigger:focus-visible,
+.m2-ui-surface-close:focus-visible,
+.m2-ui-menu-content [role='option']:focus-visible,
+.m2-ui-menu-content [role^='menuitem']:focus-visible { outline: none; }
+
+.m2-ui-overlay {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  animation-duration: 180ms;
+  animation-timing-function: ease;
+  animation-fill-mode: both;
+}
+
+.m2-ui-overlay[data-state='open'] { animation-name: m2-ui-overlay-in; }
+.m2-ui-overlay[data-state='closed'] { animation-name: m2-ui-overlay-out; }
+
+.m2-ui-dialog-content {
+  box-sizing: border-box;
+  max-height: calc(100dvh - 32px);
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scroll-padding-block: 16px;
+  animation-duration: 180ms;
+  animation-timing-function: var(--m2-ease, cubic-bezier(.16, 1, .3, 1));
+  animation-fill-mode: both;
+}
+
+.m2-ui-dialog-content > * { min-width: 0; max-width: 100%; }
+
+.m2-ui-dialog-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: auto;
+  padding-block: 8px;
+  background: var(--m2-surface-raised, var(--background));
+}
+
+.m2-ui-dialog-content[data-state='open'] { animation-name: m2-ui-dialog-in; }
+.m2-ui-dialog-content[data-state='closed'] {
+  animation-duration: 130ms;
+  animation-timing-function: ease-in;
+  animation-name: m2-ui-dialog-out;
+}
+
+.m2-ui-sheet-content {
+  animation-duration: 220ms;
+  animation-timing-function: var(--m2-ease, cubic-bezier(.16, 1, .3, 1));
+  animation-fill-mode: both;
+}
+
+.m2-ui-sheet-right[data-state='open'] { animation-name: m2-ui-sheet-right-in; }
+.m2-ui-sheet-right[data-state='closed'] {
+  animation-duration: 160ms;
+  animation-timing-function: ease-in;
+  animation-name: m2-ui-sheet-right-out;
+}
+.m2-ui-sheet-left[data-state='open'] { animation-name: m2-ui-sheet-left-in; }
+.m2-ui-sheet-left[data-state='closed'] {
+  animation-duration: 160ms;
+  animation-timing-function: ease-in;
+  animation-name: m2-ui-sheet-left-out;
+}
+.m2-ui-sheet-top[data-state='open'] { animation-name: m2-ui-sheet-top-in; }
+.m2-ui-sheet-top[data-state='closed'] {
+  animation-duration: 160ms;
+  animation-timing-function: ease-in;
+  animation-name: m2-ui-sheet-top-out;
+}
+.m2-ui-sheet-bottom[data-state='open'] { animation-name: m2-ui-sheet-bottom-in; }
+.m2-ui-sheet-bottom[data-state='closed'] {
+  animation-duration: 160ms;
+  animation-timing-function: ease-in;
+  animation-name: m2-ui-sheet-bottom-out;
+}
+
+@keyframes m2-ui-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes m2-ui-overlay-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes m2-ui-dialog-in {
+  /* Tailwind v4's -translate-x/y utilities use the individual `translate`
+   * property. Keep centering there; animating another -50% transform here
+   * would apply the offset twice. */
+  from { opacity: 0; transform: translateY(3px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes m2-ui-dialog-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(2px) scale(.98); }
+}
+
+@keyframes m2-ui-sheet-right-in {
+  from { opacity: .7; transform: translateX(100%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes m2-ui-sheet-right-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: .7; transform: translateX(100%); }
+}
+
+@keyframes m2-ui-sheet-left-in {
+  from { opacity: .7; transform: translateX(-100%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes m2-ui-sheet-left-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: .7; transform: translateX(-100%); }
+}
+
+@keyframes m2-ui-sheet-top-in {
+  from { opacity: .7; transform: translateY(-100%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes m2-ui-sheet-top-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: .7; transform: translateY(-100%); }
+}
+
+@keyframes m2-ui-sheet-bottom-in {
+  from { opacity: .7; transform: translateY(100%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes m2-ui-sheet-bottom-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: .7; transform: translateY(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m2-ui-overlay,
+  .m2-ui-dialog-content,
+  .m2-ui-sheet-content,
+  .m2-ui-menu-content {
+    animation: none !important;
+  }
+}

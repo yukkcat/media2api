@@ -1,0 +1,215 @@
+{
+  "OPENAI": {
+    "created": 1700000000,
+    "data": [
+      {
+        "b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+        "revised_prompt": "A quiet lake under a clear sky."
+      }
+    ],
+    "output_format": "png",
+    "usage": {
+      "input_tokens": 24,
+      "output_tokens": 8,
+      "total_tokens": 32
+    }
+  },
+  "MEDIA2API": {
+    "created": 1700000000,
+    "data": [
+      {
+        "b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+        "revised_prompt": "A quiet lake under a clear sky."
+      }
+    ]
+  },
+  "GEMINI": {
+    "candidates": [
+      {
+        "content": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Here is your image."
+            },
+            {
+              "inlineData": {
+                "mimeType": "image/png",
+                "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+              }
+            }
+          ]
+        },
+        "finishReason": "STOP"
+      }
+    ],
+    "usageMetadata": {
+      "promptTokenCount": 24,
+      "candidatesTokenCount": 8,
+      "totalTokenCount": 32
+    }
+  },
+  "QWEN_IMAGES": {
+    "created": 1700000000,
+    "data": [
+      {
+        "b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+        "revised_prompt": "A quiet lake under a clear sky."
+      }
+    ]
+  },
+  "QWEN_NATIVE_IMAGES": {
+    "output": {
+      "choices": [
+        {
+          "finish_reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "image": "https://preview.invalid/artifacts/preview-image-1.png"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "SEEDREAM_IMAGES": {
+    "created": 1700000000,
+    "data": [
+      {
+        "b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+        "revised_prompt": "A quiet lake under a clear sky."
+      }
+    ]
+  },
+  "GROK_IMAGES": {
+    "created": 1700000000,
+    "data": [
+      {
+        "b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+        "revised_prompt": "A quiet lake under a clear sky."
+      }
+    ]
+  },
+  "WAN_IMAGES": {
+    "output": {
+      "task_status": "SUCCEEDED",
+      "finished": true,
+      "choices": [
+        {
+          "finish_reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "image",
+                "image": "https://preview.invalid/artifacts/preview-image-1.png"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "IMAGEN_IMAGES": {
+    "predictions": [
+      {
+        "bytesBase64Encoded": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+        "mimeType": "image/png"
+      }
+    ]
+  },
+  "IDEOGRAM_V4_IMAGES": {
+    "created": "2023-11-14T22:13:20Z",
+    "data": [
+      {
+        "url": "https://preview.invalid/artifacts/preview-image-1.png",
+        "prompt": "A quiet lake under a clear sky.",
+        "is_image_safe": true
+      }
+    ]
+  },
+  "JIMENG_IMAGES": {
+    "code": 10000,
+    "data": {
+      "status": "done",
+      "binary_data_base64": [
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+      ]
+    }
+  },
+  "FLUX_IMAGES": {
+    "status": "Ready",
+    "result": {
+      "sample": "https://preview.invalid/artifacts/preview-image-1.png",
+      "seed": 42
+    }
+  },
+  "STABILITY_IMAGES": {
+    "finish_reason": "SUCCESS",
+    "image": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+    "seed": 42
+  },
+  "HUNYUAN_IMAGES": {
+    "Response": {
+      "JobStatusCode": "5",
+      "JobErrorCode": "",
+      "ResultImage": [
+        "https://preview.invalid/artifacts/preview-image-1.png"
+      ],
+      "ResultDetails": [
+        "Success"
+      ],
+      "RevisedPrompt": [
+        "A quiet lake under a clear sky."
+      ]
+    }
+  },
+  "ZHIPU_IMAGES": {
+    "task_status": "SUCCESS",
+    "image_result": [
+      {
+        "url": "https://preview.invalid/artifacts/preview-image-1.png"
+      }
+    ]
+  },
+  "MINIMAX_IMAGES": {
+    "base_resp": {
+      "status_code": 0,
+      "status_msg": "success"
+    },
+    "data": {
+      "image_base64": [
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+      ]
+    }
+  },
+  "RECRAFT_IMAGES": {
+    "created": 1700000000,
+    "data": [
+      {
+        "b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+        "revised_prompt": "A quiet lake under a clear sky."
+      }
+    ]
+  },
+  "FIREFLY_IMAGES": {
+    "outputs": [
+      {
+        "image": {
+          "url": "https://preview.invalid/artifacts/preview-image-1.png"
+        },
+        "seed": 42
+      }
+    ]
+  },
+  "CUSTOM": {
+    "data": [
+      {
+        "value": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+      }
+    ]
+  }
+}

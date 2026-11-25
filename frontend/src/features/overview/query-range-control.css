@@ -1,0 +1,25 @@
+.m2-overview-query-range-dialog { width: min(460px, calc(100vw - 2rem)); max-width: 460px; max-height: calc(100dvh - 32px); overflow-y: auto; }
+.m2-overview-query-form { display: grid; min-width: 0; gap: 16px; }
+.m2-overview-query-field { display: grid; min-width: 0; gap: 7px; color: var(--m2-ink-2); font-size: 12px; }
+.m2-overview-query-preset { width: 100%; }
+.m2-overview-query-field > label { color: var(--m2-muted); font-size: 11px; }
+.m2-overview-query-date-trigger { width: 100%; min-width: 0; justify-content: flex-start; gap: 8px; overflow: hidden; border: 1px solid var(--m2-border); background: var(--m2-surface); color: var(--m2-ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.m2-overview-query-date-trigger:hover:not(:disabled) { border-color: var(--m2-focus); background: var(--m2-surface-raised); }
+.m2-overview-query-date-trigger > svg { flex: 0 0 auto; color: var(--m2-muted); }
+.m2-overview-query-date-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m2-overview-query-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.m2-overview-query-time-field { display: grid; min-width: 0; gap: 7px; color: var(--m2-ink-2); font-size: 12px; }
+.m2-overview-query-time-field > label { color: var(--m2-muted); font-size: 11px; }
+.m2-overview-query-time-field .m2-input { font-variant-numeric: tabular-nums; }
+.m2-overview-query-time-field input[type='time'] { appearance: none; }
+.m2-overview-query-time-field input[type='time']::-webkit-calendar-picker-indicator { display: none; appearance: none; }
+.m2-overview-query-calendar-popover { z-index: 100; max-width: calc(100vw - 24px); padding: 8px; }
+.m2-overview-query-calendar-popover[data-state='open'] { pointer-events: auto; }
+.m2-overview-query-hint { margin: 0; color: var(--m2-muted); font-size: 11px; line-height: 1.55; }
+.m2-overview-query-hint.is-error { color: var(--m2-danger); }
+.m2-overview-query-actions { flex-direction: row; align-items: center; justify-content: flex-end; }
+.m2-overview-query-actions > .m2-button:first-child { margin-right: auto; }
+@media (max-width: 600px) {
+  .m2-overview-query-range-dialog { width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); padding: 18px; }
+  .m2-overview-query-times { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}

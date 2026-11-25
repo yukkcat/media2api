@@ -1,0 +1,129 @@
+{
+  "revision": "image-edit-v1",
+  "protocol": "CUSTOM",
+  "image_contract": "image.request/0.1.0-draft.1",
+  "capability": {
+    "kinds": [
+      "image"
+    ],
+    "operations": {
+      "edit": {
+        "minimum_inputs": 1,
+        "maximum_inputs": 16,
+        "supports_dimensions": true,
+        "supports_aspect_ratio": true,
+        "supports_negative_prompt": true,
+        "supports_quality": true
+      }
+    }
+  },
+  "submit": {
+    "method": "POST",
+    "path": "/images/edit",
+    "body": {
+      "model_name": {
+        "$ref": "route.model"
+      },
+      "description": {
+        "$ref": "image.messages[0].parts[0].text"
+      },
+      "amount": {
+        "$ref": "image.output.count.value"
+      },
+      "count_mode": {
+        "$ref": "image.output.count.mode"
+      },
+      "images": {
+        "$for_each": {
+          "path": "image.inputs",
+          "item": {
+            "data": {
+              "$ref": "image.input.base64"
+            },
+            "mime": {
+              "$ref": "image.input.media_type"
+            },
+            "role": {
+              "$ref": "image.input.role"
+            }
+          }
+        }
+      },
+      "geometry_mode": {
+        "$omit_if_missing": {
+          "$ref": "image.output.geometry.mode"
+        }
+      },
+      "geometry_pixels_width": {
+        "$omit_if_missing": {
+          "$ref": "image.output.geometry.pixels.width"
+        }
+      },
+      "geometry_pixels_height": {
+        "$omit_if_missing": {
+          "$ref": "image.output.geometry.pixels.height"
+        }
+      },
+      "geometry_aspect_ratio_width": {
+        "$omit_if_missing": {
+          "$ref": "image.output.geometry.aspect_ratio.width"
+        }
+      },
+      "geometry_aspect_ratio_height": {
+        "$omit_if_missing": {
+          "$ref": "image.output.geometry.aspect_ratio.height"
+        }
+      },
+      "geometry_ratio_label": {
+        "$omit_if_missing": {
+          "$ref": "image.output.geometry.ratio_label"
+        }
+      },
+      "geometry_resolution": {
+        "$omit_if_missing": {
+          "$ref": "image.output.geometry.resolution"
+        }
+      },
+      "media_type": {
+        "$omit_if_missing": {
+          "$ref": "image.output.media_type"
+        }
+      },
+      "background": {
+        "$omit_if_missing": {
+          "$ref": "image.output.background"
+        }
+      },
+      "text_mode": {
+        "$omit_if_missing": {
+          "$ref": "image.output.text_mode"
+        }
+      },
+      "negative_prompt": {
+        "$omit_if_missing": {
+          "$ref": "image.generation.negative_prompt"
+        }
+      },
+      "seed": {
+        "$omit_if_missing": {
+          "$ref": "image.generation.seed"
+        }
+      },
+      "quality": {
+        "$omit_if_missing": {
+          "$ref": "image.generation.quality"
+        }
+      }
+    },
+    "response": {
+      "outputs": {
+        "items_path": "data",
+        "data_path": "value",
+        "encoding": "base64",
+        "media_type_path": "mime"
+      },
+      "provider_request_id_path": "request_id",
+      "revised_prompt_path": "revised_prompt"
+    }
+  }
+}

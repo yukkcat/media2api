@@ -1,0 +1,303 @@
+package artifact
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+
+	"github.com/yukkcat/media2api/internal/execution"
+	"github.com/yukkcat/media2api/internal/media"
+	"github.com/yukkcat/media2api/internal/provider"
+)
+
+// processWithHandoff makes the provider completion durable before consuming
+// any provider-owned stream. The returned handoff is the only source of
+// Artifact identities and staging keys used by the rest of the transfer.
+func (processor *Processor) processWithHandoff(
+	ctx context.Context,
+	handoffs CompletionHandoffRepository,
+	plan execution.Plan,
+	manifest CompletionManifest,
+	managed []provider.OutputSource,
+) (execution.CompletionProcessingResult, error) {
+	identities, err := processor.newBeginIdentities(len(manifest.OutputMediaTypes))
+	if err != nil {
+		return execution.CompletionProcessingResult{}, err
+	}
+	reservations := make([]Reservation, len(manifest.OutputMediaTypes))
+	for position, mediaType := range manifest.OutputMediaTypes {
+		artifactID := identities.artifacts[position]
+		objectKey := fmt.Sprintf(
+			"tenants/%s/jobs/%s/attempts/%s/outputs/%04d-%s",
+			plan.Job.TenantID,
+			plan.Job.ID,
+			plan.Attempt.ID,
+			position,
+			artifactID,
+		)
+		reservations[position] = Reservation{
+			ArtifactID: artifactID,
+			Position:   position,
+			Store:      processor.config.StoreName,
+			ObjectKey:  objectKey,
+			MediaType:  mediaType,
+			EventID:    identities.artifactEvents[position],
+		}
+	}
+	request := BeginHandoffRequest{
+		Plan:           plan,
+		Manifest:       manifest,
+		Reservations:   reservations,
+		JobEventID:     identities.jobEvent,
+		AttemptEventID: identities.attemptEvent,
+		OutboxID:       identities.outbox,
+		Now:            processor.clock.Now().UTC(),
+	}
+	if err := request.Validate(); err != nil {
+		return execution.CompletionProcessingResult{}, fmt.Errorf("invalid Artifact completion handoff start: %w", err)
+	}
+	persistContext, cancel := processor.persistenceContext(ctx)
+	handoff, err := handoffs.BeginCompletionHandoff(persistContext, request)
+	cancel()
+	if err != nil {
+		return execution.CompletionProcessingResult{}, err
+	}
+	if err := handoff.Validate(); err != nil {
+		return execution.CompletionProcessingResult{}, fmt.Errorf("Artifact Repository returned an invalid Completion handoff: %w", err)
+	}
+	if handoff.Plan.Job.TenantID != plan.Job.TenantID || handoff.Plan.Job.ID != plan.Job.ID ||
+		handoff.Plan.Attempt.ID != plan.Attempt.ID {
+		return execution.CompletionProcessingResult{}, ErrStateConflict
+	}
+	var outputErrors []error
+	for position, source := range managed {
+		updated, err := processor.ensureHandoffOutput(ctx, handoffs, plan, handoff, position, source, true)
+		if err != nil {
+			outputErrors = append(outputErrors, fmt.Errorf("process provider output %d: %w", position, err))
+			if !canContinueOutputs(err) {
+				return execution.CompletionProcessingResult{}, errors.Join(outputErrors...)
+			}
+			continue
+		}
+		handoff = updated
+	}
+	if err := errors.Join(outputErrors...); err != nil {
+		return execution.CompletionProcessingResult{}, err
+	}
+	begin, err := handoff.BeginResult()
+	if err != nil {
+		return execution.CompletionProcessingResult{}, err
+	}
+	return processor.complete(ctx, begin)
+}
+
+// recoverHandoff fills missing evidence exclusively from deterministic
+// staging objects. It intentionally has no RemoteFetcher dependency in this
+// path: a missing object is an operator/provider reconciliation condition,
+// never permission to submit the provider request again.
+func (processor *Processor) recoverHandoff(
+	ctx context.Context,
+	handoffs CompletionHandoffRepository,
+	handoff CompletionHandoff,
+) (CompletionHandoff, error) {
+	if err := handoff.Validate(); err != nil {
+		return CompletionHandoff{}, fmt.Errorf("invalid durable Artifact completion handoff: %w", err)
+	}
+	if handoff.Status == CompletionHandoffCommitted && handoffArtifactsAvailable(handoff.Artifacts) {
+		return handoff, nil
+	}
+	for position := range handoff.Outputs {
+		updated, err := processor.ensureHandoffOutput(ctx, handoffs, handoff.Plan, handoff, position, provider.OutputSource{}, false)
+		if err != nil {
+			return CompletionHandoff{}, fmt.Errorf("recover provider output %d: %w", position, err)
+		}
+		handoff = updated
+	}
+	return handoff, nil
+}
+
+// ensureHandoffOutput either verifies an already durable staging object or,
+// only during the original Process call, consumes the supplied transient
+// provider source to create it. Existing evidence is never replaced.
+func (processor *Processor) ensureHandoffOutput(
+	ctx context.Context,
+	handoffs CompletionHandoffRepository,
+	sourcePlan execution.Plan,
+	handoff CompletionHandoff,
+	position int,
+	source provider.OutputSource,
+	allowSource bool,
+) (CompletionHandoff, error) {
+	if position < 0 || position >= len(handoff.Outputs) {
+		return CompletionHandoff{}, ErrStateConflict
+	}
+	descriptor := handoff.Outputs[position]
+	selected, err := processor.withRecordedStore(ctx, descriptor.Store)
+	if err != nil {
+		return CompletionHandoff{}, err
+	}
+	processor = selected
+
+	// A committed/available Artifact no longer needs its staging object. Keep
+	// the durable evidence as-is and avoid failing recovery because cleanup ran.
+	if descriptor.Evidence != nil {
+		if handoff.Artifacts[position].Status == ContentAvailable && handoff.Status == CompletionHandoffCommitted {
+			return handoff, nil
+		}
+		staged, inspectErr := processor.inspectStagingObject(ctx, handoff.Plan.Job.Request.Kind,
+			handoff.Manifest.OutputMediaTypes[position], descriptor.StagingObjectKey, position)
+		if inspectErr != nil {
+			if isObjectNotFound(inspectErr) && handoff.Artifacts[position].Status == ContentAvailable {
+				return handoff, nil
+			}
+			if isObjectNotFound(inspectErr) {
+				return CompletionHandoff{}, fmt.Errorf("output %d staging object %q is unavailable: %w: %w", position,
+					descriptor.StagingObjectKey, ErrCompletionHandoffSourceUnavailable, execution.ErrCompletionTransferIrrecoverable)
+			}
+			return CompletionHandoff{}, inspectErr
+		}
+		if !sameStagedOutput(*descriptor.Evidence, staged) {
+			return CompletionHandoff{}, fmt.Errorf("staging evidence for output %d changed after persistence", position)
+		}
+		return handoff, nil
+	}
+
+	staged, inspectErr := processor.inspectStagingObject(ctx, handoff.Plan.Job.Request.Kind,
+		handoff.Manifest.OutputMediaTypes[position], descriptor.StagingObjectKey, position)
+	if inspectErr == nil {
+		return processor.recordHandoffEvidence(ctx, handoffs, handoff, position, staged)
+	}
+	if !isObjectNotFound(inspectErr) {
+		return CompletionHandoff{}, inspectErr
+	}
+	if !allowSource {
+		return CompletionHandoff{}, fmt.Errorf("output %d staging object %q is unavailable: %w: %w", position,
+			descriptor.StagingObjectKey, ErrCompletionHandoffSourceUnavailable, execution.ErrCompletionTransferIrrecoverable)
+	}
+	reader, owned, err := processor.openProcessedSource(ctx, sourcePlan, source)
+	if err != nil {
+		return CompletionHandoff{}, &outputProcessingError{cause: fmt.Errorf("open provider source: %w", err)}
+	}
+	storageContext, storageCancel := processor.persistenceContext(ctx)
+	stored, putErr := processor.store.Put(storageContext, PutRequest{
+		Key:      descriptor.StagingObjectKey,
+		Body:     reader,
+		MaxBytes: processor.config.MaxObjectBytes,
+	})
+	storageCancel()
+	if owned {
+		putErr = errors.Join(putErr, reader.Close())
+	}
+	if putErr != nil {
+		return CompletionHandoff{}, &outputProcessingError{cause: fmt.Errorf("stage provider output: %w", putErr)}
+	}
+	if stored.Key != descriptor.StagingObjectKey {
+		return CompletionHandoff{}, fmt.Errorf("Object Store returned a different staging key")
+	}
+	metadata, validationErr := processor.validateStored(ctx, handoff.Plan.Job.Request.Kind,
+		handoff.Manifest.OutputMediaTypes[position], stored)
+	if validationErr != nil {
+		_ = processor.store.Delete(context.WithoutCancel(ctx), stored.Key)
+		return CompletionHandoff{}, &outputProcessingError{cause: fmt.Errorf("validate staged provider output: %w", validationErr)}
+	}
+	evidence := StagedOutput{
+		Position:       position,
+		Store:          descriptor.Store,
+		ObjectKey:      stored.Key,
+		SizeBytes:      stored.SizeBytes,
+		ChecksumSHA256: stored.ChecksumSHA256,
+		Metadata:       metadata,
+	}
+	return processor.recordHandoffEvidence(ctx, handoffs, handoff, position, evidence)
+}
+
+// inspectStagingObject computes evidence and validates the media in one
+// bounded streaming pass. No media bytes are retained in memory.
+func (processor *Processor) inspectStagingObject(
+	ctx context.Context,
+	kind media.Kind,
+	declaredMediaType string,
+	key string,
+	position int,
+) (StagedOutput, error) {
+	stored, metadata, err := processor.scanAndValidate(ctx, kind, declaredMediaType, key, nil)
+	if err != nil {
+		return StagedOutput{}, err
+	}
+	return StagedOutput{
+		Position:       position,
+		Store:          processor.config.StoreName,
+		ObjectKey:      key,
+		SizeBytes:      stored.SizeBytes,
+		ChecksumSHA256: stored.ChecksumSHA256,
+		Metadata:       metadata,
+	}, nil
+}
+
+func (processor *Processor) recordHandoffEvidence(
+	ctx context.Context,
+	handoffs CompletionHandoffRepository,
+	handoff CompletionHandoff,
+	position int,
+	evidence StagedOutput,
+) (CompletionHandoff, error) {
+	evidence.Position = position
+	for retry := 0; retry < 2; retry++ {
+		request := RecordCompletionHandoffOutputRequest{
+			Plan:            handoff.Plan,
+			Position:        position,
+			Evidence:        evidence,
+			ExpectedVersion: handoff.Version,
+			Now:             processor.clock.Now().UTC(),
+		}
+		persistContext, cancel := processor.persistenceContext(ctx)
+		updated, err := handoffs.RecordCompletionHandoffOutput(persistContext, request)
+		cancel()
+		if err == nil {
+			return updated, nil
+		}
+		if !errors.Is(err, ErrStateConflict) {
+			return CompletionHandoff{}, err
+		}
+		persistContext, cancel = processor.persistenceContext(ctx)
+		loaded, loadErr := handoffs.LoadCompletionHandoff(persistContext, handoff.Plan)
+		cancel()
+		if loadErr != nil {
+			return CompletionHandoff{}, loadErr
+		}
+		if position >= len(loaded.Outputs) {
+			return CompletionHandoff{}, ErrStateConflict
+		}
+		if existing := loaded.Outputs[position].Evidence; existing != nil {
+			if sameStagedOutput(*existing, evidence) {
+				return loaded, nil
+			}
+			return CompletionHandoff{}, ErrStateConflict
+		}
+		handoff = loaded
+	}
+	return CompletionHandoff{}, ErrStateConflict
+}
+
+func isObjectNotFound(err error) bool {
+	return errors.Is(err, ErrObjectNotFound) || errors.Is(err, os.ErrNotExist)
+}
+
+func handoffArtifactsAvailable(artifacts []Snapshot) bool {
+	for _, artifact := range artifacts {
+		if artifact.Status != ContentAvailable {
+			return false
+		}
+	}
+	return true
+}
+
+func sameStagedOutput(left, right StagedOutput) bool {
+	return left.Position == right.Position &&
+		left.Store == right.Store &&
+		left.ObjectKey == right.ObjectKey &&
+		left.SizeBytes == right.SizeBytes &&
+		left.ChecksumSHA256 == right.ChecksumSHA256 &&
+		left.Metadata == right.Metadata
+}

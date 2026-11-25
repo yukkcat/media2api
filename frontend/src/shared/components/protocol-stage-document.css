@@ -1,0 +1,2 @@
+.m2-protocol-stage-document { display:grid; min-width:0; align-content:start; gap:20px; }
+.m2-protocol-stage-document > p { margin:0; color:var(--m2-muted); font-size:12px; line-height:1.7; overflow-wrap:anywhere; }

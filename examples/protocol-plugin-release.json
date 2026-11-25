@@ -1,0 +1,67 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "example-images",
+  "name": "Example Images",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "A minimal declaration package for an image provider and client.",
+  "documentation": {
+    "schema_version": "v1",
+    "summary": "An example image generation protocol.",
+    "audience": "Platform operators and API callers.",
+    "overview": [
+      {"name": "Request format", "value": "JSON image generation request."}
+    ],
+    "models": [
+      {"id": "image-v1", "label": "Example Image v1", "controls": [], "notes": ["Model IDs describe the public request format."]}
+    ],
+    "operations": [
+      {"id": "generate", "label": "Generate image", "fields": [{"name": "Prompt", "value": "Text prompt sent to the selected model."}]}
+    ],
+    "examples": [
+      {
+        "id": "generate-json",
+        "label": "Basic request",
+        "request": {
+          "endpoint": "https://api.example.com/v1/images/generations",
+          "headers": {"Content-Type": "application/json"},
+          "body": {"kind": "json", "payload": {"model": "image-v1", "prompt": "A red lighthouse by the sea."}}
+        },
+        "response": {"created": true},
+        "response_note": "The upstream accepts the request."
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "images-v1",
+    "mode": "async",
+    "request": {
+      "kind": "image",
+      "operation": "generate",
+      "model_path": "model",
+      "prompt_path": "prompt"
+    },
+    "response": {
+      "projection": "metadata",
+      "accepted": {"id": {"$ref": "job.id"}},
+      "pending": {"id": {"$ref": "job.id"}},
+      "succeeded": {"id": {"$ref": "job.id"}},
+      "failed": {"id": {"$ref": "job.id"}},
+      "canceled": {"id": {"$ref": "job.id"}}
+    }
+  },
+  "provider_definition": {
+    "revision": "images/v1",
+    "protocol": "custom",
+    "capability": {
+      "kinds": ["image"],
+      "operations": {"generate": {"minimum_inputs": 0, "maximum_inputs": 1}}
+    },
+    "submit": {
+      "method": "post",
+      "path": "/images/{model}",
+      "body": {"prompt": {"$ref": "request.prompt"}},
+      "response": {"outputs": {"items_path": "data", "data_path": "b64_json", "encoding": "base64"}}
+    }
+  }
+}

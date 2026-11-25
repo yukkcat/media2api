@@ -1,0 +1,40 @@
+/*
+ * shadcn-compatible theme bridge.
+ *
+ * Only Tailwind's theme and utility layers are loaded here. Preflight stays
+ * disabled because console.css owns the global reset for the existing shell.
+ * Shared controls can therefore adopt shadcn's local-source contract without
+ * changing page layout or browser defaults across the application.
+ */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+@source "../shared/components/ui";
+
+@theme inline {
+  --font-sans: var(--m2-font-ui);
+  --font-serif: var(--m2-font-heading);
+  --font-mono: var(--m2-font-mono);
+  --color-background: var(--m2-canvas);
+  --color-foreground: var(--m2-ink);
+  --color-card: var(--m2-surface);
+  --color-card-foreground: var(--m2-ink);
+  --color-popover: var(--m2-surface-raised);
+  --color-popover-foreground: var(--m2-ink);
+  --color-primary: var(--m2-ink);
+  --color-primary-foreground: var(--m2-surface);
+  --color-secondary: var(--m2-surface-sunken);
+  --color-secondary-foreground: var(--m2-ink);
+  --color-muted: var(--m2-surface-muted);
+  --color-muted-foreground: var(--m2-muted);
+  --color-accent: var(--m2-accent-soft);
+  --color-accent-foreground: var(--m2-ink);
+  --color-destructive: var(--m2-danger);
+  --color-destructive-foreground: var(--m2-surface);
+  --color-border: var(--m2-border);
+  --color-input: var(--m2-border);
+  --color-ring: var(--m2-focus);
+  --radius-sm: var(--m2-radius-small);
+  --radius-md: var(--m2-radius-control);
+  --radius-lg: var(--m2-radius-panel);
+}

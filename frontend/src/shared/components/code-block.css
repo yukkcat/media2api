@@ -1,0 +1,14 @@
+.m2-plugin-code { min-width:0; overflow:hidden; border:1px solid var(--m2-border); border-radius:var(--m2-radius-small); }
+.m2-plugin-code-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; padding:4px 8px; background:var(--m2-surface-sunken); border-bottom:1px solid var(--m2-border); }
+.m2-plugin-code-head h4 { margin:0; font-size:12px; font-weight:500; }
+.m2-plugin-code pre { margin:0; padding:var(--m2-code-padding); overflow:auto; max-width:100%; max-height:360px; font-size:12px; line-height:var(--m2-code-leading); scrollbar-width:thin; scrollbar-color:var(--m2-border-strong) transparent; }
+.m2-plugin-code pre code { font-size:inherit; }
+.m2-plugin-code > .m2-support-note { padding:0 16px 12px; }
+.m2-plugin-code-actions { display:flex; align-items:center; gap:8px; margin-left:auto; }
+.m2-plugin-code-actions .m2-plugin-code-language { width:120px; min-height:var(--m2-control-small); height:var(--m2-control-small); border-color:transparent; background:transparent; font-size:12px; }
+.m2-plugin-code-format { color:var(--m2-muted); font-size:11px; }
+.m2-plugin-code-panel { min-width:0; }
+.m2-plugin-code-panel:focus-visible,.m2-plugin-code pre:focus-visible { outline-offset:-2px; }
+.m2-plugin-code-note { margin:0; padding:10px 12px; border-top:1px solid var(--m2-border); color:var(--m2-muted); font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+.m2-plugin-copy { position:relative; display:inline-flex; }
+.m2-plugin-copy-error { position:absolute; z-index:1; right:0; top:100%; width:190px; padding:8px; border:1px solid var(--m2-border); border-radius:6px; background:var(--m2-surface); color:var(--m2-danger); font-size:12px; }

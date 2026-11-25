@@ -1,0 +1,14 @@
+{
+  "schema_version": "media2api.plugin-index/1",
+  "name": "Media2API example plugins",
+  "plugins": [
+    {
+      "id": "example-images",
+      "name": "Example Images",
+      "version": "1.0.0",
+      "url": "https://github.com/yukkcat/media2api/blob/main/examples/protocol-plugin-release.json",
+      "sha256": "f47947f6e18c2092e9c074febd4e446b1529818033b2d4caa824790a47e56a31",
+      "description": "A declaration-only example; publish and bind explicitly after review."
+    }
+  ]
+}

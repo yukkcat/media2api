@@ -1,0 +1,1649 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "seedream-images",
+  "name": "火山方舟 · 豆包 Seedream",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "使用本协议调用 Media2API，经统一图片中间态转换到渠道所选协议。",
+    "audience": "火山方舟 · 豆包 Seedream",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "方舟 Images JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "同步生图、参考图编辑"
+      },
+      {
+        "name": "调用地址",
+        "value": "https://your-media2api.example.com/protocols/seedream/v1"
+      },
+      {
+        "name": "接入 Key",
+        "value": "创建或编辑 Key 时允许本格式；使用平台 Key 和对外模型 ID。渠道独立选择实际供应商协议。"
+      },
+      {
+        "name": "转换规则",
+        "value": "所有请求进入同一图片中间态。通用字段跨协议转换；本协议扩展保存在中间态，调用同协议时还原，其他协议无对应字段时省略。"
+      },
+      {
+        "name": "范围",
+        "value": "同步图片生成、参考图编辑；SSE 和异步供应商任务尚未接入。使用 URL 或 Base64 Data URI 输入，输出支持 url / b64_json。"
+      }
+    ],
+    "models": [
+      {
+        "id": "doubao-seedream-5-0-pro-260628",
+        "label": "doubao-seedream-5-0-pro-260628",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸（示例）",
+            "default": "2048x2048",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536x1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024x1536"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              },
+              {
+                "value": "2496x1664",
+                "label": "2496x1664"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "这些参考模型不提供 seed 控制，示例省略；旧版 3.0 才支持该参数。"
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "png",
+                "label": "png"
+              },
+              {
+                "value": "jpeg",
+                "label": "jpeg"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "示例使用官方模型 ID，也可替换为已开通的方舟推理接入点 ID。5.0 Lite 另有 doubao-seedream-5-0-lite-260128 别名。",
+          "Pro / Flash 总像素参考范围 921600–4624220；5.0 Lite / 4.5 为 3686400–16777216；4.0 为 921600–16777216。宽高比均为 1:16–16:1，选项仅用于构造示例，不参与运行时拦截。",
+          "跨协议默认单图，不发送组图开关或 n，也不拆分调用。同协议保留组图开关与 max_images；具体模型是否接受由上游判断。参考模型不是实测认证列表。"
+        ]
+      },
+      {
+        "id": "doubao-seedream-5-0-flash-260915",
+        "label": "doubao-seedream-5-0-flash-260915",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸（示例）",
+            "default": "2048x2048",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536x1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024x1536"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              },
+              {
+                "value": "2496x1664",
+                "label": "2496x1664"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "这些参考模型不提供 seed 控制，示例省略；旧版 3.0 才支持该参数。"
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "png",
+                "label": "png"
+              },
+              {
+                "value": "jpeg",
+                "label": "jpeg"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "示例使用官方模型 ID，也可替换为已开通的方舟推理接入点 ID。5.0 Lite 另有 doubao-seedream-5-0-lite-260128 别名。",
+          "Pro / Flash 总像素参考范围 921600–4624220；5.0 Lite / 4.5 为 3686400–16777216；4.0 为 921600–16777216。宽高比均为 1:16–16:1，选项仅用于构造示例，不参与运行时拦截。",
+          "跨协议默认单图，不发送组图开关或 n，也不拆分调用。同协议保留组图开关与 max_images；具体模型是否接受由上游判断。参考模型不是实测认证列表。"
+        ]
+      },
+      {
+        "id": "doubao-seedream-5-0-260128",
+        "label": "doubao-seedream-5-0-260128",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸（示例）",
+            "default": "2048x2048",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              },
+              {
+                "value": "2496x1664",
+                "label": "2496x1664"
+              },
+              {
+                "value": "1664x2496",
+                "label": "1664x2496"
+              },
+              {
+                "value": "4096x4096",
+                "label": "4096x4096"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "这些参考模型不提供 seed 控制，示例省略；旧版 3.0 才支持该参数。"
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "png",
+                "label": "png"
+              },
+              {
+                "value": "jpeg",
+                "label": "jpeg"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "示例使用官方模型 ID，也可替换为已开通的方舟推理接入点 ID。5.0 Lite 另有 doubao-seedream-5-0-lite-260128 别名。",
+          "Pro / Flash 总像素参考范围 921600–4624220；5.0 Lite / 4.5 为 3686400–16777216；4.0 为 921600–16777216。宽高比均为 1:16–16:1，选项仅用于构造示例，不参与运行时拦截。",
+          "跨协议默认单图，不发送组图开关或 n，也不拆分调用。同协议保留组图开关与 max_images；具体模型是否接受由上游判断。参考模型不是实测认证列表。"
+        ]
+      },
+      {
+        "id": "doubao-seedream-4-5-251128",
+        "label": "doubao-seedream-4-5-251128",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸（示例）",
+            "default": "2048x2048",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              },
+              {
+                "value": "2496x1664",
+                "label": "2496x1664"
+              },
+              {
+                "value": "1664x2496",
+                "label": "1664x2496"
+              },
+              {
+                "value": "4096x4096",
+                "label": "4096x4096"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "这些参考模型不提供 seed 控制，示例省略；旧版 3.0 才支持该参数。"
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "4.5 / 4.0 不提供 output_format 控制，示例省略。"
+          }
+        ],
+        "notes": [
+          "示例使用官方模型 ID，也可替换为已开通的方舟推理接入点 ID。5.0 Lite 另有 doubao-seedream-5-0-lite-260128 别名。",
+          "Pro / Flash 总像素参考范围 921600–4624220；5.0 Lite / 4.5 为 3686400–16777216；4.0 为 921600–16777216。宽高比均为 1:16–16:1，选项仅用于构造示例，不参与运行时拦截。",
+          "跨协议默认单图，不发送组图开关或 n，也不拆分调用。同协议保留组图开关与 max_images；具体模型是否接受由上游判断。参考模型不是实测认证列表。"
+        ]
+      },
+      {
+        "id": "doubao-seedream-4-0-250828",
+        "label": "doubao-seedream-4-0-250828",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸（示例）",
+            "default": "2048x2048",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              },
+              {
+                "value": "2496x1664",
+                "label": "2496x1664"
+              },
+              {
+                "value": "1664x2496",
+                "label": "1664x2496"
+              },
+              {
+                "value": "4096x4096",
+                "label": "4096x4096"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "这些参考模型不提供 seed 控制，示例省略；旧版 3.0 才支持该参数。"
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "4.5 / 4.0 不提供 output_format 控制，示例省略。"
+          }
+        ],
+        "notes": [
+          "示例使用官方模型 ID，也可替换为已开通的方舟推理接入点 ID。5.0 Lite 另有 doubao-seedream-5-0-lite-260128 别名。",
+          "Pro / Flash 总像素参考范围 921600–4624220；5.0 Lite / 4.5 为 3686400–16777216；4.0 为 921600–16777216。宽高比均为 1:16–16:1，选项仅用于构造示例，不参与运行时拦截。",
+          "跨协议默认单图，不发送组图开关或 n，也不拆分调用。同协议保留组图开关与 max_images；具体模型是否接受由上游判断。参考模型不是实测认证列表。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST /protocols/seedream/v1/images/generations"
+          },
+          {
+            "name": "请求头",
+            "value": "Authorization: Bearer \u003c平台接入 Key\u003e；Content-Type: application/json。每次 POST 都会创建新的图片任务；提交超时后可根据任务 ID 查询已接受的任务。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string，平台对外模型 ID；由路由和渠道模型映射选择真正的上游模型。"
+          },
+          {
+            "name": "prompt",
+            "value": "必填 string。中间态最后一条 user 消息中的文字按顺序用换行合并；不是把历史对话整体发送给上游。"
+          },
+          {
+            "name": "image / images",
+            "value": "纯文本生成时省略；有参考图时使用“参考图编辑”中的请求结构。"
+          },
+          {
+            "name": "size",
+            "value": "可选 string；当前映射 widthxheight 像素尺寸。比例／分辨率按平台规则换算。Pro / Flash 官方档位为 1K / 1.5K / 2K（默认 2K），像素面积 921600–4624220；其他模型的范围见调用示例参数说明。"
+          },
+          {
+            "name": "seed",
+            "value": "可选 integer；官方仅旧版 Seedream 3.0 / SeedEdit 3.0 支持，参考范围 -1–2147483647。插件可以映射固定种子，但 4.0 / 4.5 / 5.0 的示例省略，不能据此推断模型支持。"
+          },
+          {
+            "name": "output_format",
+            "value": "可选 png / jpeg，默认 jpeg；官方 5.0 系列支持，4.0 / 4.5 示例省略。中间态 image/png、image/jpeg 可映射；未指定和其他格式省略。"
+          },
+          {
+            "name": "response_format",
+            "value": "url / b64_json，默认 url；平台从已验证、已保存的图片产物生成对应响应，不直接转发供应商临时链接。"
+          },
+          {
+            "name": "sequential_image_generation",
+            "value": "跨协议省略，沿用上游默认单图；同协议保留。Lite / 4.5 / 4.0 默认 disabled，auto 开启组图；Pro / Flash 不接受此参数。max_images 表达最多张数，不与 OpenAI n 等同；同协议保留 auto 和组图选项，最大张数进入中间态与预算上限。"
+          },
+          {
+            "name": "n / 参考图数量",
+            "value": "不向方舟发送 n，也不为 n 拆分调用。官方 5.0 Lite / 4.5 / 4.0 最多 14 张参考图；单张不超过 30 MB。单图、多图参考使用同一个 generations 接口。"
+          },
+          {
+            "name": "5.0 Pro / Flash",
+            "value": "新版最多 10 张参考图；模型限制由上游判断；同协议保留图层拆分、透明通道等选项，跨协议只转换有对应表达的字段。"
+          },
+          {
+            "name": "watermark",
+            "value": "官方 boolean，默认 true；跨协议不映射；同协议通过中间态扩展保留。"
+          },
+          {
+            "name": "background / layer_decomposition",
+            "value": "Pro / Flash 官方提供透明通道与图层拆分；跨协议不映射；同协议保留。transparent 仅适用于单张带透明通道图片的编辑，并需要 PNG 输出，不能当作通用背景参数直接照搬。"
+          },
+          {
+            "name": "其他官方字段",
+            "value": "guidance_scale、optimize_prompt / optimize_prompt_options、tools 等见官方 SDK；跨协议不映射，同协议由中间态扩展保留。提示词官方建议中文不超过 300 字、英文不超过 600 词。"
+          },
+          {
+            "name": "返回字段",
+            "value": "model、created、data[]（url 或 b64_json，可有 size / output_format）、usage、error。平台保存图片，再转为调用方格式；返回示例为字段示意。"
+          },
+          {
+            "name": "错误处理",
+            "value": "400/422 检查参数与模型，401/403 检查 Key，429 为限流；请求已发出后遇到超时、5xx 或不完整结果不会直接重发，以免重复生成。"
+          },
+          {
+            "name": "当前边界",
+            "value": "只做同步基础转换；无法表达的可选字段省略并记录。同协议专属选项保存在中间态扩展中并还原；SSE、异步轮询、取消和蒙版不在本轮范围。"
+          }
+        ],
+        "links": [
+          {
+            "label": "火山方舟图片生成接口",
+            "url": "https://www.volcengine.com/docs/82379/1541523"
+          },
+          {
+            "label": "火山方舟模型目录",
+            "url": "https://docs.volcengine.com/docs/ark/model-list?lang=zh"
+          },
+          {
+            "label": "火山引擎官方 SDK 参数定义",
+            "url": "https://github.com/volcengine/volcengine-go-sdk/blob/master/service/arkruntime/model/images.go"
+          },
+          {
+            "label": "火山引擎官方调用示例",
+            "url": "https://github.com/volcengine/volcengine-go-sdk/blob/master/service/arkruntime/example/images/main.go"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST /protocols/seedream/v1/images/generations"
+          },
+          {
+            "name": "请求头",
+            "value": "Authorization: Bearer \u003c平台接入 Key\u003e；Content-Type: application/json。每次 POST 都会创建新的图片任务；提交超时后可根据任务 ID 查询已接受的任务。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string，平台对外模型 ID；由路由和渠道模型映射选择真正的上游模型。"
+          },
+          {
+            "name": "prompt",
+            "value": "必填 string。中间态最后一条 user 消息中的文字按顺序用换行合并；不是把历史对话整体发送给上游。"
+          },
+          {
+            "name": "参考图",
+            "value": "image 为单个字符串或字符串数组；每项是可公开访问的图片 URL 或 data:image/\u003c格式\u003e;base64,\u003c数据\u003e。顺序保持不变。"
+          },
+          {
+            "name": "平台输入",
+            "value": "平台先接收并保存参考图，再读取为 Data URI 发送。示例使用 URL 便于阅读；替换为你自己的可访问图片。蒙版与无法表达的引用不会发送。"
+          },
+          {
+            "name": "size",
+            "value": "可选 string；当前映射 widthxheight 像素尺寸。比例／分辨率按平台规则换算。Pro / Flash 官方档位为 1K / 1.5K / 2K（默认 2K），像素面积 921600–4624220；其他模型的范围见调用示例参数说明。"
+          },
+          {
+            "name": "seed",
+            "value": "可选 integer；官方仅旧版 Seedream 3.0 / SeedEdit 3.0 支持，参考范围 -1–2147483647。插件可以映射固定种子，但 4.0 / 4.5 / 5.0 的示例省略，不能据此推断模型支持。"
+          },
+          {
+            "name": "output_format",
+            "value": "可选 png / jpeg，默认 jpeg；官方 5.0 系列支持，4.0 / 4.5 示例省略。中间态 image/png、image/jpeg 可映射；未指定和其他格式省略。"
+          },
+          {
+            "name": "response_format",
+            "value": "url / b64_json，默认 url；平台从已验证、已保存的图片产物生成对应响应，不直接转发供应商临时链接。"
+          },
+          {
+            "name": "sequential_image_generation",
+            "value": "跨协议省略，沿用上游默认单图；同协议保留。Lite / 4.5 / 4.0 默认 disabled，auto 开启组图；Pro / Flash 不接受此参数。max_images 表达最多张数，不与 OpenAI n 等同；同协议保留 auto 和组图选项，最大张数进入中间态与预算上限。"
+          },
+          {
+            "name": "n / 参考图数量",
+            "value": "不向方舟发送 n，也不为 n 拆分调用。官方 5.0 Lite / 4.5 / 4.0 最多 14 张参考图；单张不超过 30 MB。单图、多图参考使用同一个 generations 接口。"
+          },
+          {
+            "name": "5.0 Pro / Flash",
+            "value": "新版最多 10 张参考图；模型限制由上游判断；同协议保留图层拆分、透明通道等选项，跨协议只转换有对应表达的字段。"
+          },
+          {
+            "name": "watermark",
+            "value": "官方 boolean，默认 true；跨协议不映射；同协议通过中间态扩展保留。"
+          },
+          {
+            "name": "background / layer_decomposition",
+            "value": "Pro / Flash 官方提供透明通道与图层拆分；跨协议不映射；同协议保留。transparent 仅适用于单张带透明通道图片的编辑，并需要 PNG 输出，不能当作通用背景参数直接照搬。"
+          },
+          {
+            "name": "其他官方字段",
+            "value": "guidance_scale、optimize_prompt / optimize_prompt_options、tools 等见官方 SDK；跨协议不映射，同协议由中间态扩展保留。提示词官方建议中文不超过 300 字、英文不超过 600 词。"
+          },
+          {
+            "name": "返回字段",
+            "value": "model、created、data[]（url 或 b64_json，可有 size / output_format）、usage、error。平台保存图片，再转为调用方格式；返回示例为字段示意。"
+          },
+          {
+            "name": "错误处理",
+            "value": "400/422 检查参数与模型，401/403 检查 Key，429 为限流；请求已发出后遇到超时、5xx 或不完整结果不会直接重发，以免重复生成。"
+          },
+          {
+            "name": "当前边界",
+            "value": "只做同步基础转换；无法表达的可选字段省略并记录。同协议专属选项保存在中间态扩展中并还原；SSE、异步轮询、取消和蒙版不在本轮范围。"
+          }
+        ],
+        "links": [
+          {
+            "label": "火山方舟图片生成接口",
+            "url": "https://www.volcengine.com/docs/82379/1541523"
+          },
+          {
+            "label": "火山方舟模型目录",
+            "url": "https://docs.volcengine.com/docs/ark/model-list?lang=zh"
+          },
+          {
+            "label": "火山引擎官方 SDK 参数定义",
+            "url": "https://github.com/volcengine/volcengine-go-sdk/blob/master/service/arkruntime/model/images.go"
+          },
+          {
+            "label": "火山引擎官方调用示例",
+            "url": "https://github.com/volcengine/volcengine-go-sdk/blob/master/service/arkruntime/example/images/main.go"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "调用 Media2API：替换平台地址、接入 Key 和对外模型 ID。参考模型仅帮助填写参数；图片使用公开 HTTPS 地址或 Base64 Data URI。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/seedream/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "model": "your-public-image-model",
+              "output_format": "png",
+              "prompt": "A blue ceramic cup on a wooden table, soft natural light.",
+              "response_format": "b64_json",
+              "seed": 42,
+              "size": "2048x2048"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "seed",
+            "target": "body",
+            "path": [
+              "seed"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ]
+        },
+        "response_note": "响应来自已保存的图片产物。同协议保留供应商非媒体元数据；跨协议按中间态重建本协议响应。"
+      },
+      {
+        "id": "edit",
+        "label": "单图编辑",
+        "description": "调用 Media2API：替换平台地址、接入 Key 和对外模型 ID。参考模型仅帮助填写参数；图片使用公开 HTTPS 地址或 Base64 Data URI。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/seedream/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image": "https://your-image-host.example/reference.png",
+              "model": "your-public-image-model",
+              "output_format": "png",
+              "prompt": "Turn the cup blue and preserve the rest of the image.",
+              "response_format": "b64_json",
+              "seed": 42,
+              "size": "2048x2048"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "seed",
+            "target": "body",
+            "path": [
+              "seed"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ]
+        },
+        "response_note": "响应来自已保存的图片产物。同协议保留供应商非媒体元数据；跨协议按中间态重建本协议响应。"
+      },
+      {
+        "id": "multi",
+        "label": "多图参考",
+        "description": "调用 Media2API：替换平台地址、接入 Key 和对外模型 ID。参考模型仅帮助填写参数；图片使用公开 HTTPS 地址或 Base64 Data URI。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/seedream/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image": [
+                "https://your-image-host.example/reference-1.png",
+                "https://your-image-host.example/reference-2.png"
+              ],
+              "model": "your-public-image-model",
+              "output_format": "png",
+              "prompt": "Combine the cup in the first image and the table in the second into one photograph.",
+              "response_format": "b64_json",
+              "seed": 42,
+              "size": "2048x2048"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "seed",
+            "target": "body",
+            "path": [
+              "seed"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ]
+        },
+        "response_note": "响应来自已保存的图片产物。同协议保留供应商非媒体元数据；跨协议按中间态重建本协议响应。"
+      }
+    ],
+    "links": [
+      {
+        "label": "火山方舟图片生成接口",
+        "url": "https://www.volcengine.com/docs/82379/1541523"
+      },
+      {
+        "label": "火山方舟模型目录",
+        "url": "https://docs.volcengine.com/docs/ark/model-list?lang=zh"
+      },
+      {
+        "label": "火山引擎官方 SDK 参数定义",
+        "url": "https://github.com/volcengine/volcengine-go-sdk/blob/master/service/arkruntime/model/images.go"
+      },
+      {
+        "label": "火山引擎官方调用示例",
+        "url": "https://github.com/volcengine/volcengine-go-sdk/blob/master/service/arkruntime/example/images/main.go"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "同步图片生成与参考图编辑；各协议经统一图片中间态转换。",
+    "audience": "火山方舟 · 豆包 Seedream",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "方舟 Images JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "同步生图、参考图编辑"
+      },
+      {
+        "name": "用途",
+        "value": "在渠道中选择本插件，将图片中间态编码为供应商请求，再把生成图片交还平台。"
+      },
+      {
+        "name": "接入方式",
+        "value": "平台接收 Key 允许的已启用图片协议格式；下方供应商示例使用上游 Key 和上游模型。平台调用地址见调用文档。"
+      },
+      {
+        "name": "参数支持",
+        "value": "仅转换有对应表达的参数；其余可选字段省略并记录。模型、尺寸和张数是否支持由上游决定；文档选项不构成运行时白名单。"
+      },
+      {
+        "name": "范围",
+        "value": "同步 JSON；同协议扩展进入中间态并还原；跨协议只映射通用字段。SSE 与异步供应商任务尚未接入。"
+      },
+      {
+        "name": "文档核对",
+        "value": "2026-09-27；依据官方接口资料与 SDK，并与当前插件编码实现核对。"
+      },
+      {
+        "name": "Base URL",
+        "value": "https://ark.cn-beijing.volces.com/api/v3"
+      },
+      {
+        "name": "接口范围",
+        "value": "火山方舟是 API 接入平台，豆包 Seedream 是模型系列。本插件实现方舟 /images/generations（API Key）；即梦视觉服务使用 visual.volcengineapi.com、AK/SK 签名和异步任务，是独立的“即梦 API”协议插件。跨协议默认单图；同协议保留组图选项，不拆分调用。"
+      }
+    ],
+    "models": [
+      {
+        "id": "doubao-seedream-5-0-pro-260628",
+        "label": "doubao-seedream-5-0-pro-260628",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸（示例）",
+            "default": "2048x2048",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536x1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024x1536"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              },
+              {
+                "value": "2496x1664",
+                "label": "2496x1664"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "这些参考模型不提供 seed 控制，示例省略；旧版 3.0 才支持该参数。"
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "png",
+                "label": "png"
+              },
+              {
+                "value": "jpeg",
+                "label": "jpeg"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "示例使用官方模型 ID，也可替换为已开通的方舟推理接入点 ID。5.0 Lite 另有 doubao-seedream-5-0-lite-260128 别名。",
+          "Pro / Flash 总像素参考范围 921600–4624220；5.0 Lite / 4.5 为 3686400–16777216；4.0 为 921600–16777216。宽高比均为 1:16–16:1，选项仅用于构造示例，不参与运行时拦截。",
+          "跨协议默认单图，不发送组图开关或 n，也不拆分调用。同协议保留组图开关与 max_images；具体模型是否接受由上游判断。参考模型不是实测认证列表。"
+        ]
+      },
+      {
+        "id": "doubao-seedream-5-0-flash-260915",
+        "label": "doubao-seedream-5-0-flash-260915",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸（示例）",
+            "default": "2048x2048",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536x1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024x1536"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              },
+              {
+                "value": "2496x1664",
+                "label": "2496x1664"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "这些参考模型不提供 seed 控制，示例省略；旧版 3.0 才支持该参数。"
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "png",
+                "label": "png"
+              },
+              {
+                "value": "jpeg",
+                "label": "jpeg"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "示例使用官方模型 ID，也可替换为已开通的方舟推理接入点 ID。5.0 Lite 另有 doubao-seedream-5-0-lite-260128 别名。",
+          "Pro / Flash 总像素参考范围 921600–4624220；5.0 Lite / 4.5 为 3686400–16777216；4.0 为 921600–16777216。宽高比均为 1:16–16:1，选项仅用于构造示例，不参与运行时拦截。",
+          "跨协议默认单图，不发送组图开关或 n，也不拆分调用。同协议保留组图开关与 max_images；具体模型是否接受由上游判断。参考模型不是实测认证列表。"
+        ]
+      },
+      {
+        "id": "doubao-seedream-5-0-260128",
+        "label": "doubao-seedream-5-0-260128",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸（示例）",
+            "default": "2048x2048",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              },
+              {
+                "value": "2496x1664",
+                "label": "2496x1664"
+              },
+              {
+                "value": "1664x2496",
+                "label": "1664x2496"
+              },
+              {
+                "value": "4096x4096",
+                "label": "4096x4096"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "这些参考模型不提供 seed 控制，示例省略；旧版 3.0 才支持该参数。"
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "png",
+                "label": "png"
+              },
+              {
+                "value": "jpeg",
+                "label": "jpeg"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "示例使用官方模型 ID，也可替换为已开通的方舟推理接入点 ID。5.0 Lite 另有 doubao-seedream-5-0-lite-260128 别名。",
+          "Pro / Flash 总像素参考范围 921600–4624220；5.0 Lite / 4.5 为 3686400–16777216；4.0 为 921600–16777216。宽高比均为 1:16–16:1，选项仅用于构造示例，不参与运行时拦截。",
+          "跨协议默认单图，不发送组图开关或 n，也不拆分调用。同协议保留组图开关与 max_images；具体模型是否接受由上游判断。参考模型不是实测认证列表。"
+        ]
+      },
+      {
+        "id": "doubao-seedream-4-5-251128",
+        "label": "doubao-seedream-4-5-251128",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸（示例）",
+            "default": "2048x2048",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              },
+              {
+                "value": "2496x1664",
+                "label": "2496x1664"
+              },
+              {
+                "value": "1664x2496",
+                "label": "1664x2496"
+              },
+              {
+                "value": "4096x4096",
+                "label": "4096x4096"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "这些参考模型不提供 seed 控制，示例省略；旧版 3.0 才支持该参数。"
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "4.5 / 4.0 不提供 output_format 控制，示例省略。"
+          }
+        ],
+        "notes": [
+          "示例使用官方模型 ID，也可替换为已开通的方舟推理接入点 ID。5.0 Lite 另有 doubao-seedream-5-0-lite-260128 别名。",
+          "Pro / Flash 总像素参考范围 921600–4624220；5.0 Lite / 4.5 为 3686400–16777216；4.0 为 921600–16777216。宽高比均为 1:16–16:1，选项仅用于构造示例，不参与运行时拦截。",
+          "跨协议默认单图，不发送组图开关或 n，也不拆分调用。同协议保留组图开关与 max_images；具体模型是否接受由上游判断。参考模型不是实测认证列表。"
+        ]
+      },
+      {
+        "id": "doubao-seedream-4-0-250828",
+        "label": "doubao-seedream-4-0-250828",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸（示例）",
+            "default": "2048x2048",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              },
+              {
+                "value": "2496x1664",
+                "label": "2496x1664"
+              },
+              {
+                "value": "1664x2496",
+                "label": "1664x2496"
+              },
+              {
+                "value": "4096x4096",
+                "label": "4096x4096"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "这些参考模型不提供 seed 控制，示例省略；旧版 3.0 才支持该参数。"
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "help": "4.5 / 4.0 不提供 output_format 控制，示例省略。"
+          }
+        ],
+        "notes": [
+          "示例使用官方模型 ID，也可替换为已开通的方舟推理接入点 ID。5.0 Lite 另有 doubao-seedream-5-0-lite-260128 别名。",
+          "Pro / Flash 总像素参考范围 921600–4624220；5.0 Lite / 4.5 为 3686400–16777216；4.0 为 921600–16777216。宽高比均为 1:16–16:1，选项仅用于构造示例，不参与运行时拦截。",
+          "跨协议默认单图，不发送组图开关或 n，也不拆分调用。同协议保留组图开关与 max_images；具体模型是否接受由上游判断。参考模型不是实测认证列表。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST /images/generations；拼接概览中的 Base URL。"
+          },
+          {
+            "name": "请求头",
+            "value": "Content-Type: application/json；Authorization: Bearer \u003c供应商 API Key\u003e。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string，上游模型或推理接入点 ID；参考值 {{model}}。渠道模型映射决定实际发送的 ID。"
+          },
+          {
+            "name": "prompt",
+            "value": "必填 string。中间态最后一条 user 消息中的文字按顺序用换行合并；不是把历史对话整体发送给上游。"
+          },
+          {
+            "name": "image / images",
+            "value": "纯文本生成时省略；有参考图时使用“参考图编辑”中的请求结构。"
+          },
+          {
+            "name": "size",
+            "value": "可选 string；当前映射 widthxheight 像素尺寸。比例／分辨率按平台规则换算。Pro / Flash 官方档位为 1K / 1.5K / 2K（默认 2K），像素面积 921600–4624220；其他模型的范围见调用示例参数说明。"
+          },
+          {
+            "name": "seed",
+            "value": "可选 integer；官方仅旧版 Seedream 3.0 / SeedEdit 3.0 支持，参考范围 -1–2147483647。插件可以映射固定种子，但 4.0 / 4.5 / 5.0 的示例省略，不能据此推断模型支持。"
+          },
+          {
+            "name": "output_format",
+            "value": "可选 png / jpeg，默认 jpeg；官方 5.0 系列支持，4.0 / 4.5 示例省略。中间态 image/png、image/jpeg 可映射；未指定和其他格式省略。"
+          },
+          {
+            "name": "response_format",
+            "value": "官方 url / b64_json；当前插件请求 b64_json，同时能接收 data[].url。它控制传输格式，与 output_format 的图片编码不同。"
+          },
+          {
+            "name": "sequential_image_generation",
+            "value": "跨协议省略，沿用上游默认单图；同协议保留。Lite / 4.5 / 4.0 默认 disabled，auto 开启组图；Pro / Flash 不接受此参数。max_images 表达最多张数，不与 OpenAI n 等同；同协议保留 auto 和组图选项，最大张数进入中间态与预算上限。"
+          },
+          {
+            "name": "n / 参考图数量",
+            "value": "不向方舟发送 n，也不为 n 拆分调用。官方 5.0 Lite / 4.5 / 4.0 最多 14 张参考图；单张不超过 30 MB。单图、多图参考使用同一个 generations 接口。"
+          },
+          {
+            "name": "5.0 Pro / Flash",
+            "value": "新版最多 10 张参考图；模型限制由上游判断；同协议保留图层拆分、透明通道等选项，跨协议只转换有对应表达的字段。"
+          },
+          {
+            "name": "watermark",
+            "value": "官方 boolean，默认 true；跨协议不映射；同协议通过中间态扩展保留。"
+          },
+          {
+            "name": "background / layer_decomposition",
+            "value": "Pro / Flash 官方提供透明通道与图层拆分；跨协议不映射；同协议保留。transparent 仅适用于单张带透明通道图片的编辑，并需要 PNG 输出，不能当作通用背景参数直接照搬。"
+          },
+          {
+            "name": "其他官方字段",
+            "value": "guidance_scale、optimize_prompt / optimize_prompt_options、tools 等见官方 SDK；跨协议不映射，同协议由中间态扩展保留。提示词官方建议中文不超过 300 字、英文不超过 600 词。"
+          },
+          {
+            "name": "返回字段",
+            "value": "model、created、data[]（url 或 b64_json，可有 size / output_format）、usage、error。平台保存图片，再转为调用方格式；返回示例为字段示意。"
+          },
+          {
+            "name": "错误处理",
+            "value": "400/422 检查参数与模型，401/403 检查 Key，429 为限流；请求已发出后遇到超时、5xx 或不完整结果不会直接重发，以免重复生成。"
+          },
+          {
+            "name": "当前边界",
+            "value": "只做同步基础转换；无法表达的可选字段省略并记录。同协议专属选项保存在中间态扩展中并还原；SSE、异步轮询、取消和蒙版不在本轮范围。"
+          }
+        ],
+        "links": [
+          {
+            "label": "火山方舟图片生成接口",
+            "url": "https://www.volcengine.com/docs/82379/1541523"
+          },
+          {
+            "label": "火山方舟模型目录",
+            "url": "https://docs.volcengine.com/docs/ark/model-list?lang=zh"
+          },
+          {
+            "label": "火山引擎官方 SDK 参数定义",
+            "url": "https://github.com/volcengine/volcengine-go-sdk/blob/master/service/arkruntime/model/images.go"
+          },
+          {
+            "label": "火山引擎官方调用示例",
+            "url": "https://github.com/volcengine/volcengine-go-sdk/blob/master/service/arkruntime/example/images/main.go"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST /images/generations；拼接概览中的 Base URL。"
+          },
+          {
+            "name": "请求头",
+            "value": "Content-Type: application/json；Authorization: Bearer \u003c供应商 API Key\u003e。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string，上游模型或推理接入点 ID；参考值 {{model}}。渠道模型映射决定实际发送的 ID。"
+          },
+          {
+            "name": "prompt",
+            "value": "必填 string。中间态最后一条 user 消息中的文字按顺序用换行合并；不是把历史对话整体发送给上游。"
+          },
+          {
+            "name": "参考图",
+            "value": "image 为单个字符串或字符串数组；每项是可公开访问的图片 URL 或 data:image/\u003c格式\u003e;base64,\u003c数据\u003e。顺序保持不变。"
+          },
+          {
+            "name": "平台输入",
+            "value": "平台先接收并保存参考图，再读取为 Data URI 发送。示例使用 URL 便于阅读；替换为你自己的可访问图片。蒙版与无法表达的引用不会发送。"
+          },
+          {
+            "name": "size",
+            "value": "可选 string；当前映射 widthxheight 像素尺寸。比例／分辨率按平台规则换算。Pro / Flash 官方档位为 1K / 1.5K / 2K（默认 2K），像素面积 921600–4624220；其他模型的范围见调用示例参数说明。"
+          },
+          {
+            "name": "seed",
+            "value": "可选 integer；官方仅旧版 Seedream 3.0 / SeedEdit 3.0 支持，参考范围 -1–2147483647。插件可以映射固定种子，但 4.0 / 4.5 / 5.0 的示例省略，不能据此推断模型支持。"
+          },
+          {
+            "name": "output_format",
+            "value": "可选 png / jpeg，默认 jpeg；官方 5.0 系列支持，4.0 / 4.5 示例省略。中间态 image/png、image/jpeg 可映射；未指定和其他格式省略。"
+          },
+          {
+            "name": "response_format",
+            "value": "官方 url / b64_json；当前插件请求 b64_json，同时能接收 data[].url。它控制传输格式，与 output_format 的图片编码不同。"
+          },
+          {
+            "name": "sequential_image_generation",
+            "value": "跨协议省略，沿用上游默认单图；同协议保留。Lite / 4.5 / 4.0 默认 disabled，auto 开启组图；Pro / Flash 不接受此参数。max_images 表达最多张数，不与 OpenAI n 等同；同协议保留 auto 和组图选项，最大张数进入中间态与预算上限。"
+          },
+          {
+            "name": "n / 参考图数量",
+            "value": "不向方舟发送 n，也不为 n 拆分调用。官方 5.0 Lite / 4.5 / 4.0 最多 14 张参考图；单张不超过 30 MB。单图、多图参考使用同一个 generations 接口。"
+          },
+          {
+            "name": "5.0 Pro / Flash",
+            "value": "新版最多 10 张参考图；模型限制由上游判断；同协议保留图层拆分、透明通道等选项，跨协议只转换有对应表达的字段。"
+          },
+          {
+            "name": "watermark",
+            "value": "官方 boolean，默认 true；跨协议不映射；同协议通过中间态扩展保留。"
+          },
+          {
+            "name": "background / layer_decomposition",
+            "value": "Pro / Flash 官方提供透明通道与图层拆分；跨协议不映射；同协议保留。transparent 仅适用于单张带透明通道图片的编辑，并需要 PNG 输出，不能当作通用背景参数直接照搬。"
+          },
+          {
+            "name": "其他官方字段",
+            "value": "guidance_scale、optimize_prompt / optimize_prompt_options、tools 等见官方 SDK；跨协议不映射，同协议由中间态扩展保留。提示词官方建议中文不超过 300 字、英文不超过 600 词。"
+          },
+          {
+            "name": "返回字段",
+            "value": "model、created、data[]（url 或 b64_json，可有 size / output_format）、usage、error。平台保存图片，再转为调用方格式；返回示例为字段示意。"
+          },
+          {
+            "name": "错误处理",
+            "value": "400/422 检查参数与模型，401/403 检查 Key，429 为限流；请求已发出后遇到超时、5xx 或不完整结果不会直接重发，以免重复生成。"
+          },
+          {
+            "name": "当前边界",
+            "value": "只做同步基础转换；无法表达的可选字段省略并记录。同协议专属选项保存在中间态扩展中并还原；SSE、异步轮询、取消和蒙版不在本轮范围。"
+          }
+        ],
+        "links": [
+          {
+            "label": "火山方舟图片生成接口",
+            "url": "https://www.volcengine.com/docs/82379/1541523"
+          },
+          {
+            "label": "火山方舟模型目录",
+            "url": "https://docs.volcengine.com/docs/ark/model-list?lang=zh"
+          },
+          {
+            "label": "火山引擎官方 SDK 参数定义",
+            "url": "https://github.com/volcengine/volcengine-go-sdk/blob/master/service/arkruntime/model/images.go"
+          },
+          {
+            "label": "火山引擎官方调用示例",
+            "url": "https://github.com/volcengine/volcengine-go-sdk/blob/master/service/arkruntime/example/images/main.go"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "直连供应商的同步 HTTP 示例；替换供应商 API Key 与模型。使用 Media2API 时请查看本插件的 Media2API 调用文档，使用平台 Key 与对外模型。 可替换为控制台已开通的模型或推理接入点 ID。",
+        "request": {
+          "endpoint": "https://ark.cn-beijing.volces.com/api/v3/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_ARK_API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "model": "doubao-seedream-5-0-pro-260628",
+              "output_format": "png",
+              "prompt": "A blue ceramic cup on a wooden table, soft natural light.",
+              "response_format": "b64_json",
+              "seed": 42,
+              "size": "2048x2048"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "seed",
+            "target": "body",
+            "path": [
+              "seed"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ]
+        },
+        "response_note": "成功响应的最小示意；Base64 内容已省略，不代表真实生成结果，其他元数据以实际返回为准。"
+      },
+      {
+        "id": "edit",
+        "label": "单图编辑",
+        "description": "直连供应商的同步 HTTP 示例；替换供应商 API Key 与模型。使用 Media2API 时请查看本插件的 Media2API 调用文档，使用平台 Key 与对外模型。 将示例图片 URL 替换为真实公开链接，也可用 data:image/png;base64,\u003c图片数据\u003e；这不是本地文件路径。 可替换为控制台已开通的模型或推理接入点 ID。",
+        "request": {
+          "endpoint": "https://ark.cn-beijing.volces.com/api/v3/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_ARK_API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image": "https://your-image-host.example/reference.png",
+              "model": "doubao-seedream-5-0-pro-260628",
+              "output_format": "png",
+              "prompt": "Turn the cup blue and preserve the rest of the image.",
+              "response_format": "b64_json",
+              "seed": 42,
+              "size": "2048x2048"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "seed",
+            "target": "body",
+            "path": [
+              "seed"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ]
+        },
+        "response_note": "成功响应的最小示意；Base64 内容已省略，不代表真实生成结果，其他元数据以实际返回为准。"
+      },
+      {
+        "id": "multi",
+        "label": "多图参考",
+        "description": "直连供应商的同步 HTTP 示例；替换供应商 API Key 与模型。使用 Media2API 时请查看本插件的 Media2API 调用文档，使用平台 Key 与对外模型。 将示例图片 URL 替换为真实公开链接，也可用 data:image/png;base64,\u003c图片数据\u003e；这不是本地文件路径。 可替换为控制台已开通的模型或推理接入点 ID。",
+        "request": {
+          "endpoint": "https://ark.cn-beijing.volces.com/api/v3/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_ARK_API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image": [
+                "https://your-image-host.example/reference-1.png",
+                "https://your-image-host.example/reference-2.png"
+              ],
+              "model": "doubao-seedream-5-0-pro-260628",
+              "output_format": "png",
+              "prompt": "Combine the cup in the first image and the table in the second into one photograph.",
+              "response_format": "b64_json",
+              "seed": 42,
+              "size": "2048x2048"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "seed",
+            "target": "body",
+            "path": [
+              "seed"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ]
+        },
+        "response_note": "成功响应的最小示意；Base64 内容已省略，不代表真实生成结果，其他元数据以实际返回为准。"
+      }
+    ],
+    "links": [
+      {
+        "label": "火山方舟图片生成接口",
+        "url": "https://www.volcengine.com/docs/82379/1541523"
+      },
+      {
+        "label": "火山方舟模型目录",
+        "url": "https://docs.volcengine.com/docs/ark/model-list?lang=zh"
+      },
+      {
+        "label": "火山引擎官方 SDK 参数定义",
+        "url": "https://github.com/volcengine/volcengine-go-sdk/blob/master/service/arkruntime/model/images.go"
+      },
+      {
+        "label": "火山引擎官方调用示例",
+        "url": "https://github.com/volcengine/volcengine-go-sdk/blob/master/service/arkruntime/example/images/main.go"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-fae404c8b8c9963448a051425c8d8dd484a3d1f5f65c02bbbad606665001b3a6",
+    "executor": {
+      "id": "seedream-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-fae404c8b8c9963448a051425c8d8dd484a3d1f5f65c02bbbad606665001b3a6",
+    "executor": {
+      "id": "seedream-images",
+      "version": "1.0.0"
+    }
+  }
+}

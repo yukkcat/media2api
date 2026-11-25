@@ -1,0 +1,474 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "ideogram-v4-images",
+  "name": "Ideogram 4.0",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "基础同步图片接口，经统一图片中间态转换；具体操作范围见文档。",
+    "audience": "Ideogram 4.0",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "Ideogram V4 multipart"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、单图 Remix"
+      },
+      {
+        "name": "转换",
+        "value": "提示词、图片素材、数量、尺寸、负向提示词、种子等有对应项时转换；专属选项进入本协议中间态扩展，同协议还原，跨协议省略。尺寸按平台近似规则处理，模型接受范围由供应商判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "平台 Key 选择允许的调用格式，接口路径识别格式；渠道独立选择供应商协议。"
+      },
+      {
+        "name": "测试状态",
+        "value": "官方文档核对日期 2026-09-28；模拟接口测试，尚未真实付费生图验证。本插件当前仅接同步基础图片接口。"
+      },
+      {
+        "name": "范围",
+        "value": "Ideogram 4.0 multipart 生图与单张参考图 Remix；3.0 和旧版请求字段不同，不能把 4.0 的 text_prompt 发送到 3.0 接口。渠道模型填 ideogram-v4，平台调用的模型路径填对外模型 ID。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://api.ideogram.ai/v1"
+      }
+    ],
+    "models": [
+      {
+        "id": "ideogram-v4",
+        "label": "ideogram-v4",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "参考模型和选项来自官方文档；不代表账号已开通或经过真实供应商测试。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/ideogram-v4/v1/your-public-image-model/generate"
+          },
+          {
+            "name": "请求头",
+            "value": "Api-Key: \u003cKey\u003e；Content-Type: multipart/form-data"
+          },
+          {
+            "name": "text_prompt / json_prompt",
+            "value": "生图采用自然语言或 4.0 结构化提示词。text_prompt 进入通用提示词；json_prompt 同协议保留，跨协议无对应结构时省略。"
+          },
+          {
+            "name": "resolution",
+            "value": "WIDTHxHEIGHT；转换中间态尺寸。具体模型支持的尺寸交给上游判断。"
+          },
+          {
+            "name": "rendering_speed / enable_copyright_detection",
+            "value": "速度枚举、版权检测开关；作为协议专属选项保留，不映射到其他供应商。"
+          },
+          {
+            "name": "image / image_weight",
+            "value": "Remix 使用 image 文件及可选 image_weight；文件先成为中间态素材。仅支持一个 image，多图跨协议转换保留第一张并记录其余省略。"
+          },
+          {
+            "name": "张数与种子",
+            "value": "4.0 当前所查基础请求未提供 num_images / seed，跨协议省略；不能照搬 3.0 的字段。"
+          },
+          {
+            "name": "响应",
+            "value": "created 为时间字符串，data[].url 返回已保存图片地址；prompt、resolution、seed 等供应商结果元数据同协议保留。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Ideogram 4.0 官方生图接口",
+            "url": "https://developer.ideogram.ai/api-reference/generate-images/generate-v4"
+          },
+          {
+            "label": "Ideogram 4.0 Remix 官方接口",
+            "url": "https://developer.ideogram.ai/api-reference/edit-images/remix-v4"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "单图 Remix",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/ideogram-v4/v1/your-public-image-model/remix"
+          },
+          {
+            "name": "请求体",
+            "value": "multipart/form-data：image 文件、text_prompt；可选 image_weight、resolution、rendering_speed、enable_copyright_detection。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Ideogram 4.0 官方生图接口",
+            "url": "https://developer.ideogram.ai/api-reference/generate-images/generate-v4"
+          },
+          {
+            "label": "Ideogram 4.0 Remix 官方接口",
+            "url": "https://developer.ideogram.ai/api-reference/edit-images/remix-v4"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换地址、凭据和模型；示例图片地址和图片数据均为占位内容。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/ideogram-v4/v1/your-public-image-model/generate",
+          "headers": {
+            "Api-Key": "YOUR_MEDIA2API_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "resolution": "1024x1024",
+              "text_prompt": "A blue ceramic cup."
+            },
+            "files": []
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "resolution"
+            ]
+          }
+        ],
+        "response": {
+          "created": "2026-09-27T00:00:00Z",
+          "data": [
+            {
+              "is_image_safe": true,
+              "prompt": "A blue ceramic cup.",
+              "resolution": "1024x1024",
+              "seed": 42,
+              "url": "https://image-host.example/result.png"
+            }
+          ],
+          "response_type": "url"
+        },
+        "response_note": "成功结果结构示意；平台返回经过验证和保存的图片。"
+      },
+      {
+        "id": "edit",
+        "label": "单图 Remix",
+        "description": "替换地址、凭据和模型；示例图片地址和图片数据均为占位内容。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/ideogram-v4/v1/your-public-image-model/remix",
+          "headers": {
+            "Api-Key": "YOUR_MEDIA2API_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "text_prompt": "Turn the cup blue."
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "reference.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "created": "2026-09-27T00:00:00Z",
+          "data": [
+            {
+              "is_image_safe": true,
+              "prompt": "A blue ceramic cup.",
+              "resolution": "1024x1024",
+              "seed": 42,
+              "url": "https://image-host.example/result.png"
+            }
+          ],
+          "response_type": "url"
+        },
+        "response_note": "成功结果结构示意；平台返回经过验证和保存的图片。"
+      }
+    ],
+    "links": [
+      {
+        "label": "Ideogram 4.0 官方生图接口",
+        "url": "https://developer.ideogram.ai/api-reference/generate-images/generate-v4"
+      },
+      {
+        "label": "Ideogram 4.0 Remix 官方接口",
+        "url": "https://developer.ideogram.ai/api-reference/edit-images/remix-v4"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "基础同步图片接口，经统一图片中间态转换；具体操作范围见文档。",
+    "audience": "Ideogram 4.0",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "Ideogram V4 multipart"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、单图 Remix"
+      },
+      {
+        "name": "转换",
+        "value": "提示词、图片素材、数量、尺寸、负向提示词、种子等有对应项时转换；专属选项进入本协议中间态扩展，同协议还原，跨协议省略。尺寸按平台近似规则处理，模型接受范围由供应商判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "平台 Key 选择允许的调用格式，接口路径识别格式；渠道独立选择供应商协议。"
+      },
+      {
+        "name": "测试状态",
+        "value": "官方文档核对日期 2026-09-28；模拟接口测试，尚未真实付费生图验证。本插件当前仅接同步基础图片接口。"
+      },
+      {
+        "name": "范围",
+        "value": "Ideogram 4.0 multipart 生图与单张参考图 Remix；3.0 和旧版请求字段不同，不能把 4.0 的 text_prompt 发送到 3.0 接口。渠道模型填 ideogram-v4，平台调用的模型路径填对外模型 ID。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://api.ideogram.ai/v1"
+      }
+    ],
+    "models": [
+      {
+        "id": "ideogram-v4",
+        "label": "ideogram-v4",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "参考模型和选项来自官方文档；不代表账号已开通或经过真实供应商测试。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://api.ideogram.ai/v1/ideogram-v4/generate"
+          },
+          {
+            "name": "请求头",
+            "value": "Api-Key: \u003cKey\u003e；Content-Type: multipart/form-data"
+          },
+          {
+            "name": "text_prompt / json_prompt",
+            "value": "生图采用自然语言或 4.0 结构化提示词。text_prompt 进入通用提示词；json_prompt 同协议保留，跨协议无对应结构时省略。"
+          },
+          {
+            "name": "resolution",
+            "value": "WIDTHxHEIGHT；转换中间态尺寸。具体模型支持的尺寸交给上游判断。"
+          },
+          {
+            "name": "rendering_speed / enable_copyright_detection",
+            "value": "速度枚举、版权检测开关；作为协议专属选项保留，不映射到其他供应商。"
+          },
+          {
+            "name": "image / image_weight",
+            "value": "Remix 使用 image 文件及可选 image_weight；文件先成为中间态素材。仅支持一个 image，多图跨协议转换保留第一张并记录其余省略。"
+          },
+          {
+            "name": "张数与种子",
+            "value": "4.0 当前所查基础请求未提供 num_images / seed，跨协议省略；不能照搬 3.0 的字段。"
+          },
+          {
+            "name": "响应",
+            "value": "created 为时间字符串，data[].url 返回已保存图片地址；prompt、resolution、seed 等供应商结果元数据同协议保留。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Ideogram 4.0 官方生图接口",
+            "url": "https://developer.ideogram.ai/api-reference/generate-images/generate-v4"
+          },
+          {
+            "label": "Ideogram 4.0 Remix 官方接口",
+            "url": "https://developer.ideogram.ai/api-reference/edit-images/remix-v4"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "单图 Remix",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://api.ideogram.ai/v1/ideogram-v4/remix"
+          },
+          {
+            "name": "请求体",
+            "value": "multipart/form-data：image 文件、text_prompt；可选 image_weight、resolution、rendering_speed、enable_copyright_detection。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Ideogram 4.0 官方生图接口",
+            "url": "https://developer.ideogram.ai/api-reference/generate-images/generate-v4"
+          },
+          {
+            "label": "Ideogram 4.0 Remix 官方接口",
+            "url": "https://developer.ideogram.ai/api-reference/edit-images/remix-v4"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换地址、凭据和模型；示例图片地址和图片数据均为占位内容。",
+        "request": {
+          "endpoint": "https://api.ideogram.ai/v1/ideogram-v4/generate",
+          "headers": {
+            "Api-Key": "YOUR_IDEOGRAM_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "resolution": "1024x1024",
+              "text_prompt": "A blue ceramic cup."
+            },
+            "files": []
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "resolution"
+            ]
+          }
+        ],
+        "response": {
+          "created": "2026-09-27T00:00:00Z",
+          "data": [
+            {
+              "is_image_safe": true,
+              "prompt": "A blue ceramic cup.",
+              "resolution": "1024x1024",
+              "seed": 42,
+              "url": "https://image-host.example/result.png"
+            }
+          ],
+          "response_type": "url"
+        },
+        "response_note": "成功结果结构示意；平台返回经过验证和保存的图片。"
+      },
+      {
+        "id": "edit",
+        "label": "单图 Remix",
+        "description": "替换地址、凭据和模型；示例图片地址和图片数据均为占位内容。",
+        "request": {
+          "endpoint": "https://api.ideogram.ai/v1/ideogram-v4/remix",
+          "headers": {
+            "Api-Key": "YOUR_IDEOGRAM_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "text_prompt": "Turn the cup blue."
+            },
+            "files": [
+              {
+                "field": "image",
+                "file": "reference.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "response": {
+          "created": "2026-09-27T00:00:00Z",
+          "data": [
+            {
+              "is_image_safe": true,
+              "prompt": "A blue ceramic cup.",
+              "resolution": "1024x1024",
+              "seed": 42,
+              "url": "https://image-host.example/result.png"
+            }
+          ],
+          "response_type": "url"
+        },
+        "response_note": "成功结果结构示意；平台返回经过验证和保存的图片。"
+      }
+    ],
+    "links": [
+      {
+        "label": "Ideogram 4.0 官方生图接口",
+        "url": "https://developer.ideogram.ai/api-reference/generate-images/generate-v4"
+      },
+      {
+        "label": "Ideogram 4.0 Remix 官方接口",
+        "url": "https://developer.ideogram.ai/api-reference/edit-images/remix-v4"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-505153a93663699f2a63fe431f929a1c059ed794694baaa84ed23c10a914ba8f",
+    "executor": {
+      "id": "ideogram-v4-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-505153a93663699f2a63fe431f929a1c059ed794694baaa84ed23c10a914ba8f",
+    "executor": {
+      "id": "ideogram-v4-images",
+      "version": "1.0.0"
+    }
+  }
+}

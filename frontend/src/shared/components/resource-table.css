@@ -1,0 +1,52 @@
+.m2-resource-table--flat {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.m2-resource-table .m2-table tbody td {
+  height: var(--m2-table-row-height);
+  padding: 10px 14px;
+  vertical-align: middle;
+}
+
+.m2-resource-table .m2-table tbody tr.is-selected {
+  background: var(--m2-accent-soft);
+}
+
+.m2-resource-table .m2-table tr.is-selected > .m2-resource-actions-cell {
+  background: var(--m2-accent-soft);
+}
+
+.m2-resource-table .m2-table tbody tr:hover > .m2-resource-actions-cell {
+  background: var(--m2-surface-sunken);
+}
+
+/* Channel, model, and protocol directories share one scrollable table canvas. */
+.m2-resource-directory-table {
+  --m2-resource-directory-table-min-width: 928px;
+  container-type: inline-size;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.m2-resource-directory-table .m2-table {
+  width: 100%;
+  min-width: var(--m2-resource-directory-table-min-width, 928px);
+  table-layout: fixed;
+}
+
+.m2-resource-directory-table .m2-table thead.m2-resource-table-header th {
+  height: var(--m2-table-header-height);
+}
+
+/* Selection controls should sit inside the shared header height instead of
+   adding their own checkbox height to the header's vertical padding. */
+.m2-resource-table .m2-table thead th.m2-resource-select-cell {
+  padding-block: 0;
+  vertical-align: middle;
+}
+
+.m2-resource-directory-table .m2-table tbody tr:hover,
+.m2-resource-directory-table .m2-table tbody tr.is-selected { box-shadow: none; }

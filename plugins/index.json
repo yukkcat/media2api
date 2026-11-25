@@ -1,0 +1,174 @@
+{
+  "schema_version": "media2api.plugin-index/1",
+  "name": "Media2API 官方协议",
+  "plugins": [
+    {
+      "id": "firefly-images",
+      "name": "Adobe Firefly",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/firefly-images-1.0.0.json",
+      "sha256": "aac8b75f46a16f4da1462583d28e1f739303a2cb8ae96b554d2f212137af3dc3",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "flux-images",
+      "name": "FLUX · BFL",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/flux-images-1.0.0.json",
+      "sha256": "3aa46756e3fe1b0ee39cc4b4cd24125cd0fefd64f22d82f38f0a89850c550f8d",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "gemini-images",
+      "name": "Gemini Images",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/gemini-images-1.0.0.json",
+      "sha256": "94b00e8182900cc009ec30aa8681e952d6cf93f14c7961e842f92c0548129038",
+      "description": "Gemini image generation, editing and streaming"
+    },
+    {
+      "id": "gemini-images",
+      "name": "Gemini Images",
+      "version": "1.0.1",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/gemini-images-1.0.1.json",
+      "sha256": "809ebcdfd83c9bb04279908b611663dbfaa55738c268dab13242da1b519e4615",
+      "description": "Gemini image generation, editing and streaming"
+    },
+    {
+      "id": "grok-images",
+      "name": "Grok Images",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/grok-images-1.0.0.json",
+      "sha256": "5f8574aad0ce60145d919114457dad4df20d86e8dc0e442d0a872db7f678fff1",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "hunyuan-images",
+      "name": "腾讯混元",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/hunyuan-images-1.0.0.json",
+      "sha256": "85624e266462579c01634919ec2e59264df8e0bc6a5c0ad3fa52c900d1d7e9c3",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "ideogram-v4-images",
+      "name": "Ideogram 4.0",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/ideogram-v4-images-1.0.0.json",
+      "sha256": "0776b3974b3ccb010625ea15c9120604c9b7386290709db9e2c7d5e5db768e3c",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "imagen-images",
+      "name": "Google Imagen",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/imagen-images-1.0.0.json",
+      "sha256": "b4343ececb01c907c17a23f562c4ba3c636c67e7c69d86e86f4a2d0fba24ec70",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "jimeng-images",
+      "name": "即梦 API",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/jimeng-images-1.0.0.json",
+      "sha256": "feb67d827a0f9a251a54fb3548fea1b00e67402360f431a7f09cda2b59ca874b",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "minimax-images",
+      "name": "MiniMax Images",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/minimax-images-1.0.0.json",
+      "sha256": "00fa7d04c68d0f24df094140be46967ad401d46f62978d3907268a4820b81b01",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "openai-images",
+      "name": "OpenAI Images",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/openai-images-1.0.0.json",
+      "sha256": "db613c69ab0953996d7e2f8e439427621abf8b20034a43f9e02a076dc2c55046",
+      "description": "OpenAI Images generation, editing, variations and streaming"
+    },
+    {
+      "id": "platform-images",
+      "name": "M2A OpenAI Images",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/platform-images-1.0.0.json",
+      "sha256": "552ca3716a43c7a44c79ab079a23b5e3556afe55d4ec19f0354b472a193b046f",
+      "description": "Media2API image generation with OpenAI Images shape and platform extensions"
+    },
+    {
+      "id": "qwen-images",
+      "name": "千问 · OpenAI 兼容",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/qwen-images-1.0.0.json",
+      "sha256": "80cb3882d78f363f287cb33cde1bbb9837d9064f7fb7c0423814fe6bba948be9",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "qwen-native-images",
+      "name": "千问 · DashScope 原生",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/qwen-native-images-1.0.0.json",
+      "sha256": "0f647cc39af2c72158db3503232a602dfe2c3bb06509970dc26cd1ce68a6d7a0",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "recraft-images",
+      "name": "Recraft",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/recraft-images-1.0.0.json",
+      "sha256": "f28099814ee5717a4a2392b063f5fe5811e12a342de0be1600c5cb3ce1b2b455",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "seedream-images",
+      "name": "火山方舟 · 豆包 Seedream",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/seedream-images-1.0.0.json",
+      "sha256": "525e0c93c69d433e5671bf23057eb9e1c767598dad7058a647be7e9c812739ae",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "stability-images",
+      "name": "Stability AI",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/stability-images-1.0.0.json",
+      "sha256": "7493e73f0f1ec2655859e4cbc1e2f1ac9989db40478ebb78bc6dc586256375d2",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "unified-async",
+      "name": "M2A Async Jobs",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/unified-async-1.0.0.json",
+      "sha256": "f217cf6cb940cab3fc72c873935743fcd6bf09ed30e589c97ea2f2a277598c08",
+      "description": "平台统一异步任务协议，支持提交、查询、结果和取消，并参与上下游协议的中间态转换"
+    },
+    {
+      "id": "unified-async",
+      "name": "M2A Async Jobs",
+      "version": "1.0.1",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/unified-async-1.0.1.json",
+      "sha256": "1b71cc21548104afadd1833b984069d46b174a6fd54d0e330d595494c81a22bb",
+      "description": "平台统一异步任务协议，支持提交、查询、结果和取消，并参与上下游协议的中间态转换"
+    },
+    {
+      "id": "wan-images",
+      "name": "万相 · DashScope",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/wan-images-1.0.0.json",
+      "sha256": "bd0bb5e66a2d4264a41124d79eacafc846f5c82132e3131ee4254812f9987143",
+      "description": "Image protocols through the shared image contract"
+    },
+    {
+      "id": "zhipu-images",
+      "name": "智谱 Images",
+      "version": "1.0.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/zhipu-images-1.0.0.json",
+      "sha256": "995bdf19df66bca98be410a30ff0a8e830cc33456eac1d53b3f69895a4e151c5",
+      "description": "Image protocols through the shared image contract"
+    }
+  ]
+}

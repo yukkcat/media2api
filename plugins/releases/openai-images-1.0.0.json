@@ -1,0 +1,1962 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "openai-images",
+  "name": "OpenAI Images",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "OpenAI Images generation, editing, variations and streaming",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "图片生成、编辑、变体与流式输出",
+    "audience": "Media2API",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "OpenAI Images JSON / multipart"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、编辑、变体；流式范围见详情"
+      },
+      {
+        "name": "用途",
+        "value": "接收 OpenAI 格式请求，转换为平台图片任务"
+      },
+      {
+        "name": "模型范围",
+        "value": "GPT Image 2.5 sunburst / flare、GPT Image 2"
+      },
+      {
+        "name": "接口范围",
+        "value": "图片生成、编辑、变体、流式输出"
+      },
+      {
+        "name": "文档核对",
+        "value": "2026-09-24"
+      },
+      {
+        "name": "参数支持",
+        "value": "以下模型取值为官方文档参考；平台不按模型名拦截尺寸、质量或操作，实际支持由上游响应决定。"
+      }
+    ],
+    "models": [
+      {
+        "id": "gpt-image-2.5-sunburst",
+        "label": "gpt-image-2.5-sunburst",
+        "facts": {
+          "background_note": "",
+          "model_ids": "gpt-image-2.5-sunburst、gpt-image-2.5-sunburst-2026-09-08",
+          "qualities": "auto、low、medium、high、xhigh、max",
+          "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
+          "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动 · auto"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2048x1152",
+                "label": "2048 × 1152",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1152x2048",
+                "label": "1152 × 2048",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2560x1440",
+                "label": "2560 × 1440",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2K · 2048 × 2048（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "3840x2160",
+                "label": "4K 横向 · 3840 × 2160（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2160x3840",
+                "label": "4K 纵向 · 2160 × 3840（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "custom",
+                "label": "自定义宽高…"
+              }
+            ],
+            "size_rules": {
+              "multiple": 16,
+              "max_edge": 3840,
+              "min_pixels": 655360,
+              "max_pixels": 8294400,
+              "max_aspect_ratio": 3,
+              "experimental_above_pixels": 3686400
+            },
+            "help": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。"
+          },
+          {
+            "id": "quality",
+            "label": "生成质量",
+            "default": "medium",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "low",
+                "label": "low"
+              },
+              {
+                "value": "medium",
+                "label": "medium"
+              },
+              {
+                "value": "high",
+                "label": "high"
+              },
+              {
+                "value": "xhigh",
+                "label": "xhigh"
+              },
+              {
+                "value": "max",
+                "label": "max"
+              }
+            ]
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "png",
+            "options": [
+              {
+                "value": "png",
+                "label": "png"
+              },
+              {
+                "value": "jpeg",
+                "label": "jpeg"
+              },
+              {
+                "value": "webp",
+                "label": "webp"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "gpt-image-2.5-flare",
+        "label": "gpt-image-2.5-flare",
+        "facts": {
+          "background_note": "",
+          "model_ids": "gpt-image-2.5-flare、gpt-image-2.5-flare-2026-09-08",
+          "qualities": "auto、low、medium、high、xhigh、max",
+          "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
+          "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动 · auto"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2048x1152",
+                "label": "2048 × 1152",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1152x2048",
+                "label": "1152 × 2048",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2560x1440",
+                "label": "2560 × 1440",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2K · 2048 × 2048（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "3840x2160",
+                "label": "4K 横向 · 3840 × 2160（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2160x3840",
+                "label": "4K 纵向 · 2160 × 3840（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "custom",
+                "label": "自定义宽高…"
+              }
+            ],
+            "size_rules": {
+              "multiple": 16,
+              "max_edge": 3840,
+              "min_pixels": 655360,
+              "max_pixels": 8294400,
+              "max_aspect_ratio": 3,
+              "experimental_above_pixels": 3686400
+            },
+            "help": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。"
+          },
+          {
+            "id": "quality",
+            "label": "生成质量",
+            "default": "medium",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "low",
+                "label": "low"
+              },
+              {
+                "value": "medium",
+                "label": "medium"
+              },
+              {
+                "value": "high",
+                "label": "high"
+              },
+              {
+                "value": "xhigh",
+                "label": "xhigh"
+              },
+              {
+                "value": "max",
+                "label": "max"
+              }
+            ]
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "png",
+            "options": [
+              {
+                "value": "png",
+                "label": "png"
+              },
+              {
+                "value": "jpeg",
+                "label": "jpeg"
+              },
+              {
+                "value": "webp",
+                "label": "webp"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "gpt-image-2",
+        "label": "gpt-image-2",
+        "facts": {
+          "background_note": "此模型的透明背景能力处于预览阶段。",
+          "model_ids": "gpt-image-2、gpt-image-2-2026-04-21",
+          "qualities": "auto、low、medium、high",
+          "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
+          "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动 · auto"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2048x1152",
+                "label": "2048 × 1152",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1152x2048",
+                "label": "1152 × 2048",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2560x1440",
+                "label": "2560 × 1440",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2K · 2048 × 2048（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "3840x2160",
+                "label": "4K 横向 · 3840 × 2160（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2160x3840",
+                "label": "4K 纵向 · 2160 × 3840（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "custom",
+                "label": "自定义宽高…"
+              }
+            ],
+            "size_rules": {
+              "multiple": 16,
+              "max_edge": 3840,
+              "min_pixels": 655360,
+              "max_pixels": 8294400,
+              "max_aspect_ratio": 3,
+              "experimental_above_pixels": 3686400
+            },
+            "help": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。"
+          },
+          {
+            "id": "quality",
+            "label": "生成质量",
+            "default": "medium",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "low",
+                "label": "low"
+              },
+              {
+                "value": "medium",
+                "label": "medium"
+              },
+              {
+                "value": "high",
+                "label": "high"
+              }
+            ]
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "png",
+            "options": [
+              {
+                "value": "png",
+                "label": "png"
+              },
+              {
+                "value": "jpeg",
+                "label": "jpeg"
+              },
+              {
+                "value": "webp",
+                "label": "webp"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "model",
+            "value": "公开模型 ID，例如 image-pro；参考模型用于查看上游取值范围"
+          },
+          {
+            "name": "prompt",
+            "value": "必填，最多 32000 个字符"
+          },
+          {
+            "name": "n",
+            "value": "1–10 张"
+          },
+          {
+            "name": "size",
+            "value": "auto 或 {{sizes}}。{{size_rules}}"
+          },
+          {
+            "name": "quality",
+            "value": "{{qualities}}"
+          },
+          {
+            "name": "output_format",
+            "value": "png、jpeg、webp"
+          },
+          {
+            "name": "background",
+            "value": "auto、opaque、transparent；透明背景需 png 或 webp。{{background_note}}"
+          },
+          {
+            "name": "output_compression",
+            "value": "0–100 的整数，仅 jpeg / webp 可用"
+          },
+          {
+            "name": "moderation",
+            "value": "auto、low"
+          },
+          {
+            "name": "stream / partial_images",
+            "value": "stream=true 开启 SSE；partial_images 为 0–3，控制中间图片数量。"
+          },
+          {
+            "name": "返回内容",
+            "value": "response_format=b64_json 返回 Base64 图片；url 返回平台托管链接。url 是 Media2API 扩展，不是 GPT Image 上游参数。"
+          },
+          {
+            "name": "响应信息",
+            "value": "created、usage、revised_prompt、size、quality、background 和 output_format 按上游实际返回保留。"
+          }
+        ],
+        "links": [
+          {
+            "label": "OpenAI 官方生成接口",
+            "url": "https://developers.openai.com/api/reference/resources/images/methods/generate"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "图片编辑",
+        "fields": [
+          {
+            "name": "model",
+            "value": "公开模型 ID，例如 image-pro；参考模型用于查看上游取值范围"
+          },
+          {
+            "name": "prompt",
+            "value": "必填，最多 32000 个字符"
+          },
+          {
+            "name": "image / image[]",
+            "value": "multipart：PNG / JPEG / WebP 参考图，最多 16 张。"
+          },
+          {
+            "name": "images",
+            "value": "JSON：每项通过 image_url 或 file_id 引用一张图片。"
+          },
+          {
+            "name": "mask",
+            "value": "可选 PNG 蒙版，与第一张参考图尺寸一致；支持文件上传或 JSON 引用。"
+          },
+          {
+            "name": "n",
+            "value": "1–10 张"
+          },
+          {
+            "name": "size",
+            "value": "auto 或 {{sizes}}。{{size_rules}}"
+          },
+          {
+            "name": "quality",
+            "value": "{{qualities}}"
+          },
+          {
+            "name": "output_format",
+            "value": "png、jpeg、webp"
+          },
+          {
+            "name": "background",
+            "value": "auto、opaque、transparent；透明背景需 png 或 webp。{{background_note}}"
+          },
+          {
+            "name": "output_compression",
+            "value": "0–100 的整数，仅 jpeg / webp 可用"
+          },
+          {
+            "name": "moderation",
+            "value": "auto、low"
+          },
+          {
+            "name": "stream / partial_images",
+            "value": "stream=true 开启 SSE；partial_images 为 0–3，控制中间图片数量。"
+          },
+          {
+            "name": "input_fidelity",
+            "value": "输入保真度；GPT Image 1 / 1.5 使用 low 或 high，GPT Image 2 / 2.5 省略此参数。"
+          },
+          {
+            "name": "图片变体",
+            "value": "使用独立的 /v1/images/variations 接口，需支持变体的上游模型；GPT Image 系列不支持变体。"
+          },
+          {
+            "name": "返回内容",
+            "value": "response_format=b64_json 返回 Base64 图片；url 返回平台托管链接。url 是 Media2API 扩展，不是 GPT Image 上游参数。"
+          },
+          {
+            "name": "响应信息",
+            "value": "created、usage、revised_prompt、size、quality、background 和 output_format 按上游实际返回保留。"
+          }
+        ],
+        "links": [
+          {
+            "label": "OpenAI 官方编辑接口",
+            "url": "https://developers.openai.com/api/reference/resources/images/methods/edit"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_CLIENT_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "model": "image-pro",
+              "n": 1,
+              "output_format": "png",
+              "prompt": "A small ceramic cup on a white table, soft natural light.",
+              "quality": "medium",
+              "response_format": "b64_json",
+              "size": "1024x1024"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "body",
+            "path": [
+              "quality"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "response",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "response",
+            "path": [
+              "quality"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790208000,
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ],
+          "output_format": "png",
+          "quality": "medium",
+          "size": "1024x1024"
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。size、quality、usage 等字段按上游实际返回保留。",
+        "response_images": {
+          "path": [
+            "data",
+            "*"
+          ],
+          "data_field": "b64_json",
+          "mime_type": "image/png"
+        }
+      },
+      {
+        "id": "edit",
+        "label": "单图编辑",
+        "description": "准备 reference.png 参考图。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_CLIENT_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "model": "image-pro",
+              "n": 1,
+              "output_format": "png",
+              "prompt": "Turn the cup in the reference image into a blue ceramic cup; preserve the composition.",
+              "quality": "medium",
+              "response_format": "b64_json",
+              "size": "1024x1024"
+            },
+            "files": [
+              {
+                "field": "image[]",
+                "file": "reference.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "body",
+            "path": [
+              "quality"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "response",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "response",
+            "path": [
+              "quality"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790208000,
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ],
+          "output_format": "png",
+          "quality": "medium",
+          "size": "1024x1024"
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。size、quality、usage 等字段按上游实际返回保留。",
+        "response_images": {
+          "path": [
+            "data",
+            "*"
+          ],
+          "data_field": "b64_json",
+          "mime_type": "image/png"
+        }
+      },
+      {
+        "id": "multi",
+        "label": "多图参考",
+        "description": "准备 reference-1.png 和 reference-2.png 两张参考图。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_CLIENT_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "model": "image-pro",
+              "n": 1,
+              "output_format": "png",
+              "prompt": "Combine the ceramic cup and the linen tablecloth into one studio photograph.",
+              "quality": "medium",
+              "response_format": "b64_json",
+              "size": "1024x1024"
+            },
+            "files": [
+              {
+                "field": "image[]",
+                "file": "reference-1.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "image[]",
+                "file": "reference-2.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "body",
+            "path": [
+              "quality"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "response",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "response",
+            "path": [
+              "quality"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790208000,
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ],
+          "output_format": "png",
+          "quality": "medium",
+          "size": "1024x1024"
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。size、quality、usage 等字段按上游实际返回保留。",
+        "response_images": {
+          "path": [
+            "data",
+            "*"
+          ],
+          "data_field": "b64_json",
+          "mime_type": "image/png"
+        }
+      },
+      {
+        "id": "mask",
+        "label": "蒙版编辑",
+        "description": "准备 reference.png 参考图。另准备同尺寸的 mask.png，以透明区域标记要编辑的位置。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_CLIENT_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "model": "image-pro",
+              "n": 1,
+              "output_format": "png",
+              "prompt": "Replace the masked area with a small green plant; preserve the rest of the image.",
+              "quality": "medium",
+              "response_format": "b64_json",
+              "size": "1024x1024"
+            },
+            "files": [
+              {
+                "field": "image[]",
+                "file": "reference.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "mask",
+                "file": "mask.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "body",
+            "path": [
+              "quality"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "response",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "response",
+            "path": [
+              "quality"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790208000,
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ],
+          "output_format": "png",
+          "quality": "medium",
+          "size": "1024x1024"
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。size、quality、usage 等字段按上游实际返回保留。",
+        "response_images": {
+          "path": [
+            "data",
+            "*"
+          ],
+          "data_field": "b64_json",
+          "mime_type": "image/png"
+        }
+      }
+    ],
+    "links": [
+      {
+        "label": "OpenAI 官方生成接口",
+        "url": "https://developers.openai.com/api/reference/resources/images/methods/generate"
+      },
+      {
+        "label": "OpenAI 官方编辑接口",
+        "url": "https://developers.openai.com/api/reference/resources/images/methods/edit"
+      },
+      {
+        "label": "OpenAI 模型参数与尺寸说明",
+        "url": "https://developers.openai.com/api/docs/guides/image-prompting#model-parameters"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "图片生成、编辑、变体与流式输出",
+    "audience": "OpenAI",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "OpenAI Images JSON / multipart"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、编辑、变体；流式范围见详情"
+      },
+      {
+        "name": "用途",
+        "value": "将平台图片任务转换为 OpenAI 上游请求"
+      },
+      {
+        "name": "模型范围",
+        "value": "GPT Image 2.5 sunburst / flare、GPT Image 2"
+      },
+      {
+        "name": "接口范围",
+        "value": "图片生成、编辑、变体、流式输出"
+      },
+      {
+        "name": "文档核对",
+        "value": "2026-09-24"
+      },
+      {
+        "name": "参数支持",
+        "value": "以下模型取值为官方文档参考；平台不按模型名拦截尺寸、质量或操作，实际支持由上游响应决定。"
+      }
+    ],
+    "models": [
+      {
+        "id": "gpt-image-2.5-sunburst",
+        "label": "gpt-image-2.5-sunburst",
+        "facts": {
+          "background_note": "",
+          "model_ids": "gpt-image-2.5-sunburst、gpt-image-2.5-sunburst-2026-09-08",
+          "qualities": "auto、low、medium、high、xhigh、max",
+          "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
+          "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动 · auto"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2048x1152",
+                "label": "2048 × 1152",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1152x2048",
+                "label": "1152 × 2048",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2560x1440",
+                "label": "2560 × 1440",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2K · 2048 × 2048（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "3840x2160",
+                "label": "4K 横向 · 3840 × 2160（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2160x3840",
+                "label": "4K 纵向 · 2160 × 3840（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "custom",
+                "label": "自定义宽高…"
+              }
+            ],
+            "size_rules": {
+              "multiple": 16,
+              "max_edge": 3840,
+              "min_pixels": 655360,
+              "max_pixels": 8294400,
+              "max_aspect_ratio": 3,
+              "experimental_above_pixels": 3686400
+            },
+            "help": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。"
+          },
+          {
+            "id": "quality",
+            "label": "生成质量",
+            "default": "medium",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "low",
+                "label": "low"
+              },
+              {
+                "value": "medium",
+                "label": "medium"
+              },
+              {
+                "value": "high",
+                "label": "high"
+              },
+              {
+                "value": "xhigh",
+                "label": "xhigh"
+              },
+              {
+                "value": "max",
+                "label": "max"
+              }
+            ]
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "png",
+            "options": [
+              {
+                "value": "png",
+                "label": "png"
+              },
+              {
+                "value": "jpeg",
+                "label": "jpeg"
+              },
+              {
+                "value": "webp",
+                "label": "webp"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "gpt-image-2.5-flare",
+        "label": "gpt-image-2.5-flare",
+        "facts": {
+          "background_note": "",
+          "model_ids": "gpt-image-2.5-flare、gpt-image-2.5-flare-2026-09-08",
+          "qualities": "auto、low、medium、high、xhigh、max",
+          "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
+          "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动 · auto"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2048x1152",
+                "label": "2048 × 1152",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1152x2048",
+                "label": "1152 × 2048",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2560x1440",
+                "label": "2560 × 1440",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2K · 2048 × 2048（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "3840x2160",
+                "label": "4K 横向 · 3840 × 2160（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2160x3840",
+                "label": "4K 纵向 · 2160 × 3840（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "custom",
+                "label": "自定义宽高…"
+              }
+            ],
+            "size_rules": {
+              "multiple": 16,
+              "max_edge": 3840,
+              "min_pixels": 655360,
+              "max_pixels": 8294400,
+              "max_aspect_ratio": 3,
+              "experimental_above_pixels": 3686400
+            },
+            "help": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。"
+          },
+          {
+            "id": "quality",
+            "label": "生成质量",
+            "default": "medium",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "low",
+                "label": "low"
+              },
+              {
+                "value": "medium",
+                "label": "medium"
+              },
+              {
+                "value": "high",
+                "label": "high"
+              },
+              {
+                "value": "xhigh",
+                "label": "xhigh"
+              },
+              {
+                "value": "max",
+                "label": "max"
+              }
+            ]
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "png",
+            "options": [
+              {
+                "value": "png",
+                "label": "png"
+              },
+              {
+                "value": "jpeg",
+                "label": "jpeg"
+              },
+              {
+                "value": "webp",
+                "label": "webp"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "gpt-image-2",
+        "label": "gpt-image-2",
+        "facts": {
+          "background_note": "此模型的透明背景能力处于预览阶段。",
+          "model_ids": "gpt-image-2、gpt-image-2-2026-04-21",
+          "qualities": "auto、low、medium、high",
+          "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
+          "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动 · auto"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2048x1152",
+                "label": "2048 × 1152",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "1152x2048",
+                "label": "1152 × 2048",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2560x1440",
+                "label": "2560 × 1440",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2K · 2048 × 2048（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "3840x2160",
+                "label": "4K 横向 · 3840 × 2160（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "2160x3840",
+                "label": "4K 纵向 · 2160 × 3840（实验性）",
+                "group": "常用尺寸"
+              },
+              {
+                "value": "custom",
+                "label": "自定义宽高…"
+              }
+            ],
+            "size_rules": {
+              "multiple": 16,
+              "max_edge": 3840,
+              "min_pixels": 655360,
+              "max_pixels": 8294400,
+              "max_aspect_ratio": 3,
+              "experimental_above_pixels": 3686400
+            },
+            "help": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。"
+          },
+          {
+            "id": "quality",
+            "label": "生成质量",
+            "default": "medium",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "low",
+                "label": "low"
+              },
+              {
+                "value": "medium",
+                "label": "medium"
+              },
+              {
+                "value": "high",
+                "label": "high"
+              }
+            ]
+          },
+          {
+            "id": "format",
+            "label": "图片格式",
+            "default": "png",
+            "options": [
+              {
+                "value": "png",
+                "label": "png"
+              },
+              {
+                "value": "jpeg",
+                "label": "jpeg"
+              },
+              {
+                "value": "webp",
+                "label": "webp"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "model",
+            "value": "{{model_ids}}"
+          },
+          {
+            "name": "prompt",
+            "value": "必填，最多 32000 个字符"
+          },
+          {
+            "name": "n",
+            "value": "1–10 张"
+          },
+          {
+            "name": "size",
+            "value": "auto 或 {{sizes}}。{{size_rules}}"
+          },
+          {
+            "name": "quality",
+            "value": "{{qualities}}"
+          },
+          {
+            "name": "output_format",
+            "value": "png、jpeg、webp"
+          },
+          {
+            "name": "background",
+            "value": "auto、opaque、transparent；透明背景需 png 或 webp。{{background_note}}"
+          },
+          {
+            "name": "output_compression",
+            "value": "0–100 的整数，仅 jpeg / webp 可用"
+          },
+          {
+            "name": "moderation",
+            "value": "auto、low"
+          },
+          {
+            "name": "stream / partial_images",
+            "value": "stream=true 开启 SSE；partial_images 为 0–3，控制中间图片数量。"
+          },
+          {
+            "name": "返回内容",
+            "value": "非流式 GPT Image 响应在 data[].b64_json 返回 Base64 图片；请求不带 response_format 或 style。Media2API 的托管链接交付由平台处理，不传到 GPT Image 上游。"
+          },
+          {
+            "name": "响应信息",
+            "value": "created、usage、revised_prompt、size、quality、background 和 output_format 按上游实际返回保留。"
+          }
+        ],
+        "links": [
+          {
+            "label": "OpenAI 官方生成接口",
+            "url": "https://developers.openai.com/api/reference/resources/images/methods/generate"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "图片编辑",
+        "fields": [
+          {
+            "name": "model",
+            "value": "{{model_ids}}"
+          },
+          {
+            "name": "prompt",
+            "value": "必填，最多 32000 个字符"
+          },
+          {
+            "name": "image / image[]",
+            "value": "multipart：PNG / JPEG / WebP 参考图，最多 16 张。"
+          },
+          {
+            "name": "images",
+            "value": "JSON：每项通过 image_url 或 file_id 引用一张图片。"
+          },
+          {
+            "name": "mask",
+            "value": "可选 PNG 蒙版，与第一张参考图尺寸一致；支持文件上传或 JSON 引用。"
+          },
+          {
+            "name": "n",
+            "value": "1–10 张"
+          },
+          {
+            "name": "size",
+            "value": "auto 或 {{sizes}}。{{size_rules}}"
+          },
+          {
+            "name": "quality",
+            "value": "{{qualities}}"
+          },
+          {
+            "name": "output_format",
+            "value": "png、jpeg、webp"
+          },
+          {
+            "name": "background",
+            "value": "auto、opaque、transparent；透明背景需 png 或 webp。{{background_note}}"
+          },
+          {
+            "name": "output_compression",
+            "value": "0–100 的整数，仅 jpeg / webp 可用"
+          },
+          {
+            "name": "moderation",
+            "value": "auto、low"
+          },
+          {
+            "name": "stream / partial_images",
+            "value": "stream=true 开启 SSE；partial_images 为 0–3，控制中间图片数量。"
+          },
+          {
+            "name": "input_fidelity",
+            "value": "输入保真度；GPT Image 1 / 1.5 使用 low 或 high，GPT Image 2 / 2.5 省略此参数。"
+          },
+          {
+            "name": "图片变体",
+            "value": "使用独立的 /v1/images/variations 接口，需支持变体的上游模型；GPT Image 系列不支持变体。"
+          },
+          {
+            "name": "返回内容",
+            "value": "非流式 GPT Image 响应在 data[].b64_json 返回 Base64 图片；请求不带 response_format 或 style。Media2API 的托管链接交付由平台处理，不传到 GPT Image 上游。"
+          },
+          {
+            "name": "响应信息",
+            "value": "created、usage、revised_prompt、size、quality、background 和 output_format 按上游实际返回保留。"
+          }
+        ],
+        "links": [
+          {
+            "label": "OpenAI 官方编辑接口",
+            "url": "https://developers.openai.com/api/reference/resources/images/methods/edit"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "request": {
+          "endpoint": "https://api.openai.com/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_OPENAI_API_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "model": "gpt-image-2.5-sunburst",
+              "n": 1,
+              "output_format": "png",
+              "prompt": "A small ceramic cup on a white table, soft natural light.",
+              "quality": "medium",
+              "size": "1024x1024"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "body",
+            "path": [
+              "quality"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "response",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "response",
+            "path": [
+              "quality"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790208000,
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ],
+          "output_format": "png",
+          "quality": "medium",
+          "size": "1024x1024"
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。size、quality、usage 等字段按上游实际返回保留。",
+        "response_images": {
+          "path": [
+            "data",
+            "*"
+          ],
+          "data_field": "b64_json",
+          "mime_type": "image/png"
+        }
+      },
+      {
+        "id": "edit",
+        "label": "单图编辑",
+        "description": "准备 reference.png 参考图。",
+        "request": {
+          "endpoint": "https://api.openai.com/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_OPENAI_API_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "model": "gpt-image-2.5-sunburst",
+              "n": 1,
+              "output_format": "png",
+              "prompt": "Turn the cup in the reference image into a blue ceramic cup; preserve the composition.",
+              "quality": "medium",
+              "size": "1024x1024"
+            },
+            "files": [
+              {
+                "field": "image[]",
+                "file": "reference.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "body",
+            "path": [
+              "quality"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "response",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "response",
+            "path": [
+              "quality"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790208000,
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ],
+          "output_format": "png",
+          "quality": "medium",
+          "size": "1024x1024"
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。size、quality、usage 等字段按上游实际返回保留。",
+        "response_images": {
+          "path": [
+            "data",
+            "*"
+          ],
+          "data_field": "b64_json",
+          "mime_type": "image/png"
+        }
+      },
+      {
+        "id": "multi",
+        "label": "多图参考",
+        "description": "准备 reference-1.png 和 reference-2.png 两张参考图。",
+        "request": {
+          "endpoint": "https://api.openai.com/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_OPENAI_API_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "model": "gpt-image-2.5-sunburst",
+              "n": 1,
+              "output_format": "png",
+              "prompt": "Combine the ceramic cup and the linen tablecloth into one studio photograph.",
+              "quality": "medium",
+              "size": "1024x1024"
+            },
+            "files": [
+              {
+                "field": "image[]",
+                "file": "reference-1.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "image[]",
+                "file": "reference-2.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "body",
+            "path": [
+              "quality"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "response",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "response",
+            "path": [
+              "quality"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790208000,
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ],
+          "output_format": "png",
+          "quality": "medium",
+          "size": "1024x1024"
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。size、quality、usage 等字段按上游实际返回保留。",
+        "response_images": {
+          "path": [
+            "data",
+            "*"
+          ],
+          "data_field": "b64_json",
+          "mime_type": "image/png"
+        }
+      },
+      {
+        "id": "mask",
+        "label": "蒙版编辑",
+        "description": "准备 reference.png 参考图。另准备同尺寸的 mask.png，以透明区域标记要编辑的位置。",
+        "request": {
+          "endpoint": "https://api.openai.com/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_OPENAI_API_KEY"
+          },
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "model": "gpt-image-2.5-sunburst",
+              "n": 1,
+              "output_format": "png",
+              "prompt": "Replace the masked area with a small green plant; preserve the rest of the image.",
+              "quality": "medium",
+              "size": "1024x1024"
+            },
+            "files": [
+              {
+                "field": "image[]",
+                "file": "reference.png",
+                "mimeType": "image/png"
+              },
+              {
+                "field": "mask",
+                "file": "mask.png",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "body",
+            "path": [
+              "quality"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "response",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          },
+          {
+            "source": "quality",
+            "target": "response",
+            "path": [
+              "quality"
+            ],
+            "omit_values": [
+              "auto"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790208000,
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ],
+          "output_format": "png",
+          "quality": "medium",
+          "size": "1024x1024"
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。size、quality、usage 等字段按上游实际返回保留。",
+        "response_images": {
+          "path": [
+            "data",
+            "*"
+          ],
+          "data_field": "b64_json",
+          "mime_type": "image/png"
+        }
+      }
+    ],
+    "links": [
+      {
+        "label": "OpenAI 官方生成接口",
+        "url": "https://developers.openai.com/api/reference/resources/images/methods/generate"
+      },
+      {
+        "label": "OpenAI 官方编辑接口",
+        "url": "https://developers.openai.com/api/reference/resources/images/methods/edit"
+      },
+      {
+        "label": "OpenAI 模型参数与尺寸说明",
+        "url": "https://developers.openai.com/api/docs/guides/image-prompting#model-parameters"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-254578ac2ec403f4dcab43a8e85df483f4bb7196e1e576b6583471fccce82913",
+    "executor": {
+      "id": "openai-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-254578ac2ec403f4dcab43a8e85df483f4bb7196e1e576b6583471fccce82913",
+    "executor": {
+      "id": "openai-images",
+      "version": "1.0.0"
+    }
+  }
+}

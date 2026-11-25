@@ -1,0 +1,441 @@
+openapi: 3.0.3
+info:
+  title: M2A OpenAI Images API
+  version: 1.0.0
+  license:
+    name: GNU Affero General Public License v3.0 only
+    url: https://www.gnu.org/licenses/agpl-3.0.html
+  description: |
+    GPT Image / OpenAI Images 兼容协议的扩展版。沿用官方请求与响应形状；
+    平台额外接受参考图 URL、Data URL、裸 Base64、aspect_ratio、image_size、
+    resolution 和交付策略。请求先归一化为图片中间态，再按照公共模型路由
+    转换为实际上游协议。平台协议与 OpenAI Images 共用 /v1/images/* 入口，
+    实际采用的请求语义由 Client Key 允许的协议决定。
+servers:
+  - url: /
+security:
+  - ClientKey: []
+paths:
+  /v1/images:
+    post:
+      operationId: createPlatformImage
+      summary: 创建 M2A OpenAI Images 图片任务
+      description: |
+        没有参考图时是文生图；传入任意一种参考图字段时是图片编辑。
+        官方 OpenAI 字段保持原义，平台扩展字段会进入图片中间态；目标
+        上游无法表达的可选字段会省略。请求通常直接返回 OpenAI Images 形状
+        的结果；如果上游超过本地同步等待时间，才返回 202 和平台 Job ID，
+        使用查询接口恢复结果。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformImageRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ImageResponse'
+        '202':
+          $ref: '#/components/responses/PendingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '502':
+          $ref: '#/components/responses/ProviderError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/images/generations:
+    post:
+      operationId: createPlatformImageGeneration
+      summary: 创建 M2A OpenAI Images 文生图任务
+      description: |
+        文生图入口。请求和响应使用 OpenAI Images 形状；请求会先归一化为
+        图片中间态，再按照公共模型路由转换为上游协议。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformImageRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ImageResponse'
+        '202':
+          $ref: '#/components/responses/PendingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '502':
+          $ref: '#/components/responses/ProviderError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/images/edits:
+    post:
+      operationId: createPlatformImageEdit
+      summary: 创建 M2A OpenAI Images 编辑任务
+      description: |
+        图片编辑入口。参考图可以使用 OpenAI 的 image 字段，也可以使用
+        image_url、images、reference_images 或 input_images；请求会先归一化
+        为图片中间态，再转换为上游协议。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformImageRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ImageResponse'
+        '202':
+          $ref: '#/components/responses/PendingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '502':
+          $ref: '#/components/responses/ProviderError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/images/jobs/{job_id}:
+    get:
+      operationId: getPlatformImageJob
+      summary: 查询平台图片任务
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          $ref: '#/components/responses/ImageResponse'
+        '202':
+          $ref: '#/components/responses/PendingResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          $ref: '#/components/responses/ProviderError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/images/jobs/{job_id}/cancel:
+    post:
+      operationId: cancelPlatformImageJob
+      summary: 取消平台图片任务
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          $ref: '#/components/responses/ImageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          $ref: '#/components/responses/ProviderError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  securitySchemes:
+    ClientKey:
+      type: http
+      scheme: bearer
+      bearerFormat: m2a_live_...
+  parameters:
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+  headers:
+    JobId:
+      description: 已创建的持久化 Media2API Job ID
+      schema:
+        type: string
+    RetryAfter:
+      description: 建议的重试等待秒数
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    ImageResponse:
+      description: 已完成的 M2A OpenAI Images（OpenAI Images 形状）图片结果。
+      headers:
+        X-Media2API-Job-ID:
+          $ref: '#/components/headers/JobId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ImagesResponse'
+    PendingResponse:
+      description: Job 已持久化，但同步等待时间已到；稍后使用 Job ID 查询。
+      headers:
+        X-Media2API-Job-ID:
+          $ref: '#/components/headers/JobId'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Pending'
+    BadRequest:
+      description: 请求字段或 JSON 无效
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Client Key 缺失、无效或已停用
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: 任务已取消或资源状态冲突
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Job 不存在或不属于当前 Client Key
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooLarge:
+      description: 请求体或参考图超过配置的字节限制
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unprocessable:
+      description: 模型、路由或能力约束无法满足请求
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ProviderError:
+      description: 上游渠道执行失败
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ServiceUnavailable:
+      description: 暂时不可用；存在 Job ID 时可用该 ID 识别已接收的任务
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    PlatformImageRequest:
+      type: object
+      additionalProperties: true
+      description: |
+        GPT Image 扩展请求对象。prompt 和参考图至少提供一个。明确像素
+        size 优先；省略或传 auto 时使用 aspect_ratio 和 image_size。
+        resolution 是 image_size 的兼容别名，同时传入时 image_size 优先。
+        没有任何尺寸字段时不擅自补值，由目标上游
+        使用自己的默认行为。size 的像素会保留原值，并可推导最接近的比例
+        和分辨率档位；这只是中间态语义，最终是否精确支持由上游模型决定。
+      properties:
+        model:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: 已配置的模型名称或别名；有渠道映射时按映射调用上游模型。
+          example: gpt-image-2.5-sunburst
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 32000
+          description: 图片描述；文生图必填，传入参考图时可省略。
+        negative_prompt:
+          type: string
+          maxLength: 32000
+        n:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: 请求图片数量；省略时原生模式交由上游默认，本地模式使用系统或渠道默认值。
+        size:
+          type: string
+          pattern: '^(auto|[1-9][0-9]{0,9}x[1-9][0-9]{0,9})$'
+          description: 明确像素，例如 1536x1024；优先于其他尺寸字段。省略或传 auto 时使用比例和分辨率。
+        aspect_ratio:
+          type: string
+          pattern: '^(auto|[1-9][0-9]*:[1-9][0-9]*)$'
+          description: 比例标签，例如 1:1、3:2、16:9。
+        image_size:
+          type: string
+          enum: [auto, 1K, 2K, 4K]
+          description: 分辨率档位；与 resolution 同义，image_size 优先。
+        resolution:
+          type: string
+          enum: [auto, 1K, 2K, 4K]
+          description: image_size 的兼容别名；同时传入时 image_size 优先。
+        response_format:
+          type: string
+          enum: [url, b64_json, base64]
+          default: url
+          description: 平台扩展的返回方式。默认策略只补未指定值，强制策略覆盖请求值。GPT Image 官方返回 Base64，URL 由平台保存图片后提供。
+        output_format:
+          type: string
+          enum: [png, jpeg, webp]
+          description: 目标图片编码。只有目标上游能表达时才会发送。
+        quality:
+          type: string
+          maxLength: 64
+          description: OpenAI Images 质量档位；只有目标上游能表达时才会发送。
+        background:
+          type: string
+          enum: [auto, transparent, opaque]
+          description: OpenAI Images 背景策略。
+        style:
+          type: string
+          enum: [natural, vivid]
+          description: OpenAI Images 风格参数。
+        moderation:
+          type: string
+          enum: [auto, low]
+          description: OpenAI Images 审核级别。
+        input_fidelity:
+          type: string
+          enum: [low, high]
+          description: OpenAI Images 编辑参考图保真度。
+        user:
+          type: string
+          maxLength: 256
+          description: OpenAI Images 用户标识；目标上游不支持时省略。
+        output_compression:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: OpenAI Images 输出压缩质量（0-100）。
+        stream:
+          type: boolean
+          default: false
+          description: 预留流式字段；平台图片端点当前只接受 false。
+        image:
+          $ref: '#/components/schemas/ReferenceImage'
+        image_url:
+          $ref: '#/components/schemas/ReferenceImage'
+        images:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/ReferenceImage'
+        reference_images:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/ReferenceImage'
+        input_images:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/ReferenceImage'
+      required: [model]
+      anyOf:
+        - required: [prompt]
+        - required: [image]
+        - required: [image_url]
+        - required: [images]
+        - required: [reference_images]
+        - required: [input_images]
+    ReferenceImage:
+      description: HTTPS 图片 URL、Data URL、裸 Base64 或等价对象。
+      oneOf:
+        - type: string
+          format: uri
+          pattern: '^https://'
+        - type: string
+          pattern: '^data:image/[^;]+;base64,.+'
+        - type: string
+          description: 裸 Base64 图片数据。
+          minLength: 16
+        - type: object
+          additionalProperties: false
+          properties:
+            url:
+              type: string
+              pattern: '^https://'
+            image_url:
+              type: string
+              pattern: '^https://'
+            b64_json:
+              type: string
+              minLength: 16
+            base64:
+              type: string
+              minLength: 16
+            data:
+              type: string
+              minLength: 16
+            mime_type:
+              type: string
+              enum: [image/png, image/jpeg, image/webp, image/gif]
+          minProperties: 1
+    ImagesResponse:
+      type: object
+      required: [created, model, data]
+      properties:
+        created:
+          type: integer
+          format: int64
+          description: Unix timestamp in seconds
+        model:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImageData'
+    ImageData:
+      type: object
+      minProperties: 1
+      properties:
+        url:
+          type: string
+          format: uri
+        b64_json:
+          type: string
+          format: byte
+        revised_prompt:
+          type: string
+    Pending:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [pending]
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, type, retryable]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            type:
+              type: string
+            retryable:
+              type: boolean

@@ -1,0 +1,6 @@
+.m2-hover-summary-title { margin: 0 0 8px; color: var(--m2-ink); overflow-wrap: anywhere; }
+.m2-hover-summary-rows { display: grid; gap: 6px; margin: 0; }
+.m2-hover-summary-rows > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+.m2-hover-summary-rows dt { color: var(--m2-muted); }
+.m2-hover-summary-rows dd { margin: 0; color: var(--m2-ink-2); font-variant-numeric: tabular-nums; text-align: right; }
+.m2-hover-summary-note { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--m2-border); color: var(--m2-muted); }

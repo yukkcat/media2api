@@ -1,0 +1,83 @@
+.m2-channel-resource-table > .m2-table-wrap { container-type: inline-size; }
+.m2-channel-resource-table { --m2-channel-table-min-width: var(--m2-resource-directory-table-min-width, 928px); --m2-channel-control-size: 34px; --m2-channel-controls-width: calc(var(--m2-channel-control-size) * 2); --m2-channel-actions-width: var(--m2-resource-actions-width); }
+.m2-channel-resource-table .m2-table {
+  /* The table follows the scrollport's content width; reserving a guessed
+     scrollbar width leaves the sticky action column visibly detached. */
+  --m2-channel-table-width: max(var(--m2-channel-table-min-width), 100%);
+  width: var(--m2-channel-table-width);
+  --m2-channel-data-width: calc(var(--m2-channel-table-width) - var(--m2-channel-controls-width) - var(--m2-channel-actions-width));
+}
+.m2-channel-resource-table .m2-channel-controls-col { width: var(--m2-channel-controls-width); }
+/* Use container lengths: percentage/length calc() widths are ignored on fixed-layout cols. */
+.m2-channel-resource-table .m2-channel-name-col { width: calc(var(--m2-channel-data-width) * .25); }
+.m2-channel-resource-table .m2-channel-protocol-col { width: calc(var(--m2-channel-data-width) * .19); }
+.m2-channel-resource-table .m2-channel-runtime-col { width: calc(var(--m2-channel-data-width) * .13); }
+.m2-channel-resource-table .m2-channel-latency-col { width: calc(var(--m2-channel-data-width) * .13); }
+.m2-channel-resource-table .m2-channel-statistics-col { width: calc(var(--m2-channel-data-width) * .30); }
+.m2-channel-resource-table .m2-channel-actions-col { width: var(--m2-channel-actions-width); }
+.m2-channel-resource-table .m2-table th.m2-channel-controls-cell,
+.m2-channel-resource-table .m2-table td.m2-channel-controls-cell { width: var(--m2-channel-controls-width); min-width: var(--m2-channel-controls-width); padding: 0; vertical-align: middle; }
+/* GripVertical's visible dots are asymmetric inside its viewBox; this keeps
+   the optical gap balanced while the two control slots remain fixed. */
+.m2-channel-control-rail { --m2-channel-control-size: 34px; --m2-channel-order-icon-shift: 4.5px; display: grid; grid-template-columns: repeat(2, var(--m2-channel-control-size)); width: calc(var(--m2-channel-control-size) * 2); height: var(--m2-channel-control-size); }
+.m2-channel-control-slot { display: grid; width: var(--m2-channel-control-size); height: var(--m2-channel-control-size); place-items: center; }
+.m2-channel-control-slot--order .m2-channel-drag-handle,
+.m2-channel-control-slot--selection .m2-table-checkbox { width: 100%; height: 100%; margin: 0; }
+.m2-channel-control-slot--order,
+.m2-channel-control-slot--selection { grid-row: 1; }
+.m2-channel-control-slot--selection .m2-table-checkbox:hover { background: transparent; }
+.m2-channel-control-slot--selection .m2-table-checkbox:hover > span { border-color: var(--m2-ink-2); }
+.m2-channel-control-rail.is-selection-first .m2-channel-control-slot--order { grid-column: 2; }
+.m2-channel-control-rail.is-selection-first { --m2-channel-order-icon-shift: -4.5px; }
+.m2-channel-control-rail.is-selection-first .m2-channel-control-slot--selection { grid-column: 1; }
+.m2-channel-control-slot--order svg { /* Optical centering compensates for the narrow grip glyph. */ transform: translateX(var(--m2-channel-order-icon-shift)); }
+.m2-channel-drag-handle { display: inline-flex; box-sizing: border-box; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--m2-radius-control); background: transparent; color: var(--m2-muted); cursor: grab; text-decoration: none; touch-action: none; user-select: none; transition: color 120ms var(--m2-ease); }
+.m2-channels-page .m2-channel-resource-table .m2-table .m2-channel-drag-handle { color: var(--m2-muted); }
+.m2-channel-drag-handle svg { display: block; }
+.m2-channels-page .m2-channel-resource-table .m2-channel-drag-handle:hover:not(:disabled),
+.m2-channels-page .m2-channel-resource-table .m2-channel-drag-handle:active:not(:disabled) { color: var(--m2-ink); background: transparent; text-decoration: none; }
+.m2-channels-page .m2-channel-resource-table .m2-channel-drag-handle:hover:not(:disabled) svg,
+.m2-channels-page .m2-channel-resource-table .m2-channel-drag-handle:active:not(:disabled) svg { color: var(--m2-ink); }
+.m2-channel-drag-handle:disabled { opacity: .35; cursor: default; }
+.m2-channel-drag-handle:focus-visible { outline: 2px solid var(--m2-focus); outline-offset: 2px; }
+body[data-channel-dragging] .m2-channel-drag-handle:focus { outline: 0; box-shadow: none; }
+.m2-channel-drag-preview .m2-channel-drag-handle { color: var(--m2-ink); }
+.m2-channel-drag-preview .m2-channel-drag-handle:focus { outline: 0; box-shadow: none; }
+.m2-channel-resource-table .m2-table tbody tr.is-dragging { opacity: .35; }
+.m2-channel-name-cell { min-width: 0; }
+.m2-channel-resource-table .m2-table .m2-channel-name-cell { padding-right: 8px; }
+.m2-channel-resource-table .m2-table .m2-channel-protocol-cell { padding-left: 8px; }
+.m2-channel-resource-table .m2-table .m2-channel-statistics-cell { padding-right: 28px; }
+.m2-channel-resource-table .m2-channel-runtime-cell { width: auto; min-width: 0; font-size: 12px; }
+.m2-channel-resource-table .m2-channel-runtime-cell--idle strong { font: 500 12px var(--m2-mono); }
+.m2-channel-resource-table .m2-channel-runtime-cell--idle .m2-channel-runtime-limit { color: var(--m2-muted); font: 400 11px var(--m2-mono); }
+.m2-channel-resource-table .m2-channel-runtime-cell > svg { display: none; }
+.m2-channel-resource-table .m2-channel-runtime-cell--loading > svg { display: block; }
+.m2-channel-resource-table .m2-channel-statistics,
+.m2-channel-resource-table .m2-channel-success { width: 100%; }
+.m2-channel-resource-table .m2-channel-success { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; }
+.m2-channel-resource-table .m2-channel-success-value { flex-shrink: 0; gap: 5px; }
+.m2-channel-resource-table .m2-channel-success-value strong { font-size: 11px; font-weight: 500; }
+.m2-channel-resource-table .m2-channel-success-dot { width: 5px; height: 5px; box-shadow: none; }
+.m2-channel-resource-table .m2-channel-success-counts { display: block; min-width: 0; overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.m2-channel-resource-table .m2-table .m2-channel-actions-cell { padding-inline: 8px; text-align: right; }
+.m2-channel-resource-table .m2-table td.m2-channel-actions-cell { background: var(--m2-surface); }
+.m2-channel-resource-table .m2-table tbody tr:hover > .m2-channel-actions-cell { background: var(--m2-surface-sunken); }
+.m2-channel-resource-table .m2-table tbody tr.is-selected > .m2-channel-actions-cell { background: var(--m2-accent-soft); }
+.m2-channel-resource-table .m2-channel-actions-cell .m2-resource-row-actions { justify-content: flex-end; gap: 2px; }
+.m2-channels-page .m2-resource-row-actions .m2-channel-status-action[aria-checked='true'] { color: var(--m2-positive); }
+.m2-channel-resource-table .m2-icon-button:not(.m2-resource-more-action) { width: var(--m2-control-small); height: var(--m2-control-small); min-height: var(--m2-control-small); border-radius: var(--m2-radius-control); }
+
+@media (pointer: coarse) {
+  .m2-channel-resource-table { --m2-channel-control-size: 40px; --m2-channel-controls-width: 80px; }
+  .m2-channel-control-rail { --m2-channel-control-size: 40px; }
+}
+@media (max-width: 819px) {
+  .m2-channel-drag-handle { min-height: 40px; }
+}
+.m2-channel-resource-table .m2-channel-timeline { height: 24px; min-height: 24px; gap: 3px; padding: 8px 0; border-radius: var(--m2-radius-small); }
+.m2-channel-resource-table .m2-channel-timeline > .m2-channel-timeline-track { height: 8px; border-radius: 3px; }
+.m2-channel-resource-table .m2-channel-timeline-track[data-state='empty'] .m2-channel-timeline-bar { background: var(--m2-border); }
+.m2-channel-resource-table .m2-channel-timeline-track[data-state='success'] .m2-channel-timeline-bar { background: var(--m2-health-success); }
+.m2-channel-resource-table .m2-channel-timeline-track[data-state='mixed'] .m2-channel-timeline-bar { background: var(--m2-health-mixed); }
+.m2-channel-resource-table .m2-channel-timeline-track[data-state='failure'] .m2-channel-timeline-bar { background: var(--m2-health-failure); }

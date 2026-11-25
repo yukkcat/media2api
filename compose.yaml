@@ -1,0 +1,89 @@
+name: media2api
+
+x-runtime-image: &runtime-image
+  image: ${MEDIA2API_IMAGE:-ghcr.io/yukkcat/media2api:latest}
+
+# The runtime image is scratch, so the binary probes its own /health/live.
+x-app-healthcheck: &app-healthcheck
+  test: [CMD, /media2api, health]
+  interval: 15s
+  timeout: 5s
+  retries: 3
+  start_period: 20s
+
+x-app: &app
+  <<: *runtime-image
+  restart: unless-stopped
+  healthcheck: *app-healthcheck
+  volumes:
+    - object-store-data:/data
+  tmpfs:
+    - /tmp:mode=1777
+  environment: &app-environment
+    MEDIA2API_CLIENT_KEY_PEPPER: ${MEDIA2API_CLIENT_KEY_PEPPER:?set a random base64 value in .env}
+    MEDIA2API_OPERATOR_TOKEN: ${MEDIA2API_OPERATOR_TOKEN:?set a random Operator token in .env}
+    MEDIA2API_PROVIDER_MASTER_KEY: ${MEDIA2API_PROVIDER_MASTER_KEY:-}
+    DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-media2api}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-media2api}?sslmode=disable}
+    REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    bootstrap:
+      condition: service_completed_successfully
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-media2api}
+      POSTGRES_USER: ${POSTGRES_USER:-media2api}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7.2-alpine
+    restart: unless-stopped
+    command: [redis-server, --appendonly, "yes", --maxmemory-policy, noeviction]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  init-db:
+    <<: *runtime-image
+    restart: "no"
+    command: [init-db]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-media2api}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-media2api}?sslmode=disable}
+    depends_on:
+      postgres:
+        condition: service_healthy
+  bootstrap:
+    <<: *runtime-image
+    restart: "no"
+    command: [bootstrap]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-media2api}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-media2api}?sslmode=disable}
+    depends_on:
+      init-db:
+        condition: service_completed_successfully
+  api:
+    <<: *app
+    environment:
+      <<: *app-environment
+    ports:
+      - "${API_PORT:-8080}:8080"
+
+volumes:
+  postgres-data:
+  redis-data:
+  object-store-data:

@@ -1,0 +1,12 @@
+.m2-output-storage {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  color: var(--m2-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.m2-output-storage > .m2-hover-details-trigger { min-width: 0; max-width: 100%; justify-content: flex-start; }
+.m2-output-storage .m2-status { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.m2-output-storage-card { padding: 0 10px 8px; }

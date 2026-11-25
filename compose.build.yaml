@@ -1,0 +1,17 @@
+# Optional source-build override. The default compose.yaml pulls the published image.
+services:
+  init-db:
+    image: media2api:dev
+    build:
+      context: .
+      target: media2api
+  bootstrap:
+    image: media2api:dev
+    build:
+      context: .
+      target: media2api
+  api:
+    image: media2api:dev
+    build:
+      context: .
+      target: media2api

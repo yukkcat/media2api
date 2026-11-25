@@ -1,0 +1,470 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "zhipu-images",
+  "name": "智谱 Images",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "官方图片格式经统一中间态转换；渠道与接入 Key 独立选择协议。",
+    "audience": "Media2API · 智谱 Images",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "智谱 Images JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "同步与异步文生图"
+      },
+      {
+        "name": "转换规则",
+        "value": "提示词、数量、尺寸、种子等有对应字段时转换。同协议参数保存在中间态扩展并还原；跨协议无对应项则省略并记录。模型与参数范围由上游判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "Key 允许调用格式，渠道独立选择上游插件；同协议和跨协议均经过中间态，最终返回已保存的图片。"
+      },
+      {
+        "name": "验证范围",
+        "value": "2026-09-28 核对官方文档；模拟接口验证，尚未真实上游联调。未接 SSE、视频、回调或远程取消。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://open.bigmodel.cn/api/paas/v4"
+      },
+      {
+        "name": "平台调用",
+        "value": "模型名使用平台对外模型。原生格式保留；厂商签名替换为平台 Key。查询必须使用提交时同一 Key 和协议；返回平台任务 ID，不暴露上游任务 ID。"
+      }
+    ],
+    "models": [
+      {
+        "id": "glm-image",
+        "label": "glm-image",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1280x1280",
+            "options": [
+              {
+                "value": "1280x1280",
+                "label": "1280x1280"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "参考模型用于示例，不代表真实账号验收，也不限制其他上游模型。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/zhipu/v1/images/generations"
+          },
+          {
+            "name": "model / prompt",
+            "value": "模型与提示词。参考当前模型 glm-image；实际可用性由账号和上游判断。"
+          },
+          {
+            "name": "size",
+            "value": "像素宽高字符串，如 1280x1280。不同模型的尺寸范围及倍数不同，平台仅转换尺寸，不做模型白名单拦截。"
+          },
+          {
+            "name": "quality",
+            "value": "官方 hd / standard 质量选项，同协议保留；不能直接等同于 OpenAI 的 low / medium / high。"
+          },
+          {
+            "name": "watermark_enabled / user_id",
+            "value": "标识开关和终端用户 ID；同协议保留，跨协议无对应字段时省略。"
+          },
+          {
+            "name": "返回与范围",
+            "value": "同步文生图返回 created、data[].url、可选 content_filter；异步提交与查询见下方。官方当前单图，无 n、seed、参考图编辑字段，不照搬 OpenAI 扩展。"
+          }
+        ],
+        "links": [
+          {
+            "label": "智谱官方图片生成",
+            "url": "https://docs.bigmodel.cn/api-reference/模型-api/图像生成"
+          }
+        ]
+      },
+      {
+        "id": "async",
+        "label": "异步图片生成",
+        "fields": [
+          {
+            "name": "提交",
+            "value": "POST https://your-media2api.example.com/protocols/zhipu/v1/async/images/generations；请求字段与同步生图相同，当前官方 GLM-Image 提供此能力。返回 id、request_id、task_status。"
+          },
+          {
+            "name": "查询",
+            "value": "GET https://your-media2api.example.com/protocols/zhipu/v1/async-result/{id}，Authorization 与提交相同。PROCESSING 继续查询，SUCCESS 读取 image_result[].url，FAIL 表示失败。"
+          },
+          {
+            "name": "渠道选择",
+            "value": "渠道凭据 JSON 可配置 {\"api_key\":\"YOUR_PROVIDER_KEY\",\"headers\":{\"X-Media2API-Zhipu-Async\":\"enable\"} }，选择智谱异步上游；默认同步。该平台设置不会传给供应商。调用方选同步或异步入口，与渠道选择相互独立。"
+          },
+          {
+            "name": "任务恢复",
+            "value": "平台持久化上游任务 ID。查询返回已保存的平台图片；未知结果不会自动重复提交。平台查询须使用同一租户、Key 和协议。"
+          }
+        ],
+        "links": [
+          {
+            "label": "智谱官方图片生成",
+            "url": "https://docs.bigmodel.cn/api-reference/模型-api/图像生成"
+          },
+          {
+            "label": "智谱官方异步生图",
+            "url": "https://docs.bigmodel.cn/api-reference/模型-api/图像生成异步"
+          },
+          {
+            "label": "智谱官方查询异步结果",
+            "url": "https://docs.bigmodel.cn/api-reference/模型-api/查询异步结果"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换示例地址、模型与凭据。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/zhipu/v1/images/generations",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "model": "image-pro",
+              "prompt": "一只蓝色陶瓷杯",
+              "quality": "hd",
+              "size": "1280x1280",
+              "watermark_enabled": true
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "url": "https://image-host.example/result.png"
+            }
+          ]
+        },
+        "response_note": "图片由平台保存后按请求格式交付；同协议保留非媒体元数据。"
+      },
+      {
+        "id": "async",
+        "label": "异步图片生成",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/zhipu/v1/async/images/generations",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "model": "image-pro",
+              "prompt": "一只蓝色陶瓷杯",
+              "quality": "hd",
+              "size": "1280x1280"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          }
+        ],
+        "response": {
+          "id": "RETURNED_TASK_ID",
+          "request_id": "REQUEST_ID",
+          "task_status": "PROCESSING"
+        },
+        "response_note": "使用 GET /async-result/RETURNED_TASK_ID 查询；平台入口返回平台任务 ID。"
+      }
+    ],
+    "links": [
+      {
+        "label": "智谱官方图片生成",
+        "url": "https://docs.bigmodel.cn/api-reference/模型-api/图像生成"
+      },
+      {
+        "label": "智谱官方异步生图",
+        "url": "https://docs.bigmodel.cn/api-reference/模型-api/图像生成异步"
+      },
+      {
+        "label": "智谱官方查询异步结果",
+        "url": "https://docs.bigmodel.cn/api-reference/模型-api/查询异步结果"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "官方图片格式经统一中间态转换；渠道与接入 Key 独立选择协议。",
+    "audience": "智谱 Images",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "智谱 Images JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "同步与异步文生图"
+      },
+      {
+        "name": "转换规则",
+        "value": "提示词、数量、尺寸、种子等有对应字段时转换。同协议参数保存在中间态扩展并还原；跨协议无对应项则省略并记录。模型与参数范围由上游判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "Key 允许调用格式，渠道独立选择上游插件；同协议和跨协议均经过中间态，最终返回已保存的图片。"
+      },
+      {
+        "name": "验证范围",
+        "value": "2026-09-28 核对官方文档；模拟接口验证，尚未真实上游联调。未接 SSE、视频、回调或远程取消。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://open.bigmodel.cn/api/paas/v4"
+      }
+    ],
+    "models": [
+      {
+        "id": "glm-image",
+        "label": "glm-image",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1280x1280",
+            "options": [
+              {
+                "value": "1280x1280",
+                "label": "1280x1280"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "参考模型用于示例，不代表真实账号验收，也不限制其他上游模型。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://open.bigmodel.cn/api/paas/v4/images/generations"
+          },
+          {
+            "name": "model / prompt",
+            "value": "模型与提示词。参考当前模型 glm-image；实际可用性由账号和上游判断。"
+          },
+          {
+            "name": "size",
+            "value": "像素宽高字符串，如 1280x1280。不同模型的尺寸范围及倍数不同，平台仅转换尺寸，不做模型白名单拦截。"
+          },
+          {
+            "name": "quality",
+            "value": "官方 hd / standard 质量选项，同协议保留；不能直接等同于 OpenAI 的 low / medium / high。"
+          },
+          {
+            "name": "watermark_enabled / user_id",
+            "value": "标识开关和终端用户 ID；同协议保留，跨协议无对应字段时省略。"
+          },
+          {
+            "name": "返回与范围",
+            "value": "同步文生图返回 created、data[].url、可选 content_filter；异步提交与查询见下方。官方当前单图，无 n、seed、参考图编辑字段，不照搬 OpenAI 扩展。"
+          }
+        ],
+        "links": [
+          {
+            "label": "智谱官方图片生成",
+            "url": "https://docs.bigmodel.cn/api-reference/模型-api/图像生成"
+          }
+        ]
+      },
+      {
+        "id": "async",
+        "label": "异步图片生成",
+        "fields": [
+          {
+            "name": "提交",
+            "value": "POST https://open.bigmodel.cn/api/paas/v4/async/images/generations；请求字段与同步生图相同，当前官方 GLM-Image 提供此能力。返回 id、request_id、task_status。"
+          },
+          {
+            "name": "查询",
+            "value": "GET https://open.bigmodel.cn/api/paas/v4/async-result/{id}，Authorization 与提交相同。PROCESSING 继续查询，SUCCESS 读取 image_result[].url，FAIL 表示失败。"
+          },
+          {
+            "name": "渠道选择",
+            "value": "渠道凭据 JSON 可配置 {\"api_key\":\"YOUR_PROVIDER_KEY\",\"headers\":{\"X-Media2API-Zhipu-Async\":\"enable\"} }，选择智谱异步上游；默认同步。该平台设置不会传给供应商。调用方选同步或异步入口，与渠道选择相互独立。"
+          },
+          {
+            "name": "任务恢复",
+            "value": "平台持久化上游任务 ID。查询返回已保存的平台图片；未知结果不会自动重复提交。平台查询须使用同一租户、Key 和协议。"
+          }
+        ],
+        "links": [
+          {
+            "label": "智谱官方图片生成",
+            "url": "https://docs.bigmodel.cn/api-reference/模型-api/图像生成"
+          },
+          {
+            "label": "智谱官方异步生图",
+            "url": "https://docs.bigmodel.cn/api-reference/模型-api/图像生成异步"
+          },
+          {
+            "label": "智谱官方查询异步结果",
+            "url": "https://docs.bigmodel.cn/api-reference/模型-api/查询异步结果"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换示例地址、模型与凭据。",
+        "request": {
+          "endpoint": "https://open.bigmodel.cn/api/paas/v4/images/generations",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "model": "glm-image",
+              "prompt": "一只蓝色陶瓷杯",
+              "quality": "hd",
+              "size": "1280x1280",
+              "watermark_enabled": true
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "url": "https://image-host.example/result.png"
+            }
+          ]
+        },
+        "response_note": "图片由平台保存后按请求格式交付；同协议保留非媒体元数据。"
+      },
+      {
+        "id": "async",
+        "label": "异步图片生成",
+        "request": {
+          "endpoint": "https://open.bigmodel.cn/api/paas/v4/async/images/generations",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "model": "glm-image",
+              "prompt": "一只蓝色陶瓷杯",
+              "quality": "hd",
+              "size": "1280x1280"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          }
+        ],
+        "response": {
+          "id": "RETURNED_TASK_ID",
+          "request_id": "REQUEST_ID",
+          "task_status": "PROCESSING"
+        },
+        "response_note": "使用 GET /async-result/RETURNED_TASK_ID 查询；平台入口返回平台任务 ID。"
+      }
+    ],
+    "links": [
+      {
+        "label": "智谱官方图片生成",
+        "url": "https://docs.bigmodel.cn/api-reference/模型-api/图像生成"
+      },
+      {
+        "label": "智谱官方异步生图",
+        "url": "https://docs.bigmodel.cn/api-reference/模型-api/图像生成异步"
+      },
+      {
+        "label": "智谱官方查询异步结果",
+        "url": "https://docs.bigmodel.cn/api-reference/模型-api/查询异步结果"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-8463d09d9d8ca6c030edbe3003746aeb81732be3a70ea17dcd443103146e5614",
+    "executor": {
+      "id": "zhipu-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-8463d09d9d8ca6c030edbe3003746aeb81732be3a70ea17dcd443103146e5614",
+    "executor": {
+      "id": "zhipu-images",
+      "version": "1.0.0"
+    }
+  }
+}

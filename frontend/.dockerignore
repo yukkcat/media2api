@@ -1,0 +1,10 @@
+node_modules
+.env
+.env.*
+dist
+test-results
+test-results-*
+playwright-report
+.playwright-cli
+output
+*.log

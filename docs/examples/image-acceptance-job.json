@@ -1,0 +1,15 @@
+{
+  "model": "image-pro",
+  "media_kind": "image",
+  "operation": "generate",
+  "input": {
+    "prompt": "A red paper boat on a white table"
+  },
+  "output": {
+    "count": 1,
+    "width": 1024,
+    "height": 1024,
+    "quality": "standard",
+    "delivery": "artifact"
+  }
+}

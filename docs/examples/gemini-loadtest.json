@@ -1,0 +1,19 @@
+{
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "A red paper boat on a white table"
+        }
+      ]
+    }
+  ],
+  "generationConfig": {
+    "responseModalities": ["TEXT", "IMAGE"],
+    "candidateCount": 1,
+    "imageConfig": {
+      "aspectRatio": "1:1"
+    }
+  }
+}

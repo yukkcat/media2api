@@ -1,0 +1,1113 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "grok-images",
+  "name": "Grok Images",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "使用本协议调用 Media2API，经统一图片中间态转换到渠道所选协议。",
+    "audience": "xAI · Grok Images",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "xAI Images JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "同步生图、参考图编辑"
+      },
+      {
+        "name": "调用地址",
+        "value": "https://your-media2api.example.com/protocols/grok/v1"
+      },
+      {
+        "name": "接入 Key",
+        "value": "创建或编辑 Key 时允许本格式；使用平台 Key 和对外模型 ID。渠道独立选择实际供应商协议。"
+      },
+      {
+        "name": "转换规则",
+        "value": "所有请求进入同一图片中间态。通用字段跨协议转换；本协议扩展保存在中间态，调用同协议时还原，其他协议无对应字段时省略。"
+      },
+      {
+        "name": "范围",
+        "value": "同步图片生成、参考图编辑；SSE 和异步供应商任务尚未接入。使用 URL 或 Base64 Data URI 输入，输出支持 url / b64_json。"
+      }
+    ],
+    "models": [
+      {
+        "id": "grok-imagine-image-2.0",
+        "label": "grok-imagine-image-2.0",
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "1:1",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "2:1",
+                "label": "2:1"
+              },
+              {
+                "value": "1:2",
+                "label": "1:2"
+              },
+              {
+                "value": "19.5:9",
+                "label": "19.5:9"
+              },
+              {
+                "value": "9:19.5",
+                "label": "9:19.5"
+              },
+              {
+                "value": "20:9",
+                "label": "20:9"
+              },
+              {
+                "value": "9:20",
+                "label": "9:20"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              },
+              {
+                "value": "5:2",
+                "label": "5:2"
+              }
+            ]
+          },
+          {
+            "id": "resolution",
+            "label": "分辨率",
+            "default": "1k",
+            "options": [
+              {
+                "value": "1k",
+                "label": "1k"
+              },
+              {
+                "value": "2k",
+                "label": "2k"
+              }
+            ]
+          },
+          {
+            "id": "count",
+            "label": "生成张数",
+            "default": "1",
+            "options": [
+              {
+                "value": "1",
+                "label": "1"
+              },
+              {
+                "value": "2",
+                "label": "2"
+              },
+              {
+                "value": "3",
+                "label": "3"
+              },
+              {
+                "value": "4",
+                "label": "4"
+              },
+              {
+                "value": "5",
+                "label": "5"
+              },
+              {
+                "value": "6",
+                "label": "6"
+              },
+              {
+                "value": "7",
+                "label": "7"
+              },
+              {
+                "value": "8",
+                "label": "8"
+              },
+              {
+                "value": "9",
+                "label": "9"
+              },
+              {
+                "value": "10",
+                "label": "10"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "上游分辨率用小写 1k / 2k；平台中间态中的像素会近似映射为比例与分辨率。官方比例选项不表示每个值都存在跨协议对应关系。",
+          "单张参考图编辑时当前插件省略 aspect_ratio，保留 resolution；多图参考按顺序发送并保留比例。",
+          "quality 等选项由同协议扩展保留，跨协议没有对应项时省略。供应商 file_id 素材仍需单独的素材解析支持；示例演示 URL / Base64 参考图。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST /protocols/grok/v1/images/generations"
+          },
+          {
+            "name": "请求头",
+            "value": "Authorization: Bearer \u003c平台接入 Key\u003e；Content-Type: application/json。每次 POST 都会创建新的图片任务；提交超时后可根据任务 ID 查询已接受的任务。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string，平台对外模型 ID；由路由和渠道模型映射选择真正的上游模型。"
+          },
+          {
+            "name": "prompt",
+            "value": "必填 string。中间态最后一条 user 消息中的文字按顺序用换行合并；不是把历史对话整体发送给上游。"
+          },
+          {
+            "name": "image / images",
+            "value": "纯文本生成时省略；有参考图时使用“参考图编辑”中的请求结构。"
+          },
+          {
+            "name": "n",
+            "value": "可选 integer，官方 1–10，默认 1；由中间态 exact 张数映射，at_most 省略。"
+          },
+          {
+            "name": "aspect_ratio",
+            "value": "可选 string，官方省略默认 auto；例如 1:1、3:2、16:9。完整参考选项见示例中的宽高比选择器。像素尺寸按平台规则近似映射；单图编辑时本插件省略，多图编辑时保留。"
+          },
+          {
+            "name": "resolution",
+            "value": "可选 string，官方 1k / 2k，默认 1k；注意小写。中间态分辨率档位转为小写，是否被当前上游接受由上游判断。"
+          },
+          {
+            "name": "response_format",
+            "value": "url / b64_json，默认 url；平台从已验证、已保存的图片产物生成对应响应，不直接转发供应商临时链接。"
+          },
+          {
+            "name": "参考图数量",
+            "value": "官方多图编辑最多 5 张，按数组顺序引用；单图用 image，多图用 images，示例中不混用这两个字段。"
+          },
+          {
+            "name": "quality / file_id",
+            "value": "官方 2.0 模型有 quality=low/medium/auto，Files API 可提供 file_id；当前基本转换尚未映射这两项。seed、negative_prompt、mask 和输出编码格式也没有当前转换规则，省略。"
+          },
+          {
+            "name": "返回字段",
+            "value": "data[].b64_json 或 data[].url，可能有 revised_prompt 等元数据；图片实际类型按内容识别。平台保存图片，再按调用方协议返回。"
+          },
+          {
+            "name": "错误处理",
+            "value": "400/422 检查参数与模型，401/403 检查 Key，429 为限流；请求已发出后遇到超时、5xx 或不完整结果不会直接重发，以免重复生成。"
+          },
+          {
+            "name": "当前边界",
+            "value": "只做同步基础转换；无法表达的可选字段省略并记录。同协议专属选项保存在中间态扩展中并还原；SSE、异步轮询、取消和蒙版不在本轮范围。"
+          }
+        ],
+        "links": [
+          {
+            "label": "xAI 图片生成",
+            "url": "https://docs.x.ai/developers/model-capabilities/images/generation"
+          },
+          {
+            "label": "xAI 单图编辑",
+            "url": "https://docs.x.ai/developers/model-capabilities/images/editing"
+          },
+          {
+            "label": "xAI 多图编辑",
+            "url": "https://docs.x.ai/developers/model-capabilities/images/multi-image-editing"
+          },
+          {
+            "label": "xAI OpenAPI",
+            "url": "https://docs.x.ai/openapi.json"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST /protocols/grok/v1/images/edits"
+          },
+          {
+            "name": "请求头",
+            "value": "Authorization: Bearer \u003c平台接入 Key\u003e；Content-Type: application/json。每次 POST 都会创建新的图片任务；提交超时后可根据任务 ID 查询已接受的任务。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string，平台对外模型 ID；由路由和渠道模型映射选择真正的上游模型。"
+          },
+          {
+            "name": "prompt",
+            "value": "必填 string。中间态最后一条 user 消息中的文字按顺序用换行合并；不是把历史对话整体发送给上游。"
+          },
+          {
+            "name": "参考图",
+            "value": "单图 image: {url: ...}；多图 images: [{url: ...}, ...]，二者择一。url 可为公开图片 URL 或 Base64 Data URI；使用 JSON，不是 multipart。"
+          },
+          {
+            "name": "平台输入",
+            "value": "平台先接收并保存参考图，再读取为 Data URI 发送。示例使用 URL 便于阅读；替换为你自己的可访问图片。蒙版与无法表达的引用不会发送。"
+          },
+          {
+            "name": "n",
+            "value": "可选 integer，官方 1–10，默认 1；由中间态 exact 张数映射，at_most 省略。"
+          },
+          {
+            "name": "aspect_ratio",
+            "value": "可选 string，官方省略默认 auto；例如 1:1、3:2、16:9。完整参考选项见示例中的宽高比选择器。像素尺寸按平台规则近似映射；单图编辑时本插件省略，多图编辑时保留。"
+          },
+          {
+            "name": "resolution",
+            "value": "可选 string，官方 1k / 2k，默认 1k；注意小写。中间态分辨率档位转为小写，是否被当前上游接受由上游判断。"
+          },
+          {
+            "name": "response_format",
+            "value": "url / b64_json，默认 url；平台从已验证、已保存的图片产物生成对应响应，不直接转发供应商临时链接。"
+          },
+          {
+            "name": "参考图数量",
+            "value": "官方多图编辑最多 5 张，按数组顺序引用；单图用 image，多图用 images，示例中不混用这两个字段。"
+          },
+          {
+            "name": "quality / file_id",
+            "value": "官方 2.0 模型有 quality=low/medium/auto，Files API 可提供 file_id；当前基本转换尚未映射这两项。seed、negative_prompt、mask 和输出编码格式也没有当前转换规则，省略。"
+          },
+          {
+            "name": "返回字段",
+            "value": "data[].b64_json 或 data[].url，可能有 revised_prompt 等元数据；图片实际类型按内容识别。平台保存图片，再按调用方协议返回。"
+          },
+          {
+            "name": "错误处理",
+            "value": "400/422 检查参数与模型，401/403 检查 Key，429 为限流；请求已发出后遇到超时、5xx 或不完整结果不会直接重发，以免重复生成。"
+          },
+          {
+            "name": "当前边界",
+            "value": "只做同步基础转换；无法表达的可选字段省略并记录。同协议专属选项保存在中间态扩展中并还原；SSE、异步轮询、取消和蒙版不在本轮范围。"
+          }
+        ],
+        "links": [
+          {
+            "label": "xAI 图片生成",
+            "url": "https://docs.x.ai/developers/model-capabilities/images/generation"
+          },
+          {
+            "label": "xAI 单图编辑",
+            "url": "https://docs.x.ai/developers/model-capabilities/images/editing"
+          },
+          {
+            "label": "xAI 多图编辑",
+            "url": "https://docs.x.ai/developers/model-capabilities/images/multi-image-editing"
+          },
+          {
+            "label": "xAI OpenAPI",
+            "url": "https://docs.x.ai/openapi.json"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "调用 Media2API：替换平台地址、接入 Key 和对外模型 ID。参考模型仅帮助填写参数；图片使用公开 HTTPS 地址或 Base64 Data URI。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/grok/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "1:1",
+              "model": "your-public-image-model",
+              "n": 1,
+              "prompt": "A blue ceramic cup on a wooden table, soft natural light.",
+              "resolution": "1k",
+              "response_format": "b64_json"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "count",
+            "target": "body",
+            "path": [
+              "n"
+            ]
+          },
+          {
+            "source": "resolution",
+            "target": "body",
+            "path": [
+              "resolution"
+            ]
+          },
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ]
+        },
+        "response_note": "响应来自已保存的图片产物。同协议保留供应商非媒体元数据；跨协议按中间态重建本协议响应。"
+      },
+      {
+        "id": "edit",
+        "label": "单图编辑",
+        "description": "调用 Media2API：替换平台地址、接入 Key 和对外模型 ID。参考模型仅帮助填写参数；图片使用公开 HTTPS 地址或 Base64 Data URI。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/grok/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image": {
+                "url": "https://your-image-host.example/reference.png"
+              },
+              "model": "your-public-image-model",
+              "n": 1,
+              "prompt": "Turn the cup blue and preserve the rest of the image.",
+              "resolution": "1k",
+              "response_format": "b64_json"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "count",
+            "target": "body",
+            "path": [
+              "n"
+            ]
+          },
+          {
+            "source": "resolution",
+            "target": "body",
+            "path": [
+              "resolution"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ]
+        },
+        "response_note": "响应来自已保存的图片产物。同协议保留供应商非媒体元数据；跨协议按中间态重建本协议响应。"
+      },
+      {
+        "id": "multi",
+        "label": "多图参考",
+        "description": "调用 Media2API：替换平台地址、接入 Key 和对外模型 ID。参考模型仅帮助填写参数；图片使用公开 HTTPS 地址或 Base64 Data URI。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/grok/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "1:1",
+              "images": [
+                {
+                  "url": "https://your-image-host.example/reference-1.png"
+                },
+                {
+                  "url": "https://your-image-host.example/reference-2.png"
+                }
+              ],
+              "model": "your-public-image-model",
+              "n": 1,
+              "prompt": "Combine the cup in the first image and the table in the second into one photograph.",
+              "resolution": "1k",
+              "response_format": "b64_json"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "count",
+            "target": "body",
+            "path": [
+              "n"
+            ]
+          },
+          {
+            "source": "resolution",
+            "target": "body",
+            "path": [
+              "resolution"
+            ]
+          },
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ]
+        },
+        "response_note": "响应来自已保存的图片产物。同协议保留供应商非媒体元数据；跨协议按中间态重建本协议响应。"
+      }
+    ],
+    "links": [
+      {
+        "label": "xAI 图片生成",
+        "url": "https://docs.x.ai/developers/model-capabilities/images/generation"
+      },
+      {
+        "label": "xAI 单图编辑",
+        "url": "https://docs.x.ai/developers/model-capabilities/images/editing"
+      },
+      {
+        "label": "xAI 多图编辑",
+        "url": "https://docs.x.ai/developers/model-capabilities/images/multi-image-editing"
+      },
+      {
+        "label": "xAI OpenAPI",
+        "url": "https://docs.x.ai/openapi.json"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "同步图片生成与参考图编辑；各协议经统一图片中间态转换。",
+    "audience": "xAI · Grok Images",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "xAI Images JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "同步生图、参考图编辑"
+      },
+      {
+        "name": "用途",
+        "value": "在渠道中选择本插件，将图片中间态编码为供应商请求，再把生成图片交还平台。"
+      },
+      {
+        "name": "接入方式",
+        "value": "平台接收 Key 允许的已启用图片协议格式；下方供应商示例使用上游 Key 和上游模型。平台调用地址见调用文档。"
+      },
+      {
+        "name": "参数支持",
+        "value": "仅转换有对应表达的参数；其余可选字段省略并记录。模型、尺寸和张数是否支持由上游决定；文档选项不构成运行时白名单。"
+      },
+      {
+        "name": "范围",
+        "value": "同步 JSON；同协议扩展进入中间态并还原；跨协议只映射通用字段。SSE 与异步供应商任务尚未接入。"
+      },
+      {
+        "name": "文档核对",
+        "value": "2026-09-27；依据官方接口资料与 SDK，并与当前插件编码实现核对。"
+      },
+      {
+        "name": "Base URL",
+        "value": "https://api.x.ai/v1"
+      },
+      {
+        "name": "编辑编码",
+        "value": "/images/edits 使用 JSON，不能直接照搬 OpenAI 的 multipart 编辑请求。"
+      }
+    ],
+    "models": [
+      {
+        "id": "grok-imagine-image-2.0",
+        "label": "grok-imagine-image-2.0",
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "1:1",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "2:1",
+                "label": "2:1"
+              },
+              {
+                "value": "1:2",
+                "label": "1:2"
+              },
+              {
+                "value": "19.5:9",
+                "label": "19.5:9"
+              },
+              {
+                "value": "9:19.5",
+                "label": "9:19.5"
+              },
+              {
+                "value": "20:9",
+                "label": "20:9"
+              },
+              {
+                "value": "9:20",
+                "label": "9:20"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              },
+              {
+                "value": "5:2",
+                "label": "5:2"
+              }
+            ]
+          },
+          {
+            "id": "resolution",
+            "label": "分辨率",
+            "default": "1k",
+            "options": [
+              {
+                "value": "1k",
+                "label": "1k"
+              },
+              {
+                "value": "2k",
+                "label": "2k"
+              }
+            ]
+          },
+          {
+            "id": "count",
+            "label": "生成张数",
+            "default": "1",
+            "options": [
+              {
+                "value": "1",
+                "label": "1"
+              },
+              {
+                "value": "2",
+                "label": "2"
+              },
+              {
+                "value": "3",
+                "label": "3"
+              },
+              {
+                "value": "4",
+                "label": "4"
+              },
+              {
+                "value": "5",
+                "label": "5"
+              },
+              {
+                "value": "6",
+                "label": "6"
+              },
+              {
+                "value": "7",
+                "label": "7"
+              },
+              {
+                "value": "8",
+                "label": "8"
+              },
+              {
+                "value": "9",
+                "label": "9"
+              },
+              {
+                "value": "10",
+                "label": "10"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "上游分辨率用小写 1k / 2k；平台中间态中的像素会近似映射为比例与分辨率。官方比例选项不表示每个值都存在跨协议对应关系。",
+          "单张参考图编辑时当前插件省略 aspect_ratio，保留 resolution；多图参考按顺序发送并保留比例。",
+          "quality 等选项由同协议扩展保留，跨协议没有对应项时省略。供应商 file_id 素材仍需单独的素材解析支持；示例演示 URL / Base64 参考图。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST /images/generations；拼接概览中的 Base URL。"
+          },
+          {
+            "name": "请求头",
+            "value": "Content-Type: application/json；Authorization: Bearer \u003c供应商 API Key\u003e。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string，上游模型或推理接入点 ID；参考值 {{model}}。渠道模型映射决定实际发送的 ID。"
+          },
+          {
+            "name": "prompt",
+            "value": "必填 string。中间态最后一条 user 消息中的文字按顺序用换行合并；不是把历史对话整体发送给上游。"
+          },
+          {
+            "name": "image / images",
+            "value": "纯文本生成时省略；有参考图时使用“参考图编辑”中的请求结构。"
+          },
+          {
+            "name": "n",
+            "value": "可选 integer，官方 1–10，默认 1；由中间态 exact 张数映射，at_most 省略。"
+          },
+          {
+            "name": "aspect_ratio",
+            "value": "可选 string，官方省略默认 auto；例如 1:1、3:2、16:9。完整参考选项见示例中的宽高比选择器。像素尺寸按平台规则近似映射；单图编辑时本插件省略，多图编辑时保留。"
+          },
+          {
+            "name": "resolution",
+            "value": "可选 string，官方 1k / 2k，默认 1k；注意小写。中间态分辨率档位转为小写，是否被当前上游接受由上游判断。"
+          },
+          {
+            "name": "response_format",
+            "value": "官方 url / b64_json，省略默认 url；插件固定请求 b64_json，返回 data[].b64_json，同时支持回收 data[].url。临时 URL 应及时保存。"
+          },
+          {
+            "name": "参考图数量",
+            "value": "官方多图编辑最多 5 张，按数组顺序引用；单图用 image，多图用 images，示例中不混用这两个字段。"
+          },
+          {
+            "name": "quality / file_id",
+            "value": "官方 2.0 模型有 quality=low/medium/auto，Files API 可提供 file_id；当前基本转换尚未映射这两项。seed、negative_prompt、mask 和输出编码格式也没有当前转换规则，省略。"
+          },
+          {
+            "name": "返回字段",
+            "value": "data[].b64_json 或 data[].url，可能有 revised_prompt 等元数据；图片实际类型按内容识别。平台保存图片，再按调用方协议返回。"
+          },
+          {
+            "name": "错误处理",
+            "value": "400/422 检查参数与模型，401/403 检查 Key，429 为限流；请求已发出后遇到超时、5xx 或不完整结果不会直接重发，以免重复生成。"
+          },
+          {
+            "name": "当前边界",
+            "value": "只做同步基础转换；无法表达的可选字段省略并记录。同协议专属选项保存在中间态扩展中并还原；SSE、异步轮询、取消和蒙版不在本轮范围。"
+          }
+        ],
+        "links": [
+          {
+            "label": "xAI 图片生成",
+            "url": "https://docs.x.ai/developers/model-capabilities/images/generation"
+          },
+          {
+            "label": "xAI 单图编辑",
+            "url": "https://docs.x.ai/developers/model-capabilities/images/editing"
+          },
+          {
+            "label": "xAI 多图编辑",
+            "url": "https://docs.x.ai/developers/model-capabilities/images/multi-image-editing"
+          },
+          {
+            "label": "xAI OpenAPI",
+            "url": "https://docs.x.ai/openapi.json"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST /images/edits；拼接概览中的 Base URL。"
+          },
+          {
+            "name": "请求头",
+            "value": "Content-Type: application/json；Authorization: Bearer \u003c供应商 API Key\u003e。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string，上游模型或推理接入点 ID；参考值 {{model}}。渠道模型映射决定实际发送的 ID。"
+          },
+          {
+            "name": "prompt",
+            "value": "必填 string。中间态最后一条 user 消息中的文字按顺序用换行合并；不是把历史对话整体发送给上游。"
+          },
+          {
+            "name": "参考图",
+            "value": "单图 image: {url: ...}；多图 images: [{url: ...}, ...]，二者择一。url 可为公开图片 URL 或 Base64 Data URI；使用 JSON，不是 multipart。"
+          },
+          {
+            "name": "平台输入",
+            "value": "平台先接收并保存参考图，再读取为 Data URI 发送。示例使用 URL 便于阅读；替换为你自己的可访问图片。蒙版与无法表达的引用不会发送。"
+          },
+          {
+            "name": "n",
+            "value": "可选 integer，官方 1–10，默认 1；由中间态 exact 张数映射，at_most 省略。"
+          },
+          {
+            "name": "aspect_ratio",
+            "value": "可选 string，官方省略默认 auto；例如 1:1、3:2、16:9。完整参考选项见示例中的宽高比选择器。像素尺寸按平台规则近似映射；单图编辑时本插件省略，多图编辑时保留。"
+          },
+          {
+            "name": "resolution",
+            "value": "可选 string，官方 1k / 2k，默认 1k；注意小写。中间态分辨率档位转为小写，是否被当前上游接受由上游判断。"
+          },
+          {
+            "name": "response_format",
+            "value": "官方 url / b64_json，省略默认 url；插件固定请求 b64_json，返回 data[].b64_json，同时支持回收 data[].url。临时 URL 应及时保存。"
+          },
+          {
+            "name": "参考图数量",
+            "value": "官方多图编辑最多 5 张，按数组顺序引用；单图用 image，多图用 images，示例中不混用这两个字段。"
+          },
+          {
+            "name": "quality / file_id",
+            "value": "官方 2.0 模型有 quality=low/medium/auto，Files API 可提供 file_id；当前基本转换尚未映射这两项。seed、negative_prompt、mask 和输出编码格式也没有当前转换规则，省略。"
+          },
+          {
+            "name": "返回字段",
+            "value": "data[].b64_json 或 data[].url，可能有 revised_prompt 等元数据；图片实际类型按内容识别。平台保存图片，再按调用方协议返回。"
+          },
+          {
+            "name": "错误处理",
+            "value": "400/422 检查参数与模型，401/403 检查 Key，429 为限流；请求已发出后遇到超时、5xx 或不完整结果不会直接重发，以免重复生成。"
+          },
+          {
+            "name": "当前边界",
+            "value": "只做同步基础转换；无法表达的可选字段省略并记录。同协议专属选项保存在中间态扩展中并还原；SSE、异步轮询、取消和蒙版不在本轮范围。"
+          }
+        ],
+        "links": [
+          {
+            "label": "xAI 图片生成",
+            "url": "https://docs.x.ai/developers/model-capabilities/images/generation"
+          },
+          {
+            "label": "xAI 单图编辑",
+            "url": "https://docs.x.ai/developers/model-capabilities/images/editing"
+          },
+          {
+            "label": "xAI 多图编辑",
+            "url": "https://docs.x.ai/developers/model-capabilities/images/multi-image-editing"
+          },
+          {
+            "label": "xAI OpenAPI",
+            "url": "https://docs.x.ai/openapi.json"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "直连供应商的同步 HTTP 示例；替换供应商 API Key 与模型。使用 Media2API 时请查看本插件的 Media2API 调用文档，使用平台 Key 与对外模型。",
+        "request": {
+          "endpoint": "https://api.x.ai/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_XAI_API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "1:1",
+              "model": "grok-imagine-image-2.0",
+              "n": 1,
+              "prompt": "A blue ceramic cup on a wooden table, soft natural light.",
+              "resolution": "1k",
+              "response_format": "b64_json"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "count",
+            "target": "body",
+            "path": [
+              "n"
+            ]
+          },
+          {
+            "source": "resolution",
+            "target": "body",
+            "path": [
+              "resolution"
+            ]
+          },
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ]
+        },
+        "response_note": "成功响应的最小示意；Base64 内容已省略，不代表真实生成结果，其他元数据以实际返回为准。"
+      },
+      {
+        "id": "edit",
+        "label": "单图编辑",
+        "description": "直连供应商的同步 HTTP 示例；替换供应商 API Key 与模型。使用 Media2API 时请查看本插件的 Media2API 调用文档，使用平台 Key 与对外模型。 将示例图片 URL 替换为真实公开链接，也可用 data:image/png;base64,\u003c图片数据\u003e；这不是本地文件路径。 此场景忽略宽高比选择，单图编辑不发送 aspect_ratio。",
+        "request": {
+          "endpoint": "https://api.x.ai/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_XAI_API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image": {
+                "url": "https://your-image-host.example/reference.png"
+              },
+              "model": "grok-imagine-image-2.0",
+              "n": 1,
+              "prompt": "Turn the cup blue and preserve the rest of the image.",
+              "resolution": "1k",
+              "response_format": "b64_json"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "count",
+            "target": "body",
+            "path": [
+              "n"
+            ]
+          },
+          {
+            "source": "resolution",
+            "target": "body",
+            "path": [
+              "resolution"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ]
+        },
+        "response_note": "成功响应的最小示意；Base64 内容已省略，不代表真实生成结果，其他元数据以实际返回为准。"
+      },
+      {
+        "id": "multi",
+        "label": "多图参考",
+        "description": "直连供应商的同步 HTTP 示例；替换供应商 API Key 与模型。使用 Media2API 时请查看本插件的 Media2API 调用文档，使用平台 Key 与对外模型。 将示例图片 URL 替换为真实公开链接，也可用 data:image/png;base64,\u003c图片数据\u003e；这不是本地文件路径。",
+        "request": {
+          "endpoint": "https://api.x.ai/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_XAI_API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "1:1",
+              "images": [
+                {
+                  "url": "https://your-image-host.example/reference-1.png"
+                },
+                {
+                  "url": "https://your-image-host.example/reference-2.png"
+                }
+              ],
+              "model": "grok-imagine-image-2.0",
+              "n": 1,
+              "prompt": "Combine the cup in the first image and the table in the second into one photograph.",
+              "resolution": "1k",
+              "response_format": "b64_json"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "count",
+            "target": "body",
+            "path": [
+              "n"
+            ]
+          },
+          {
+            "source": "resolution",
+            "target": "body",
+            "path": [
+              "resolution"
+            ]
+          },
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ]
+          }
+        ],
+        "response": {
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ]
+        },
+        "response_note": "成功响应的最小示意；Base64 内容已省略，不代表真实生成结果，其他元数据以实际返回为准。"
+      }
+    ],
+    "links": [
+      {
+        "label": "xAI 图片生成",
+        "url": "https://docs.x.ai/developers/model-capabilities/images/generation"
+      },
+      {
+        "label": "xAI 单图编辑",
+        "url": "https://docs.x.ai/developers/model-capabilities/images/editing"
+      },
+      {
+        "label": "xAI 多图编辑",
+        "url": "https://docs.x.ai/developers/model-capabilities/images/multi-image-editing"
+      },
+      {
+        "label": "xAI OpenAPI",
+        "url": "https://docs.x.ai/openapi.json"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-e558a55005236d68a5f9149b3d596ea706ce5645c02c385a4a9fa5223f4cd00b",
+    "executor": {
+      "id": "grok-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-e558a55005236d68a5f9149b3d596ea706ce5645c02c385a4a9fa5223f4cd00b",
+    "executor": {
+      "id": "grok-images",
+      "version": "1.0.0"
+    }
+  }
+}

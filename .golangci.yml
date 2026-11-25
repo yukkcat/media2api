@@ -1,0 +1,29 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+  settings:
+    staticcheck:
+      checks:
+        - all
+        # Keep staticcheck's normal package-documentation exclusions.
+        - -ST1000
+        - -ST1003
+        - -ST1020
+        - -ST1021
+        - -ST1022
+        # Domain terms such as Job, Artifact, Provider, and Client Key are
+        # intentionally capitalized throughout user-facing error messages.
+        - -ST1005
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

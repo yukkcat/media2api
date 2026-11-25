@@ -1,0 +1,409 @@
+[
+  {
+    "name": "基础文生图",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "gemini-2.5-flash-image",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "n": 1
+    },
+    "compatible": true,
+    "note": "单图请求可转换；模型由路由选择。"
+  },
+  {
+    "name": "一次生成多张",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "gemini-2.5-flash-image",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "n": 2
+    },
+    "compatible": true,
+    "note": "Gemini 没有对应的成图张数参数；省略 n，不拆分请求，返回实际生成的图片。"
+  },
+  {
+    "name": "方形尺寸 1024×1024",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "gemini-2.5-flash-image",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "size": "1024x1024"
+    },
+    "compatible": true,
+    "note": "平台规则映射为 1:1 + 1K；模型是否接受由上游决定。"
+  },
+  {
+    "name": "横图尺寸 1536×1024",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "gemini-2.5-flash-image",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "size": "1536x1024"
+    },
+    "compatible": true,
+    "note": "中间态保存原尺寸，按平台近似规则转换为 3:2 + 1K；实际成图像素由上游决定。"
+  },
+  {
+    "name": "自动质量",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "gemini-2.5-flash-image",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "quality": "auto"
+    },
+    "compatible": true,
+    "note": "允许供应商自行决定质量。"
+  },
+  {
+    "name": "指定质量等级",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "gemini-2.5-flash-image",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "quality": "high"
+    },
+    "compatible": true,
+    "note": "Gemini 没有对应的质量等级；省略 quality，由上游决定。"
+  },
+  {
+    "name": "透明背景",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "gemini-2.5-flash-image",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "background": "transparent"
+    },
+    "compatible": true,
+    "note": "Gemini 没有对应的背景参数；省略 background，由上游决定。"
+  },
+  {
+    "name": "指定图片编码",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "gemini-2.5-flash-image",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "output_format": "jpeg"
+    },
+    "compatible": true,
+    "note": "Gemini 请求不能指定成图编码；省略 output_format，保留上游实际格式。"
+  },
+  {
+    "name": "返回 URL",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "gemini-2.5-flash-image",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "response_format": "url"
+    },
+    "compatible": true,
+    "note": "这是返回给用户的交付方式，由素材层处理，不冒充 Gemini 上游参数。"
+  },
+  {
+    "name": "OpenAI 专有参数",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "gemini-2.5-flash-image",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "moderation": "low"
+    },
+    "compatible": true,
+    "note": "OpenAI 专有参数无法跨协议表达；省略该扩展并继续调用。"
+  },
+  {
+    "name": "基础文生图",
+    "client_protocol": "GEMINI",
+    "provider_protocol": "OPENAI",
+    "upstream_model": "gpt-image-1",
+    "request": {
+      "contents": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "text": "画一只橘猫"
+            }
+          ]
+        }
+      ],
+      "generationConfig": {
+        "responseModalities": [
+          "IMAGE"
+        ]
+      }
+    },
+    "compatible": true,
+    "note": "单个用户消息、文本在前，可映射为 OpenAI prompt。"
+  },
+  {
+    "name": "多个候选",
+    "client_protocol": "GEMINI",
+    "provider_protocol": "OPENAI",
+    "upstream_model": "gpt-image-1",
+    "request": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "画一只橘猫"
+            }
+          ]
+        }
+      ],
+      "generationConfig": {
+        "candidateCount": 2
+      }
+    },
+    "compatible": true,
+    "note": "candidateCount 不等于 n；省略该候选数，返回实际生成的图片。"
+  },
+  {
+    "name": "方形 1K 预设",
+    "client_protocol": "GEMINI",
+    "provider_protocol": "OPENAI",
+    "upstream_model": "gpt-image-1",
+    "request": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "画一只橘猫"
+            }
+          ]
+        }
+      ],
+      "generationConfig": {
+        "imageConfig": {
+          "aspectRatio": "1:1",
+          "imageSize": "1K"
+        }
+      }
+    },
+    "compatible": true,
+    "note": "映射成 1024×1024，实际模型支持由上游决定。"
+  },
+  {
+    "name": "非方形预设",
+    "client_protocol": "GEMINI",
+    "provider_protocol": "OPENAI",
+    "upstream_model": "gpt-image-1",
+    "request": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "画一只橘猫"
+            }
+          ]
+        }
+      ],
+      "generationConfig": {
+        "imageConfig": {
+          "aspectRatio": "16:9"
+        }
+      }
+    },
+    "compatible": true,
+    "note": "16:9，未指定档位时按平台 1K 换成 1536×864；实际模型支持由上游决定。"
+  },
+  {
+    "name": "历史消息",
+    "client_protocol": "GEMINI",
+    "provider_protocol": "OPENAI",
+    "upstream_model": "gpt-image-1",
+    "request": {
+      "contents": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "text": "画一只猫"
+            }
+          ]
+        },
+        {
+          "role": "model",
+          "parts": [
+            {
+              "text": "已经画好"
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "text": "改成橘色"
+            }
+          ]
+        }
+      ]
+    },
+    "compatible": true,
+    "note": "OpenAI Images 只使用最后一条用户消息，省略历史消息。"
+  },
+  {
+    "name": "系统指令",
+    "client_protocol": "GEMINI",
+    "provider_protocol": "OPENAI",
+    "upstream_model": "gpt-image-1",
+    "request": {
+      "systemInstruction": {
+        "parts": [
+          {
+            "text": "使用水彩风格"
+          }
+        ]
+      },
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "画一只橘猫"
+            }
+          ]
+        }
+      ]
+    },
+    "compatible": true,
+    "note": "OpenAI Images 没有 system 字段；省略系统指令。"
+  },
+  {
+    "name": "Gemini 生成控制",
+    "client_protocol": "GEMINI",
+    "provider_protocol": "OPENAI",
+    "upstream_model": "gpt-image-1",
+    "request": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "画一只橘猫"
+            }
+          ]
+        }
+      ],
+      "generationConfig": {
+        "temperature": 0.5
+      }
+    },
+    "compatible": true,
+    "note": "temperature 等 Gemini 专有控制无法映射；省略该控制。"
+  },
+  {
+    "name": "思考签名",
+    "client_protocol": "GEMINI",
+    "provider_protocol": "OPENAI",
+    "upstream_model": "gpt-image-1",
+    "request": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "画一只橘猫",
+              "thoughtSignature": "c2lnbmF0dXJl"
+            }
+          ]
+        }
+      ]
+    },
+    "compatible": true,
+    "note": "OpenAI Images 不消费 thoughtSignature；省略该 part 元数据。"
+  },
+  {
+    "name": "尺寸 3072x2048",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "relay-image-alias",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "size": "3072x2048"
+    },
+    "compatible": true,
+    "note": "平台近似转换为 3:2 + 2K，不依赖上游模型名称。"
+  },
+  {
+    "name": "尺寸 1024x1536",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "relay-image-alias",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "size": "1024x1536"
+    },
+    "compatible": true,
+    "note": "平台近似转换为 2:3 + 1K，不依赖上游模型名称。"
+  },
+  {
+    "name": "尺寸 1200x800",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "relay-image-alias",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "size": "1200x800"
+    },
+    "compatible": true,
+    "note": "平台近似转换为 3:2 + 1K，不依赖上游模型名称。"
+  },
+  {
+    "name": "尺寸 4096x4096",
+    "client_protocol": "OPENAI",
+    "provider_protocol": "GEMINI",
+    "upstream_model": "relay-image-alias",
+    "request": {
+      "model": "image-demo",
+      "prompt": "画一只橘猫",
+      "size": "4096x4096"
+    },
+    "compatible": true,
+    "note": "平台近似转换为 1:1 + 4K，不依赖上游模型名称。"
+  },
+  {
+    "name": "横图 3:2 + 2K",
+    "client_protocol": "GEMINI",
+    "provider_protocol": "OPENAI",
+    "upstream_model": "relay-image-alias",
+    "request": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "画一只橘猫"
+            }
+          ]
+        }
+      ],
+      "generationConfig": {
+        "imageConfig": {
+          "aspectRatio": "3:2",
+          "imageSize": "2K"
+        }
+      }
+    },
+    "compatible": true,
+    "note": "平台优选尺寸为 3072×2048；这不是 OpenAI 模型的支持保证。"
+  }
+]

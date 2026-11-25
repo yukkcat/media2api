@@ -1,0 +1,612 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "jimeng-images",
+  "name": "即梦 API",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "submit",
+    "summary": "字节跳动即梦官方图片接口；签名提交与查询，共用图片中间态。",
+    "audience": "即梦 API",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "即梦视觉服务任务 JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、参考图编辑、提交与查询"
+      },
+      {
+        "name": "厂商与模型",
+        "value": "字节跳动。即梦是产品，Seedream 是模型系列，生图能力存在同源关系；即梦 API 与方舟 Seedream 的鉴权和任务接口不同，分别适配。"
+      },
+      {
+        "name": "地址与凭据",
+        "value": "使用允许即梦格式的平台 Key（Bearer），无须提供上游 AK/SK。req_key 填平台对外模型，渠道映射填写实际 req_key。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://visual.volcengineapi.com"
+      },
+      {
+        "name": "转换",
+        "value": "提示词、参考图、宽高／面积、种子和单图约束进入统一中间态；scale、min_ratio、max_ratio 等专属参数同协议还原。跨协议无对应项则省略并记录。模型参数范围由上游决定。"
+      },
+      {
+        "name": "参考图",
+        "value": "平台先保存输入素材，再向即梦发送一小时有效的签名访问地址；图生图渠道需要可被上游访问的签名对象存储，不能用本地文件地址。"
+      },
+      {
+        "name": "结果与交付",
+        "value": "后台轮询保存最终图片。客户端查询默认返回 binary_data_base64；req_json.return_url=true 返回平台图片地址，需要签名对象存储。"
+      },
+      {
+        "name": "当前范围",
+        "value": "图片 4.0 文生图、参考图编辑、提交／查询。未接回调、查询时的水印／隐式标识修改、视频、SSE 或远程取消；当前接口只有提交和查询操作，平台不会伪造取消请求。回调参数和无法应用的查询选项省略；查询省略项在 X-Media2API-Omitted-Fields 返回。"
+      },
+      {
+        "name": "恢复与测试",
+        "value": "已知 task_id 可继续查询；提交结果丢失且无 task_id 时进入核对，不自动重复提交。仅模拟上游验证，尚未真实供应商验收。"
+      }
+    ],
+    "models": [
+      {
+        "id": "t2i_v40_jimeng",
+        "label": "即梦图片 4.0",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "2048x2048",
+            "options": [
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "参考服务标识；是否开通及参数支持由上游决定。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "submit",
+        "label": "提交图片任务",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/jimeng/v1/?Action=CVSync2AsyncSubmitTask\u0026Version=2022-08-31"
+          },
+          {
+            "name": "鉴权",
+            "value": "使用允许即梦格式的平台 Key（Bearer），无须提供上游 AK/SK。req_key 填平台对外模型，渠道映射填写实际 req_key。"
+          },
+          {
+            "name": "req_key",
+            "value": "必填服务标识；平台调用填写对外模型名，路由转换为渠道 req_key。"
+          },
+          {
+            "name": "prompt / image_urls",
+            "value": "提示词及可选参考图 URL 数组；平台入口也接受 Data URI 图片，由平台保存为素材。"
+          },
+          {
+            "name": "width / height / size",
+            "value": "width 与 height 为像素宽高；size 是像素面积整数（如 4194304），不是 OpenAI size 字符串。宽高同时存在时优先；面积单独输入时跨协议近似为分辨率档位，不强加正方形比例。"
+          },
+          {
+            "name": "force_single",
+            "value": "true 强制一张。false 或省略时保留官方组图语义，按最多 15 张冻结额度；跨协议只可精确映射单张，其他数量省略，不伪造精确张数。"
+          },
+          {
+            "name": "seed / scale / min_ratio / max_ratio",
+            "value": "seed 进入中间态种子；其他选项保留在即梦扩展，同协议保留 false、0 和未来字段。"
+          }
+        ],
+        "links": [
+          {
+            "label": "即梦图片 4.0 官方接口",
+            "url": "https://www.volcengine.com/docs/85621/1863351"
+          },
+          {
+            "label": "火山引擎官方签名示例",
+            "url": "https://github.com/volcengine/volc-openapi-demos/blob/main/signature/python/sign.py"
+          }
+        ]
+      },
+      {
+        "id": "poll",
+        "label": "查询图片结果",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/jimeng/v1/?Action=CVSync2AsyncGetResult\u0026Version=2022-08-31"
+          },
+          {
+            "name": "req_key / task_id",
+            "value": "必填；使用提交时的模型标识和返回 task_id。平台 task_id 与供应商 task_id 分开，不能混用。"
+          },
+          {
+            "name": "req_json",
+            "value": "可选 JSON 字符串，如 {\"return_url\":true}；平台查询只应用交付格式，水印及其他可选参数省略并返回响应头提示。"
+          },
+          {
+            "name": "状态",
+            "value": "code=10000 后读取 data.status：in_queue、generating、done、not_found。code 非 10000 代表错误，不能仅按 done 判断成功。"
+          }
+        ],
+        "links": [
+          {
+            "label": "即梦图片 4.0 官方接口",
+            "url": "https://www.volcengine.com/docs/85621/1863351"
+          },
+          {
+            "label": "火山引擎官方签名示例",
+            "url": "https://github.com/volcengine/volc-openapi-demos/blob/main/signature/python/sign.py"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "edit",
+        "label": "提交参考图编辑",
+        "description": "替换平台地址、Key 与对外模型。提交返回平台 task_id，使用同一 Key 和 req_key 查询；上游可以选择任何已接入的图片协议。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/jimeng/v1/?Action=CVSync2AsyncSubmitTask\u0026Version=2022-08-31",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "force_single": true,
+              "height": 2048,
+              "image_urls": [
+                "https://your-image-host.example/reference.png"
+              ],
+              "prompt": "将参考图变成水彩插画",
+              "req_key": "your-public-image-model",
+              "width": 2048
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "width"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "height"
+            ]
+          }
+        ],
+        "response": {
+          "code": 10000,
+          "data": {
+            "task_id": "RETURNED_TASK_ID"
+          },
+          "message": "Success"
+        },
+        "response_note": "使用与文生图相同的提交和查询流程。参考图由平台接管为素材；即梦渠道发送临时签名地址。"
+      },
+      {
+        "id": "submit",
+        "label": "提交文生图",
+        "description": "替换平台地址、Key 与对外模型。提交返回平台 task_id，使用同一 Key 和 req_key 查询；上游可以选择任何已接入的图片协议。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/jimeng/v1/?Action=CVSync2AsyncSubmitTask\u0026Version=2022-08-31",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "force_single": true,
+              "height": 2048,
+              "prompt": "一只蓝色陶瓷杯",
+              "req_key": "your-public-image-model",
+              "width": 2048
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "width"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "height"
+            ]
+          }
+        ],
+        "response": {
+          "code": 10000,
+          "data": {
+            "task_id": "RETURNED_TASK_ID"
+          },
+          "message": "Success"
+        },
+        "response_note": "保存 task_id，随后查询。平台任务 ID 不暴露供应商任务 ID。"
+      },
+      {
+        "id": "poll",
+        "label": "查询结果",
+        "description": "替换平台地址、Key 与对外模型。提交返回平台 task_id，使用同一 Key 和 req_key 查询；上游可以选择任何已接入的图片协议。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/jimeng/v1/?Action=CVSync2AsyncGetResult\u0026Version=2022-08-31",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "req_json": "{\"return_url\":true}",
+              "req_key": "your-public-image-model",
+              "task_id": "RETURNED_TASK_ID"
+            }
+          }
+        },
+        "response": {
+          "code": 10000,
+          "data": {
+            "image_urls": [
+              "https://image-host.example/result.png"
+            ],
+            "status": "done"
+          },
+          "message": "Success"
+        },
+        "response_note": "图片由平台保存后交付；处理中返回 in_queue 或 generating，稍后重查。"
+      }
+    ],
+    "links": [
+      {
+        "label": "即梦图片 4.0 官方接口",
+        "url": "https://www.volcengine.com/docs/85621/1863351"
+      },
+      {
+        "label": "火山引擎官方签名示例",
+        "url": "https://github.com/volcengine/volc-openapi-demos/blob/main/signature/python/sign.py"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "submit",
+    "summary": "字节跳动即梦官方图片接口；签名提交与查询，共用图片中间态。",
+    "audience": "即梦 API",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "即梦视觉服务任务 JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、参考图编辑、提交与查询"
+      },
+      {
+        "name": "厂商与模型",
+        "value": "字节跳动。即梦是产品，Seedream 是模型系列，生图能力存在同源关系；即梦 API 与方舟 Seedream 的鉴权和任务接口不同，分别适配。"
+      },
+      {
+        "name": "地址与凭据",
+        "value": "上游凭据填写 JSON：{\"access_key_id\":\"你的 AK\",\"secret_access_key\":\"你的 SK\"}；临时凭据可加 session_token。平台按请求实时签名，Region=cn-north-1，Service=cv。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://visual.volcengineapi.com"
+      },
+      {
+        "name": "转换",
+        "value": "提示词、参考图、宽高／面积、种子和单图约束进入统一中间态；scale、min_ratio、max_ratio 等专属参数同协议还原。跨协议无对应项则省略并记录。模型参数范围由上游决定。"
+      },
+      {
+        "name": "参考图",
+        "value": "平台先保存输入素材，再向即梦发送一小时有效的签名访问地址；图生图渠道需要可被上游访问的签名对象存储，不能用本地文件地址。"
+      },
+      {
+        "name": "结果与交付",
+        "value": "后台轮询保存最终图片。客户端查询默认返回 binary_data_base64；req_json.return_url=true 返回平台图片地址，需要签名对象存储。"
+      },
+      {
+        "name": "当前范围",
+        "value": "图片 4.0 文生图、参考图编辑、提交／查询。未接回调、查询时的水印／隐式标识修改、视频、SSE 或远程取消；当前接口只有提交和查询操作，平台不会伪造取消请求。回调参数和无法应用的查询选项省略；查询省略项在 X-Media2API-Omitted-Fields 返回。"
+      },
+      {
+        "name": "恢复与测试",
+        "value": "已知 task_id 可继续查询；提交结果丢失且无 task_id 时进入核对，不自动重复提交。仅模拟上游验证，尚未真实供应商验收。"
+      }
+    ],
+    "models": [
+      {
+        "id": "t2i_v40_jimeng",
+        "label": "即梦图片 4.0",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "2048x2048",
+            "options": [
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              }
+            ],
+            "dimensions": true,
+            "help": "可自定义像素宽高；实际支持范围由所选模型决定。"
+          }
+        ],
+        "notes": [
+          "参考服务标识；是否开通及参数支持由上游决定。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "submit",
+        "label": "提交图片任务",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://visual.volcengineapi.com/?Action=CVSync2AsyncSubmitTask\u0026Version=2022-08-31"
+          },
+          {
+            "name": "鉴权",
+            "value": "上游凭据填写 JSON：{\"access_key_id\":\"你的 AK\",\"secret_access_key\":\"你的 SK\"}；临时凭据可加 session_token。平台按请求实时签名，Region=cn-north-1，Service=cv。"
+          },
+          {
+            "name": "req_key",
+            "value": "必填服务标识；平台调用填写对外模型名，路由转换为渠道 req_key。"
+          },
+          {
+            "name": "prompt / image_urls",
+            "value": "提示词及可选参考图 URL 数组；平台入口也接受 Data URI 图片，由平台保存为素材。"
+          },
+          {
+            "name": "width / height / size",
+            "value": "width 与 height 为像素宽高；size 是像素面积整数（如 4194304），不是 OpenAI size 字符串。宽高同时存在时优先；面积单独输入时跨协议近似为分辨率档位，不强加正方形比例。"
+          },
+          {
+            "name": "force_single",
+            "value": "true 强制一张。false 或省略时保留官方组图语义，按最多 15 张冻结额度；跨协议只可精确映射单张，其他数量省略，不伪造精确张数。"
+          },
+          {
+            "name": "seed / scale / min_ratio / max_ratio",
+            "value": "seed 进入中间态种子；其他选项保留在即梦扩展，同协议保留 false、0 和未来字段。"
+          }
+        ],
+        "links": [
+          {
+            "label": "即梦图片 4.0 官方接口",
+            "url": "https://www.volcengine.com/docs/85621/1863351"
+          },
+          {
+            "label": "火山引擎官方签名示例",
+            "url": "https://github.com/volcengine/volc-openapi-demos/blob/main/signature/python/sign.py"
+          }
+        ]
+      },
+      {
+        "id": "poll",
+        "label": "查询图片结果",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://visual.volcengineapi.com/?Action=CVSync2AsyncGetResult\u0026Version=2022-08-31"
+          },
+          {
+            "name": "req_key / task_id",
+            "value": "必填；使用提交时的模型标识和返回 task_id。平台 task_id 与供应商 task_id 分开，不能混用。"
+          },
+          {
+            "name": "req_json",
+            "value": "可选 JSON 字符串，如 {\"return_url\":true}；平台查询只应用交付格式，水印及其他可选参数省略并返回响应头提示。"
+          },
+          {
+            "name": "状态",
+            "value": "code=10000 后读取 data.status：in_queue、generating、done、not_found。code 非 10000 代表错误，不能仅按 done 判断成功。"
+          }
+        ],
+        "links": [
+          {
+            "label": "即梦图片 4.0 官方接口",
+            "url": "https://www.volcengine.com/docs/85621/1863351"
+          },
+          {
+            "label": "火山引擎官方签名示例",
+            "url": "https://github.com/volcengine/volc-openapi-demos/blob/main/signature/python/sign.py"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "edit",
+        "label": "提交参考图编辑",
+        "description": "供应商格式示例。签名、时间戳、Body 哈希必须用官方 SDK 或签名算法实时计算；示例占位签名不能直接调用。",
+        "request": {
+          "endpoint": "https://visual.volcengineapi.com/?Action=CVSync2AsyncSubmitTask\u0026Version=2022-08-31",
+          "headers": {
+            "Authorization": "HMAC-SHA256 Credential=YOUR_ACCESS_KEY_ID/DATE/cn-north-1/cv/request, SignedHeaders=content-type;host;x-content-sha256;x-date, Signature=COMPUTED_SIGNATURE",
+            "Content-Type": "application/json",
+            "X-Content-Sha256": "COMPUTED_BODY_SHA256",
+            "X-Date": "COMPUTED_UTC_TIMESTAMP"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "force_single": true,
+              "height": 2048,
+              "image_urls": [
+                "https://your-image-host.example/reference.png"
+              ],
+              "prompt": "将参考图变成水彩插画",
+              "req_key": "t2i_v40_jimeng",
+              "width": 2048
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "width"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "height"
+            ]
+          }
+        ],
+        "response": {
+          "code": 10000,
+          "data": {
+            "task_id": "RETURNED_TASK_ID"
+          },
+          "message": "Success"
+        },
+        "response_note": "使用与文生图相同的提交和查询流程。参考图由平台接管为素材；即梦渠道发送临时签名地址。"
+      },
+      {
+        "id": "submit",
+        "label": "提交文生图",
+        "description": "供应商格式示例。签名、时间戳、Body 哈希必须用官方 SDK 或签名算法实时计算；示例占位签名不能直接调用。",
+        "request": {
+          "endpoint": "https://visual.volcengineapi.com/?Action=CVSync2AsyncSubmitTask\u0026Version=2022-08-31",
+          "headers": {
+            "Authorization": "HMAC-SHA256 Credential=YOUR_ACCESS_KEY_ID/DATE/cn-north-1/cv/request, SignedHeaders=content-type;host;x-content-sha256;x-date, Signature=COMPUTED_SIGNATURE",
+            "Content-Type": "application/json",
+            "X-Content-Sha256": "COMPUTED_BODY_SHA256",
+            "X-Date": "COMPUTED_UTC_TIMESTAMP"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "force_single": true,
+              "height": 2048,
+              "prompt": "一只蓝色陶瓷杯",
+              "req_key": "t2i_v40_jimeng",
+              "width": 2048
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "width"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "height"
+            ]
+          }
+        ],
+        "response": {
+          "code": 10000,
+          "data": {
+            "task_id": "RETURNED_TASK_ID"
+          },
+          "message": "Success"
+        },
+        "response_note": "保存 task_id，随后查询。平台任务 ID 不暴露供应商任务 ID。"
+      },
+      {
+        "id": "poll",
+        "label": "查询结果",
+        "description": "供应商格式示例。签名、时间戳、Body 哈希必须用官方 SDK 或签名算法实时计算；示例占位签名不能直接调用。",
+        "request": {
+          "endpoint": "https://visual.volcengineapi.com/?Action=CVSync2AsyncGetResult\u0026Version=2022-08-31",
+          "headers": {
+            "Authorization": "HMAC-SHA256 Credential=YOUR_ACCESS_KEY_ID/DATE/cn-north-1/cv/request, SignedHeaders=content-type;host;x-content-sha256;x-date, Signature=COMPUTED_SIGNATURE",
+            "Content-Type": "application/json",
+            "X-Content-Sha256": "COMPUTED_BODY_SHA256",
+            "X-Date": "COMPUTED_UTC_TIMESTAMP"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "req_json": "{\"return_url\":true}",
+              "req_key": "t2i_v40_jimeng",
+              "task_id": "RETURNED_TASK_ID"
+            }
+          }
+        },
+        "response": {
+          "code": 10000,
+          "data": {
+            "image_urls": [
+              "https://image-host.example/result.png"
+            ],
+            "status": "done"
+          },
+          "message": "Success"
+        },
+        "response_note": "图片由平台保存后交付；处理中返回 in_queue 或 generating，稍后重查。"
+      }
+    ],
+    "links": [
+      {
+        "label": "即梦图片 4.0 官方接口",
+        "url": "https://www.volcengine.com/docs/85621/1863351"
+      },
+      {
+        "label": "火山引擎官方签名示例",
+        "url": "https://github.com/volcengine/volc-openapi-demos/blob/main/signature/python/sign.py"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-d8d04d5a6533f7ac67639c480bacbe4cb3e90366be65b87bcfe7fd7365f3bd8b",
+    "executor": {
+      "id": "jimeng-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-d8d04d5a6533f7ac67639c480bacbe4cb3e90366be65b87bcfe7fd7365f3bd8b",
+    "executor": {
+      "id": "jimeng-images",
+      "version": "1.0.0"
+    }
+  }
+}

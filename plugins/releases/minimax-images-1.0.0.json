@@ -1,0 +1,660 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "minimax-images",
+  "name": "MiniMax Images",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "官方图片格式经统一中间态转换；渠道与接入 Key 独立选择协议。",
+    "audience": "Media2API · MiniMax Images",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "MiniMax image_generation JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "文生图、人物参考图"
+      },
+      {
+        "name": "转换规则",
+        "value": "提示词、数量、尺寸、种子等有对应字段时转换。同协议参数保存在中间态扩展并还原；跨协议无对应项则省略并记录。模型与参数范围由上游判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "Key 允许调用格式，渠道独立选择上游插件；同协议和跨协议均经过中间态，最终返回已保存的图片。"
+      },
+      {
+        "name": "验证范围",
+        "value": "2026-09-28 核对官方文档；模拟接口验证，尚未真实上游联调。未接 SSE、视频、回调或远程取消。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://api.minimax.io/v1"
+      },
+      {
+        "name": "平台调用",
+        "value": "模型名使用平台对外模型。原生格式保留；厂商签名替换为平台 Key。查询必须使用提交时同一 Key 和协议；返回平台任务 ID，不暴露上游任务 ID。"
+      }
+    ],
+    "models": [
+      {
+        "id": "image-01",
+        "label": "image-01",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              }
+            ],
+            "dimensions": true,
+            "help": "宽高比选择“使用像素宽高”时生效；选择具体比例时，上游以比例为准。"
+          },
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用像素宽高"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              }
+            ],
+            "help": "使用像素宽高时省略 aspect_ratio；选择具体比例时，比例优先于宽高。"
+          }
+        ],
+        "notes": [
+          "参考模型用于示例，不代表真实账号验收，也不限制其他上游模型。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://your-media2api.example.com/protocols/minimax/v1/image_generation"
+          },
+          {
+            "name": "model / prompt",
+            "value": "模型与提示词；参考模型 image-01。"
+          },
+          {
+            "name": "aspect_ratio / width / height",
+            "value": "比例或整数宽高。同时提供时 aspect_ratio 优先；跨协议先按此优先级进入中间态，再编码目标尺寸。官方宽高参考范围 512–2048、8 的倍数，由上游判断是否接受。"
+          },
+          {
+            "name": "n / seed",
+            "value": "张数与种子；官方当前 n 为 1–9。进入中间态通用字段，平台不拆分多次请求。"
+          },
+          {
+            "name": "prompt_optimizer",
+            "value": "是否优化提示词，boolean；false 同样保留，仅同协议还原。"
+          },
+          {
+            "name": "response_format",
+            "value": "url 或 base64（不是 b64_json）；分别返回 data.image_urls 或 data.image_base64。平台从保存的图片按调用方选择交付。"
+          },
+          {
+            "name": "base_resp / metadata / id",
+            "value": "base_resp.status_code=0 才是业务成功；metadata 描述成功与失败图片数，id 为跟踪 ID。人物参考图使用同一接口的 subject_reference，见下方示例。"
+          }
+        ],
+        "links": [
+          {
+            "label": "MiniMax 官方图片生成",
+            "url": "https://platform.minimax.io/docs/api-reference/image-generation-t2i"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "人物参考图",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://your-media2api.example.com/protocols/minimax/v1/image_generation，与文生图共用地址。"
+          },
+          {
+            "name": "subject_reference[]",
+            "value": "每项含 type 和 image_file；当前 type=character（人物），image_file 为图片 URL 或 Data URL。平台将图片保存为素材，专属非媒体选项进入中间态扩展。"
+          },
+          {
+            "name": "转换范围",
+            "value": "其他协议的源图可转换为人物参考；不代表支持任意像素编辑或蒙版修复。跨协议只转换参考图和公共字段，支持能力由上游决定。"
+          }
+        ],
+        "links": [
+          {
+            "label": "MiniMax 官方人物参考图",
+            "url": "https://platform.minimax.io/docs/api-reference/image-generation-i2i"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换示例地址、模型与凭据。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/minimax/v1/image_generation",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "1:1",
+              "height": 1024,
+              "model": "image-pro",
+              "n": 1,
+              "prompt": "一只蓝色陶瓷杯",
+              "prompt_optimizer": false,
+              "response_format": "url",
+              "width": 1024
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "width"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "height"
+            ]
+          },
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "base_resp": {
+            "status_code": 0,
+            "status_msg": "success"
+          },
+          "data": {
+            "image_urls": [
+              "https://image-host.example/result.png"
+            ]
+          },
+          "metadata": {
+            "failed_count": 0,
+            "success_count": 1
+          }
+        },
+        "response_note": "图片由平台保存后按请求格式交付；同协议保留非媒体元数据。"
+      },
+      {
+        "id": "edit",
+        "label": "人物参考图",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/minimax/v1/image_generation",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "3:2",
+              "height": 1024,
+              "model": "image-pro",
+              "n": 1,
+              "prompt": "人物坐在图书馆窗边",
+              "subject_reference": [
+                {
+                  "image_file": "https://your-image-host.example/portrait.png",
+                  "type": "character"
+                }
+              ],
+              "width": 1024
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "width"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "height"
+            ]
+          },
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "base_resp": {
+            "status_code": 0,
+            "status_msg": "success"
+          },
+          "data": {
+            "image_urls": [
+              "https://image-host.example/result.png"
+            ]
+          },
+          "metadata": {
+            "failed_count": 0,
+            "success_count": 1
+          }
+        },
+        "response_note": "人物图先保存到平台素材；同协议保留 type 和其他非媒体选项，再用已保存的图调用上游。"
+      }
+    ],
+    "links": [
+      {
+        "label": "MiniMax 官方图片生成",
+        "url": "https://platform.minimax.io/docs/api-reference/image-generation-t2i"
+      },
+      {
+        "label": "MiniMax 官方人物参考图",
+        "url": "https://platform.minimax.io/docs/api-reference/image-generation-i2i"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "官方图片格式经统一中间态转换；渠道与接入 Key 独立选择协议。",
+    "audience": "MiniMax Images",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "MiniMax image_generation JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "文生图、人物参考图"
+      },
+      {
+        "name": "转换规则",
+        "value": "提示词、数量、尺寸、种子等有对应字段时转换。同协议参数保存在中间态扩展并还原；跨协议无对应项则省略并记录。模型与参数范围由上游判断。"
+      },
+      {
+        "name": "接入 Key",
+        "value": "Key 允许调用格式，渠道独立选择上游插件；同协议和跨协议均经过中间态，最终返回已保存的图片。"
+      },
+      {
+        "name": "验证范围",
+        "value": "2026-09-28 核对官方文档；模拟接口验证，尚未真实上游联调。未接 SSE、视频、回调或远程取消。"
+      },
+      {
+        "name": "渠道 Base URL",
+        "value": "https://api.minimax.io/v1"
+      }
+    ],
+    "models": [
+      {
+        "id": "image-01",
+        "label": "image-01",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              }
+            ],
+            "dimensions": true,
+            "help": "宽高比选择“使用像素宽高”时生效；选择具体比例时，上游以比例为准。"
+          },
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用像素宽高"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              }
+            ],
+            "help": "使用像素宽高时省略 aspect_ratio；选择具体比例时，比例优先于宽高。"
+          }
+        ],
+        "notes": [
+          "参考模型用于示例，不代表真实账号验收，也不限制其他上游模型。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST https://api.minimax.io/v1/image_generation"
+          },
+          {
+            "name": "model / prompt",
+            "value": "模型与提示词；参考模型 image-01。"
+          },
+          {
+            "name": "aspect_ratio / width / height",
+            "value": "比例或整数宽高。同时提供时 aspect_ratio 优先；跨协议先按此优先级进入中间态，再编码目标尺寸。官方宽高参考范围 512–2048、8 的倍数，由上游判断是否接受。"
+          },
+          {
+            "name": "n / seed",
+            "value": "张数与种子；官方当前 n 为 1–9。进入中间态通用字段，平台不拆分多次请求。"
+          },
+          {
+            "name": "prompt_optimizer",
+            "value": "是否优化提示词，boolean；false 同样保留，仅同协议还原。"
+          },
+          {
+            "name": "response_format",
+            "value": "url 或 base64（不是 b64_json）；分别返回 data.image_urls 或 data.image_base64。平台从保存的图片按调用方选择交付。"
+          },
+          {
+            "name": "base_resp / metadata / id",
+            "value": "base_resp.status_code=0 才是业务成功；metadata 描述成功与失败图片数，id 为跟踪 ID。人物参考图使用同一接口的 subject_reference，见下方示例。"
+          }
+        ],
+        "links": [
+          {
+            "label": "MiniMax 官方图片生成",
+            "url": "https://platform.minimax.io/docs/api-reference/image-generation-t2i"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "人物参考图",
+        "fields": [
+          {
+            "name": "接口",
+            "value": "POST https://api.minimax.io/v1/image_generation，与文生图共用地址。"
+          },
+          {
+            "name": "subject_reference[]",
+            "value": "每项含 type 和 image_file；当前 type=character（人物），image_file 为图片 URL 或 Data URL。平台将图片保存为素材，专属非媒体选项进入中间态扩展。"
+          },
+          {
+            "name": "转换范围",
+            "value": "其他协议的源图可转换为人物参考；不代表支持任意像素编辑或蒙版修复。跨协议只转换参考图和公共字段，支持能力由上游决定。"
+          }
+        ],
+        "links": [
+          {
+            "label": "MiniMax 官方人物参考图",
+            "url": "https://platform.minimax.io/docs/api-reference/image-generation-i2i"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "替换示例地址、模型与凭据。",
+        "request": {
+          "endpoint": "https://api.minimax.io/v1/image_generation",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "1:1",
+              "height": 1024,
+              "model": "image-01",
+              "n": 1,
+              "prompt": "一只蓝色陶瓷杯",
+              "prompt_optimizer": false,
+              "response_format": "url",
+              "width": 1024
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "width"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "height"
+            ]
+          },
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "base_resp": {
+            "status_code": 0,
+            "status_msg": "success"
+          },
+          "data": {
+            "image_urls": [
+              "https://image-host.example/result.png"
+            ]
+          },
+          "metadata": {
+            "failed_count": 0,
+            "success_count": 1
+          }
+        },
+        "response_note": "图片由平台保存后按请求格式交付；同协议保留非媒体元数据。"
+      },
+      {
+        "id": "edit",
+        "label": "人物参考图",
+        "request": {
+          "endpoint": "https://api.minimax.io/v1/image_generation",
+          "headers": {
+            "Accept": "application/json",
+            "Authorization": "Bearer YOUR_PROVIDER_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "3:2",
+              "height": 1024,
+              "model": "image-01",
+              "n": 1,
+              "prompt": "人物坐在图书馆窗边",
+              "subject_reference": [
+                {
+                  "image_file": "https://your-image-host.example/portrait.png",
+                  "type": "character"
+                }
+              ],
+              "width": 1024
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "transform": "width",
+            "target": "body",
+            "path": [
+              "width"
+            ]
+          },
+          {
+            "source": "size",
+            "transform": "height",
+            "target": "body",
+            "path": [
+              "height"
+            ]
+          },
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "base_resp": {
+            "status_code": 0,
+            "status_msg": "success"
+          },
+          "data": {
+            "image_urls": [
+              "https://image-host.example/result.png"
+            ]
+          },
+          "metadata": {
+            "failed_count": 0,
+            "success_count": 1
+          }
+        },
+        "response_note": "人物图先保存到平台素材；同协议保留 type 和其他非媒体选项，再用已保存的图调用上游。"
+      }
+    ],
+    "links": [
+      {
+        "label": "MiniMax 官方图片生成",
+        "url": "https://platform.minimax.io/docs/api-reference/image-generation-t2i"
+      },
+      {
+        "label": "MiniMax 官方人物参考图",
+        "url": "https://platform.minimax.io/docs/api-reference/image-generation-i2i"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-1e87de80acd057bbe43410e3ddac64910f6118b41dff2a7e5ddc8adf6ea66a9b",
+    "executor": {
+      "id": "minimax-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-1e87de80acd057bbe43410e3ddac64910f6118b41dff2a7e5ddc8adf6ea66a9b",
+    "executor": {
+      "id": "minimax-images",
+      "version": "1.0.0"
+    }
+  }
+}

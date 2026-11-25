@@ -1,0 +1,1169 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "qwen-images",
+  "name": "千问 · OpenAI 兼容",
+  "author": "Media2API",
+  "version": "1.0.0",
+  "description": "Image protocols through the shared image contract",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "使用本协议调用 Media2API，经统一图片中间态转换到渠道所选协议。",
+    "audience": "阿里云百炼 · 千问 OpenAI 兼容接口",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "OpenAI 兼容 Images JSON（千问扩展）"
+      },
+      {
+        "name": "已接入",
+        "value": "同步生图、参考图编辑"
+      },
+      {
+        "name": "调用地址",
+        "value": "https://your-media2api.example.com/protocols/qwen/v1"
+      },
+      {
+        "name": "接入 Key",
+        "value": "创建或编辑 Key 时允许本格式；使用平台 Key 和对外模型 ID。渠道独立选择实际供应商协议。"
+      },
+      {
+        "name": "转换规则",
+        "value": "所有请求进入同一图片中间态。通用字段跨协议转换；本协议扩展保存在中间态，调用同协议时还原，其他协议无对应字段时省略。"
+      },
+      {
+        "name": "范围",
+        "value": "同步图片生成、参考图编辑；SSE 和异步供应商任务尚未接入。使用 URL 或 Base64 Data URI 输入，输出支持 url / b64_json。"
+      },
+      {
+        "name": "千问接口",
+        "value": "此入口采用 OpenAI 兼容的千问 Images 格式，支持千问扩展参数。DashScope 原生格式请选“千问 · DashScope 原生”；不要向本地址发送 input.messages + parameters。"
+      }
+    ],
+    "models": [
+      {
+        "id": "qwen-image-3.0-pro",
+        "label": "qwen-image-3.0-pro",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536x1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024x1536"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "count",
+            "label": "生成张数",
+            "default": "1",
+            "options": [
+              {
+                "value": "1",
+                "label": "1"
+              },
+              {
+                "value": "2",
+                "label": "2"
+              },
+              {
+                "value": "3",
+                "label": "3"
+              },
+              {
+                "value": "4",
+                "label": "4"
+              },
+              {
+                "value": "5",
+                "label": "5"
+              },
+              {
+                "value": "6",
+                "label": "6"
+              }
+            ]
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "42",
+                "label": "42"
+              },
+              {
+                "value": "123456",
+                "label": "123456"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "size 使用字母 x；官方总像素参考范围 512×512–2048×2048，宽高比 1:8–8:1。选项列举常用尺寸，不表示只能使用这些值。",
+          "编辑时参考图为 1–3 张；模型、API Key 与区域必须对应。示例域名中的 YOUR_WORKSPACE_ID 必须替换。"
+        ]
+      },
+      {
+        "id": "qwen-image-3.0",
+        "label": "qwen-image-3.0",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536x1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024x1536"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "count",
+            "label": "生成张数",
+            "default": "1",
+            "options": [
+              {
+                "value": "1",
+                "label": "1"
+              },
+              {
+                "value": "2",
+                "label": "2"
+              },
+              {
+                "value": "3",
+                "label": "3"
+              },
+              {
+                "value": "4",
+                "label": "4"
+              },
+              {
+                "value": "5",
+                "label": "5"
+              },
+              {
+                "value": "6",
+                "label": "6"
+              }
+            ]
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "42",
+                "label": "42"
+              },
+              {
+                "value": "123456",
+                "label": "123456"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "size 使用字母 x；官方总像素参考范围 512×512–2048×2048，宽高比 1:8–8:1。选项列举常用尺寸，不表示只能使用这些值。",
+          "编辑时参考图为 1–3 张；模型、API Key 与区域必须对应。示例域名中的 YOUR_WORKSPACE_ID 必须替换。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST /protocols/qwen/v1/images/generations"
+          },
+          {
+            "name": "请求头",
+            "value": "Authorization: Bearer \u003c平台接入 Key\u003e；Content-Type: application/json。每次 POST 都会创建新的图片任务；提交超时后可根据任务 ID 查询已接受的任务。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string，平台对外模型 ID；由路由和渠道模型映射选择真正的上游模型。"
+          },
+          {
+            "name": "prompt",
+            "value": "必填 string。中间态最后一条 user 消息中的文字按顺序用换行合并；不是把历史对话整体发送给上游。"
+          },
+          {
+            "name": "image / images",
+            "value": "纯文本生成时省略；有参考图时使用“参考图编辑”中的请求结构。"
+          },
+          {
+            "name": "模型与区域",
+            "value": "参考模型 qwen-image-3.0-pro / qwen-image-3.0。Base URL 必须包含 /compatible-mode/v1；工作空间、区域、模型及 API Key 需对应。"
+          },
+          {
+            "name": "n",
+            "value": "可选 integer，官方 1–6，默认 1；由中间态 exact 张数映射。at_most 不冒充精确张数，省略。"
+          },
+          {
+            "name": "size",
+            "value": "可选 string，widthxheight 或 auto；省略由上游选择。像素面积参考 512×512–2048×2048，宽高比 1:8–8:1。中间态比例／分辨率按平台规则转为像素尺寸。"
+          },
+          {
+            "name": "negative_prompt",
+            "value": "可选 string；由中间态 generation.negative_prompt 映射。该字段为千问扩展，不修改官方 OpenAI 接口定义。"
+          },
+          {
+            "name": "seed",
+            "value": "可选 integer，官方参考 0–2147483647；省略表示随机。映射固定种子并保留整数精度。"
+          },
+          {
+            "name": "输入限制",
+            "value": "编辑参考 1–3 张，单图不超过 10 MB，建议宽高 384–2048 px；官方可接收 JPG/JPEG/PNG/BMP/TIFF/WebP/GIF，平台上传能力另以平台说明为准。提示词建议不超过 4500 tokens。"
+          },
+          {
+            "name": "response_format",
+            "value": "url / b64_json，默认 url；平台从已验证、已保存的图片产物生成对应响应，不直接转发供应商临时链接。"
+          },
+          {
+            "name": "其他官方字段",
+            "value": "prompt_extend（默认 true）、prompt_extend_mode（默认 direct）、enable_thinking、watermark（默认 false）是千问扩展；跨协议不映射；同协议通过中间态扩展保留。"
+          },
+          {
+            "name": "返回字段",
+            "value": "created、data[].url、usage（包含图片数量及宽高等计量）；平台下载图片保存为产物，再按调用方格式返回。"
+          },
+          {
+            "name": "错误处理",
+            "value": "400/422 检查参数与模型，401/403 检查 Key，429 为限流；请求已发出后遇到超时、5xx 或不完整结果不会直接重发，以免重复生成。"
+          },
+          {
+            "name": "当前边界",
+            "value": "只做同步基础转换；无法表达的可选字段省略并记录。同协议专属选项保存在中间态扩展中并还原；SSE、异步轮询、取消和蒙版不在本轮范围。"
+          }
+        ],
+        "links": [
+          {
+            "label": "千问 3.0 官方接口与参数",
+            "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST /protocols/qwen/v1/images/generations"
+          },
+          {
+            "name": "请求头",
+            "value": "Authorization: Bearer \u003c平台接入 Key\u003e；Content-Type: application/json。每次 POST 都会创建新的图片任务；提交超时后可根据任务 ID 查询已接受的任务。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string，平台对外模型 ID；由路由和渠道模型映射选择真正的上游模型。"
+          },
+          {
+            "name": "prompt",
+            "value": "必填 string。中间态最后一条 user 消息中的文字按顺序用换行合并；不是把历史对话整体发送给上游。"
+          },
+          {
+            "name": "参考图",
+            "value": "image 为单个字符串或字符串数组；每项是可公开访问的图片 URL 或 data:image/\u003c格式\u003e;base64,\u003c数据\u003e。顺序保持不变。"
+          },
+          {
+            "name": "平台输入",
+            "value": "平台先接收并保存参考图，再读取为 Data URI 发送。示例使用 URL 便于阅读；替换为你自己的可访问图片。蒙版与无法表达的引用不会发送。"
+          },
+          {
+            "name": "模型与区域",
+            "value": "参考模型 qwen-image-3.0-pro / qwen-image-3.0。Base URL 必须包含 /compatible-mode/v1；工作空间、区域、模型及 API Key 需对应。"
+          },
+          {
+            "name": "n",
+            "value": "可选 integer，官方 1–6，默认 1；由中间态 exact 张数映射。at_most 不冒充精确张数，省略。"
+          },
+          {
+            "name": "size",
+            "value": "可选 string，widthxheight 或 auto；省略由上游选择。像素面积参考 512×512–2048×2048，宽高比 1:8–8:1。中间态比例／分辨率按平台规则转为像素尺寸。"
+          },
+          {
+            "name": "negative_prompt",
+            "value": "可选 string；由中间态 generation.negative_prompt 映射。该字段为千问扩展，不修改官方 OpenAI 接口定义。"
+          },
+          {
+            "name": "seed",
+            "value": "可选 integer，官方参考 0–2147483647；省略表示随机。映射固定种子并保留整数精度。"
+          },
+          {
+            "name": "输入限制",
+            "value": "编辑参考 1–3 张，单图不超过 10 MB，建议宽高 384–2048 px；官方可接收 JPG/JPEG/PNG/BMP/TIFF/WebP/GIF，平台上传能力另以平台说明为准。提示词建议不超过 4500 tokens。"
+          },
+          {
+            "name": "response_format",
+            "value": "url / b64_json，默认 url；平台从已验证、已保存的图片产物生成对应响应，不直接转发供应商临时链接。"
+          },
+          {
+            "name": "其他官方字段",
+            "value": "prompt_extend（默认 true）、prompt_extend_mode（默认 direct）、enable_thinking、watermark（默认 false）是千问扩展；跨协议不映射；同协议通过中间态扩展保留。"
+          },
+          {
+            "name": "返回字段",
+            "value": "created、data[].url、usage（包含图片数量及宽高等计量）；平台下载图片保存为产物，再按调用方格式返回。"
+          },
+          {
+            "name": "错误处理",
+            "value": "400/422 检查参数与模型，401/403 检查 Key，429 为限流；请求已发出后遇到超时、5xx 或不完整结果不会直接重发，以免重复生成。"
+          },
+          {
+            "name": "当前边界",
+            "value": "只做同步基础转换；无法表达的可选字段省略并记录。同协议专属选项保存在中间态扩展中并还原；SSE、异步轮询、取消和蒙版不在本轮范围。"
+          }
+        ],
+        "links": [
+          {
+            "label": "千问 3.0 官方接口与参数",
+            "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "调用 Media2API：替换平台地址、接入 Key 和对外模型 ID。参考模型仅帮助填写参数；图片使用公开 HTTPS 地址或 Base64 Data URI。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/qwen/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "model": "your-public-image-model",
+              "n": 1,
+              "prompt": "A blue ceramic cup on a wooden table, soft natural light.",
+              "response_format": "url",
+              "seed": 42,
+              "size": "1024x1024"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "count",
+            "target": "body",
+            "path": [
+              "n"
+            ]
+          },
+          {
+            "source": "seed",
+            "target": "body",
+            "path": [
+              "seed"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://image-host.example/generated.png"
+            }
+          ]
+        },
+        "response_note": "响应来自已保存的图片产物。同协议保留供应商非媒体元数据；跨协议按中间态重建本协议响应。"
+      },
+      {
+        "id": "edit",
+        "label": "单图编辑",
+        "description": "调用 Media2API：替换平台地址、接入 Key 和对外模型 ID。参考模型仅帮助填写参数；图片使用公开 HTTPS 地址或 Base64 Data URI。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/qwen/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image": "https://your-image-host.example/reference.png",
+              "model": "your-public-image-model",
+              "n": 1,
+              "prompt": "Turn the cup blue and preserve the rest of the image.",
+              "response_format": "url",
+              "seed": 42,
+              "size": "1024x1024"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "count",
+            "target": "body",
+            "path": [
+              "n"
+            ]
+          },
+          {
+            "source": "seed",
+            "target": "body",
+            "path": [
+              "seed"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://image-host.example/generated.png"
+            }
+          ]
+        },
+        "response_note": "响应来自已保存的图片产物。同协议保留供应商非媒体元数据；跨协议按中间态重建本协议响应。"
+      },
+      {
+        "id": "multi",
+        "label": "多图参考",
+        "description": "调用 Media2API：替换平台地址、接入 Key 和对外模型 ID。参考模型仅帮助填写参数；图片使用公开 HTTPS 地址或 Base64 Data URI。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/protocols/qwen/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_MEDIA2API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image": [
+                "https://your-image-host.example/reference-1.png",
+                "https://your-image-host.example/reference-2.png"
+              ],
+              "model": "your-public-image-model",
+              "n": 1,
+              "prompt": "Combine the cup in the first image and the table in the second into one photograph.",
+              "response_format": "url",
+              "seed": 42,
+              "size": "1024x1024"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "count",
+            "target": "body",
+            "path": [
+              "n"
+            ]
+          },
+          {
+            "source": "seed",
+            "target": "body",
+            "path": [
+              "seed"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://image-host.example/generated.png"
+            }
+          ]
+        },
+        "response_note": "响应来自已保存的图片产物。同协议保留供应商非媒体元数据；跨协议按中间态重建本协议响应。"
+      }
+    ],
+    "links": [
+      {
+        "label": "千问 3.0 官方接口与参数",
+        "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "同步图片生成与参考图编辑；各协议经统一图片中间态转换。",
+    "audience": "阿里云百炼 · 千问 OpenAI 兼容接口",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "OpenAI 兼容 Images JSON（千问扩展）"
+      },
+      {
+        "name": "已接入",
+        "value": "同步生图、参考图编辑"
+      },
+      {
+        "name": "用途",
+        "value": "在渠道中选择本插件，将图片中间态编码为供应商请求，再把生成图片交还平台。"
+      },
+      {
+        "name": "接入方式",
+        "value": "平台接收 Key 允许的已启用图片协议格式；下方供应商示例使用上游 Key 和上游模型。平台调用地址见调用文档。"
+      },
+      {
+        "name": "参数支持",
+        "value": "仅转换有对应表达的参数；其余可选字段省略并记录。模型、尺寸和张数是否支持由上游决定；文档选项不构成运行时白名单。"
+      },
+      {
+        "name": "范围",
+        "value": "同步 JSON；同协议扩展进入中间态并还原；跨协议只映射通用字段。SSE 与异步供应商任务尚未接入。"
+      },
+      {
+        "name": "文档核对",
+        "value": "2026-09-27；依据官方接口资料与 SDK，并与当前插件编码实现核对。"
+      },
+      {
+        "name": "Base URL",
+        "value": "https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1；替换工作空间 ID，按模型及 Key 所在区域选择域名。"
+      },
+      {
+        "name": "千问与万相",
+        "value": "千问官方同时提供 OpenAI 兼容和 DashScope 原生格式。本插件接入前者；原生格式请选择“千问 · DashScope 原生”。千问原生与万相共用 DashScope 编解码，分别保留模型示例、参数和默认张数。"
+      }
+    ],
+    "models": [
+      {
+        "id": "qwen-image-3.0-pro",
+        "label": "qwen-image-3.0-pro",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536x1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024x1536"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "count",
+            "label": "生成张数",
+            "default": "1",
+            "options": [
+              {
+                "value": "1",
+                "label": "1"
+              },
+              {
+                "value": "2",
+                "label": "2"
+              },
+              {
+                "value": "3",
+                "label": "3"
+              },
+              {
+                "value": "4",
+                "label": "4"
+              },
+              {
+                "value": "5",
+                "label": "5"
+              },
+              {
+                "value": "6",
+                "label": "6"
+              }
+            ]
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "42",
+                "label": "42"
+              },
+              {
+                "value": "123456",
+                "label": "123456"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "size 使用字母 x；官方总像素参考范围 512×512–2048×2048，宽高比 1:8–8:1。选项列举常用尺寸，不表示只能使用这些值。",
+          "编辑时参考图为 1–3 张；模型、API Key 与区域必须对应。示例域名中的 YOUR_WORKSPACE_ID 必须替换。"
+        ]
+      },
+      {
+        "id": "qwen-image-3.0",
+        "label": "qwen-image-3.0",
+        "controls": [
+          {
+            "id": "size",
+            "label": "输出尺寸",
+            "default": "1024x1024",
+            "options": [
+              {
+                "value": "auto",
+                "label": "auto"
+              },
+              {
+                "value": "1024x1024",
+                "label": "1024x1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536x1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024x1536"
+              },
+              {
+                "value": "2048x2048",
+                "label": "2048x2048"
+              }
+            ],
+            "dimensions": true
+          },
+          {
+            "id": "count",
+            "label": "生成张数",
+            "default": "1",
+            "options": [
+              {
+                "value": "1",
+                "label": "1"
+              },
+              {
+                "value": "2",
+                "label": "2"
+              },
+              {
+                "value": "3",
+                "label": "3"
+              },
+              {
+                "value": "4",
+                "label": "4"
+              },
+              {
+                "value": "5",
+                "label": "5"
+              },
+              {
+                "value": "6",
+                "label": "6"
+              }
+            ]
+          },
+          {
+            "id": "seed",
+            "label": "随机种子",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "省略 · 使用上游默认"
+              },
+              {
+                "value": "42",
+                "label": "42"
+              },
+              {
+                "value": "123456",
+                "label": "123456"
+              }
+            ]
+          }
+        ],
+        "notes": [
+          "size 使用字母 x；官方总像素参考范围 512×512–2048×2048，宽高比 1:8–8:1。选项列举常用尺寸，不表示只能使用这些值。",
+          "编辑时参考图为 1–3 张；模型、API Key 与区域必须对应。示例域名中的 YOUR_WORKSPACE_ID 必须替换。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST /images/generations；拼接概览中的 Base URL。"
+          },
+          {
+            "name": "请求头",
+            "value": "Content-Type: application/json；Authorization: Bearer \u003c供应商 API Key\u003e。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string，上游模型或推理接入点 ID；参考值 {{model}}。渠道模型映射决定实际发送的 ID。"
+          },
+          {
+            "name": "prompt",
+            "value": "必填 string。中间态最后一条 user 消息中的文字按顺序用换行合并；不是把历史对话整体发送给上游。"
+          },
+          {
+            "name": "image / images",
+            "value": "纯文本生成时省略；有参考图时使用“参考图编辑”中的请求结构。"
+          },
+          {
+            "name": "模型与区域",
+            "value": "参考模型 qwen-image-3.0-pro / qwen-image-3.0。Base URL 必须包含 /compatible-mode/v1；工作空间、区域、模型及 API Key 需对应。"
+          },
+          {
+            "name": "n",
+            "value": "可选 integer，官方 1–6，默认 1；由中间态 exact 张数映射。at_most 不冒充精确张数，省略。"
+          },
+          {
+            "name": "size",
+            "value": "可选 string，widthxheight 或 auto；省略由上游选择。像素面积参考 512×512–2048×2048，宽高比 1:8–8:1。中间态比例／分辨率按平台规则转为像素尺寸。"
+          },
+          {
+            "name": "negative_prompt",
+            "value": "可选 string；由中间态 generation.negative_prompt 映射。该字段为千问扩展，不修改官方 OpenAI 接口定义。"
+          },
+          {
+            "name": "seed",
+            "value": "可选 integer，官方参考 0–2147483647；省略表示随机。映射固定种子并保留整数精度。"
+          },
+          {
+            "name": "输入限制",
+            "value": "编辑参考 1–3 张，单图不超过 10 MB，建议宽高 384–2048 px；官方可接收 JPG/JPEG/PNG/BMP/TIFF/WebP/GIF，平台上传能力另以平台说明为准。提示词建议不超过 4500 tokens。"
+          },
+          {
+            "name": "response_format",
+            "value": "当前插件固定 url。官方即使收到 b64_json 也仍返回 URL；data[].url 为 PNG 临时链接，官方注明有效期 24 小时。"
+          },
+          {
+            "name": "其他官方字段",
+            "value": "prompt_extend（默认 true）、prompt_extend_mode（默认 direct）、enable_thinking、watermark（默认 false）是千问扩展；跨协议不映射；同协议通过中间态扩展保留。"
+          },
+          {
+            "name": "返回字段",
+            "value": "created、data[].url、usage（包含图片数量及宽高等计量）；平台下载图片保存为产物，再按调用方格式返回。"
+          },
+          {
+            "name": "错误处理",
+            "value": "400/422 检查参数与模型，401/403 检查 Key，429 为限流；请求已发出后遇到超时、5xx 或不完整结果不会直接重发，以免重复生成。"
+          },
+          {
+            "name": "当前边界",
+            "value": "只做同步基础转换；无法表达的可选字段省略并记录。同协议专属选项保存在中间态扩展中并还原；SSE、异步轮询、取消和蒙版不在本轮范围。"
+          }
+        ],
+        "links": [
+          {
+            "label": "千问 3.0 官方接口与参数",
+            "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "请求地址",
+            "value": "POST /images/generations；拼接概览中的 Base URL。"
+          },
+          {
+            "name": "请求头",
+            "value": "Content-Type: application/json；Authorization: Bearer \u003c供应商 API Key\u003e。"
+          },
+          {
+            "name": "model",
+            "value": "必填 string，上游模型或推理接入点 ID；参考值 {{model}}。渠道模型映射决定实际发送的 ID。"
+          },
+          {
+            "name": "prompt",
+            "value": "必填 string。中间态最后一条 user 消息中的文字按顺序用换行合并；不是把历史对话整体发送给上游。"
+          },
+          {
+            "name": "参考图",
+            "value": "image 为单个字符串或字符串数组；每项是可公开访问的图片 URL 或 data:image/\u003c格式\u003e;base64,\u003c数据\u003e。顺序保持不变。"
+          },
+          {
+            "name": "平台输入",
+            "value": "平台先接收并保存参考图，再读取为 Data URI 发送。示例使用 URL 便于阅读；替换为你自己的可访问图片。蒙版与无法表达的引用不会发送。"
+          },
+          {
+            "name": "模型与区域",
+            "value": "参考模型 qwen-image-3.0-pro / qwen-image-3.0。Base URL 必须包含 /compatible-mode/v1；工作空间、区域、模型及 API Key 需对应。"
+          },
+          {
+            "name": "n",
+            "value": "可选 integer，官方 1–6，默认 1；由中间态 exact 张数映射。at_most 不冒充精确张数，省略。"
+          },
+          {
+            "name": "size",
+            "value": "可选 string，widthxheight 或 auto；省略由上游选择。像素面积参考 512×512–2048×2048，宽高比 1:8–8:1。中间态比例／分辨率按平台规则转为像素尺寸。"
+          },
+          {
+            "name": "negative_prompt",
+            "value": "可选 string；由中间态 generation.negative_prompt 映射。该字段为千问扩展，不修改官方 OpenAI 接口定义。"
+          },
+          {
+            "name": "seed",
+            "value": "可选 integer，官方参考 0–2147483647；省略表示随机。映射固定种子并保留整数精度。"
+          },
+          {
+            "name": "输入限制",
+            "value": "编辑参考 1–3 张，单图不超过 10 MB，建议宽高 384–2048 px；官方可接收 JPG/JPEG/PNG/BMP/TIFF/WebP/GIF，平台上传能力另以平台说明为准。提示词建议不超过 4500 tokens。"
+          },
+          {
+            "name": "response_format",
+            "value": "当前插件固定 url。官方即使收到 b64_json 也仍返回 URL；data[].url 为 PNG 临时链接，官方注明有效期 24 小时。"
+          },
+          {
+            "name": "其他官方字段",
+            "value": "prompt_extend（默认 true）、prompt_extend_mode（默认 direct）、enable_thinking、watermark（默认 false）是千问扩展；跨协议不映射；同协议通过中间态扩展保留。"
+          },
+          {
+            "name": "返回字段",
+            "value": "created、data[].url、usage（包含图片数量及宽高等计量）；平台下载图片保存为产物，再按调用方格式返回。"
+          },
+          {
+            "name": "错误处理",
+            "value": "400/422 检查参数与模型，401/403 检查 Key，429 为限流；请求已发出后遇到超时、5xx 或不完整结果不会直接重发，以免重复生成。"
+          },
+          {
+            "name": "当前边界",
+            "value": "只做同步基础转换；无法表达的可选字段省略并记录。同协议专属选项保存在中间态扩展中并还原；SSE、异步轮询、取消和蒙版不在本轮范围。"
+          }
+        ],
+        "links": [
+          {
+            "label": "千问 3.0 官方接口与参数",
+            "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "description": "直连供应商的同步 HTTP 示例；替换供应商 API Key 与模型。使用 Media2API 时请查看本插件的 Media2API 调用文档，使用平台 Key 与对外模型。 替换域名中的 YOUR_WORKSPACE_ID，按实际区域调整域名。",
+        "request": {
+          "endpoint": "https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_DASHSCOPE_API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "model": "qwen-image-3.0-pro",
+              "n": 1,
+              "prompt": "A blue ceramic cup on a wooden table, soft natural light.",
+              "response_format": "url",
+              "seed": 42,
+              "size": "1024x1024"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "count",
+            "target": "body",
+            "path": [
+              "n"
+            ]
+          },
+          {
+            "source": "seed",
+            "target": "body",
+            "path": [
+              "seed"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://image-host.example/generated.png"
+            }
+          ]
+        },
+        "response_note": "成功响应的最小示意；url 为占位链接，真实返回是临时 PNG 链接，需及时下载。usage 等字段按上游实际返回。"
+      },
+      {
+        "id": "edit",
+        "label": "单图编辑",
+        "description": "直连供应商的同步 HTTP 示例；替换供应商 API Key 与模型。使用 Media2API 时请查看本插件的 Media2API 调用文档，使用平台 Key 与对外模型。 将示例图片 URL 替换为真实公开链接，也可用 data:image/png;base64,\u003c图片数据\u003e；这不是本地文件路径。 替换域名中的 YOUR_WORKSPACE_ID，按实际区域调整域名。",
+        "request": {
+          "endpoint": "https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_DASHSCOPE_API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image": "https://your-image-host.example/reference.png",
+              "model": "qwen-image-3.0-pro",
+              "n": 1,
+              "prompt": "Turn the cup blue and preserve the rest of the image.",
+              "response_format": "url",
+              "seed": 42,
+              "size": "1024x1024"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "count",
+            "target": "body",
+            "path": [
+              "n"
+            ]
+          },
+          {
+            "source": "seed",
+            "target": "body",
+            "path": [
+              "seed"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://image-host.example/generated.png"
+            }
+          ]
+        },
+        "response_note": "成功响应的最小示意；url 为占位链接，真实返回是临时 PNG 链接，需及时下载。usage 等字段按上游实际返回。"
+      },
+      {
+        "id": "multi",
+        "label": "多图参考",
+        "description": "直连供应商的同步 HTTP 示例；替换供应商 API Key 与模型。使用 Media2API 时请查看本插件的 Media2API 调用文档，使用平台 Key 与对外模型。 将示例图片 URL 替换为真实公开链接，也可用 data:image/png;base64,\u003c图片数据\u003e；这不是本地文件路径。 替换域名中的 YOUR_WORKSPACE_ID，按实际区域调整域名。",
+        "request": {
+          "endpoint": "https://YOUR_WORKSPACE_ID.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_DASHSCOPE_API_KEY",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "image": [
+                "https://your-image-host.example/reference-1.png",
+                "https://your-image-host.example/reference-2.png"
+              ],
+              "model": "qwen-image-3.0-pro",
+              "n": 1,
+              "prompt": "Combine the cup in the first image and the table in the second into one photograph.",
+              "response_format": "url",
+              "seed": 42,
+              "size": "1024x1024"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ]
+          },
+          {
+            "source": "count",
+            "target": "body",
+            "path": [
+              "n"
+            ]
+          },
+          {
+            "source": "seed",
+            "target": "body",
+            "path": [
+              "seed"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://image-host.example/generated.png"
+            }
+          ]
+        },
+        "response_note": "成功响应的最小示意；url 为占位链接，真实返回是临时 PNG 链接，需及时下载。usage 等字段按上游实际返回。"
+      }
+    ],
+    "links": [
+      {
+        "label": "千问 3.0 官方接口与参数",
+        "url": "https://help.aliyun.com/en/model-studio/qwen-image-generation-and-editing-api-reference"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-3c7a8cf38e90f60815e0d695fff221bd76b2eb8a3ed1788ef035bb279f3843b6",
+    "executor": {
+      "id": "qwen-images",
+      "version": "1.0.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-3c7a8cf38e90f60815e0d695fff221bd76b2eb8a3ed1788ef035bb279f3843b6",
+    "executor": {
+      "id": "qwen-images",
+      "version": "1.0.0"
+    }
+  }
+}

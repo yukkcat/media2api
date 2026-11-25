@@ -1,0 +1,28 @@
+{
+  "profile": "media2api.image.geometry",
+  "version": "1.0.0",
+  "default_ratio": "1:1",
+  "default_resolution": "1K",
+  "ratios": [
+    {"value": "1:1", "width": 1024, "height": 1024},
+    {"value": "3:2", "width": 1536, "height": 1024},
+    {"value": "2:3", "width": 1024, "height": 1536},
+    {"value": "4:3", "width": 1280, "height": 960},
+    {"value": "3:4", "width": 960, "height": 1280},
+    {"value": "5:4", "width": 1280, "height": 1024},
+    {"value": "4:5", "width": 1024, "height": 1280},
+    {"value": "16:9", "width": 1536, "height": 864},
+    {"value": "9:16", "width": 864, "height": 1536},
+    {"value": "21:9", "width": 1792, "height": 768},
+    {"value": "4:1", "width": 2048, "height": 512},
+    {"value": "1:4", "width": 512, "height": 2048},
+    {"value": "8:1", "width": 3072, "height": 384},
+    {"value": "1:8", "width": 384, "height": 3072}
+  ],
+  "resolutions": [
+    {"value": "512", "numerator": 1, "denominator": 2},
+    {"value": "1K", "numerator": 1, "denominator": 1},
+    {"value": "2K", "numerator": 2, "denominator": 1},
+    {"value": "4K", "numerator": 4, "denominator": 1}
+  ]
+}

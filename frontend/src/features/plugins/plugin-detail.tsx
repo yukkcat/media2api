@@ -1,0 +1,138 @@
+import { useState } from 'react'
+import type { PluginDescriptor } from '@/shared/api/types'
+import { Button, Segmented, Select } from '@/shared/components/primitives'
+import { ProtocolParameterControl } from '@/shared/components/protocol-parameter-control'
+import { Sheet } from '@/shared/components/structure'
+import { Disclosure } from '@/shared/components/disclosure'
+import { PluginIcon } from '@/shared/components/plugin-icon'
+import { PluginOverview } from './plugin-overview'
+import { ExampleExchange, ReferenceLink } from './doc-primitives'
+import type { DocField, DocLink, DocModel, ProtocolDocumentation } from '@/shared/domain/plugin-documentation-types'
+import { bindExample, controlError, defaultControls, exampleControls, substitute } from '@/shared/domain/plugin-documentation'
+import { additionalLanguageNotes, type ExampleLanguage } from './example-request'
+import { buildExample } from './example-languages'
+import { ConfigurePluginLink } from './plugin-actions'
+import { PluginConnections } from './plugin-connections'
+import { PluginRuntime } from './plugin-runtime'
+import { customPluginIdentity, familyVersions, type PluginFamily } from './plugin-families'
+import type { PluginIdentity } from './protocol-plugin-data'
+
+type DetailProps = { family: PluginFamily; open: boolean; onClose: () => void; onManage: (identity: PluginIdentity) => void }
+
+export function PluginDetail({ family, ...props }: Omit<DetailProps, 'family'> & { family: PluginFamily | null }) {
+  return family && <FamilyContent key={family.key} family={family} {...props} />
+}
+
+const identity = (entry: PluginDescriptor) => JSON.stringify(entry.manifest.key)
+
+function FamilyContent({ family, open, onClose, onManage }: DetailProps) {
+  const versions = familyVersions(family)
+  const [version, setVersion] = useState('')
+  const release = versions.find(item => item.version === version) ?? (versions.length === 1 ? versions[0] : undefined)
+  const clients = release?.entries.filter(item => item.manifest.key.kind === 'client') ?? []
+  const providers = release?.entries.filter(item => item.manifest.key.kind === 'provider') ?? []
+  // A public plugin version owns one client and one provider implementation.
+  // Keep the kind split internal and never ask the operator to assemble a
+  // package from independent direction selectors.
+  const client = clients[0]
+  const provider = providers[0]
+  const entry = client ?? (clients.length === 0 ? provider : undefined)
+  const managed = customPluginIdentity(family, release?.version)
+  return <Sheet open={open} title={family.name} width="800px" closeLabel="关闭插件详情" onClose={onClose} footer={<div className="m2-plugin-detail-actions">
+    {managed && <Button variant="secondary" size="sm" onClick={() => onManage(managed)}>管理插件</Button>}
+    {provider && <ConfigurePluginLink entry={provider} />}
+  </div>}>
+    <div className="m2-plugin-family-content">
+      {versions.length > 1 && <label className="m2-plugin-control"><span>插件版本</span><Select aria-label="插件版本" placeholder="选择精确版本" value={release?.version ?? ''} onValueChange={setVersion} options={versions.map(item => ({ value: item.version, label: `${item.version} · ${item.entries[0].manifest.lifecycle === 'published' ? '已发布' : item.entries[0].manifest.lifecycle === 'draft' ? '草稿' : '已停用'}` }))} /></label>}
+      {entry ? <DetailContent key={JSON.stringify([identity(entry), provider && identity(provider)])} entry={entry} provider={provider} /> : <p className="m2-support-note" role="status">选择版本后查看文档和配置。</p>}
+    </div>
+  </Sheet>
+}
+
+function DetailContent({ entry, provider }: { entry: PluginDescriptor; provider?: PluginDescriptor }) {
+  const [section, setSection] = useState('overview')
+  const sources = provider && provider !== entry ? [entry, provider] : [entry]
+  const [sourceKind, setSourceKind] = useState(entry.manifest.key.kind)
+  const source = sources.find(item => item.manifest.key.kind === sourceKind) ?? entry
+  const doc = source.manifest.documentation
+  const differentDocumentation = sources.length > 1 && JSON.stringify(sources[0].manifest.documentation) !== JSON.stringify(sources[1].manifest.documentation)
+  const sections = [
+    { value: 'overview', label: '概览' },
+    ...(provider?.provider_binding ? [{ value: 'connections', label: '关联配置' }] : []),
+    ...(sources.some(item => item.manifest.documentation?.operations.length) ? [{ value: 'interface', label: '接口文档' }] : []),
+    ...(sources.some(item => item.manifest.documentation?.examples.length) ? [{ value: 'examples', label: '调用示例' }] : []),
+    { value: 'runtime', label: '节点状态' },
+  ]
+  const readingDocumentation = section === 'overview' || section === 'interface' || section === 'examples'
+  return <div className="m2-plugin-detail">
+    <div className="m2-plugin-doc-summary"><PluginIcon entry={entry} /><p>{doc?.summary ?? source.manifest.description ?? '已注册协议插件'}</p></div>
+    <Segmented value={section} onChange={setSection} options={sections} ariaLabel="插件详情内容" />
+    {readingDocumentation && differentDocumentation && <label className="m2-plugin-control"><span>文档用途</span><Select aria-label="文档用途" value={source.manifest.key.kind} onValueChange={value => setSourceKind(value as typeof sourceKind)} options={sources.map(item => ({ value: item.manifest.key.kind, label: item.manifest.key.kind === 'client' ? '平台调用文档' : '上游接口文档', icon: <PluginIcon entry={item} size={21} /> }))} /></label>}
+    <section className="m2-plugin-detail-content" aria-label={sections.find(item => item.value === section)?.label}>
+      {readingDocumentation && <DocumentationContent key={identity(source)} entry={source} provider={provider} section={section} />}
+      {section === 'connections' && provider && <PluginConnections entry={provider} />}
+      {section === 'runtime' && <PluginRuntime entries={sources} />}
+    </section>
+  </div>
+}
+
+function DocumentationContent({ entry, provider, section }: { entry: PluginDescriptor; provider?: PluginDescriptor; section: string }) {
+  const doc = entry.manifest.documentation
+  const [modelID, setModelID] = useState(doc?.models[0]?.id)
+  const model = doc?.models.find(item => item.id === modelID)
+  if (section === 'overview') return <PluginOverview entry={entry} model={model} provider={provider} />
+  if (!doc) return <p className="m2-support-note" role="status">此用途未提供接口文档和调用示例。</p>
+  if (section === 'interface' && !doc.operations.length) return <p className="m2-support-note" role="status">此用途未提供接口文档。</p>
+  if (section === 'examples' && !doc.examples.length) return <p className="m2-support-note" role="status">此用途未提供调用示例。</p>
+  return <div className="m2-plugin-doc-body">
+    {doc.models.length > 0 && <label className="m2-plugin-control"><span>参考模型</span><Select aria-label="参考模型" value={modelID ?? ''} onValueChange={setModelID} options={doc.models.map(item => ({ value: item.id, label: item.label }))} /></label>}
+    {section === 'interface' ? <InterfaceDocs doc={doc} model={model} /> : <Examples key={modelID ?? 'no-model'} doc={doc} model={model} />}
+  </div>
+}
+
+function Fields({ fields, model }: { fields: DocField[]; model?: DocModel }) {
+  return <dl className="m2-plugin-parameters">{fields.map(field => <div key={field.name}><dt>{field.name}</dt><dd>{substitute(field.value, model)}</dd></div>)}</dl>
+}
+function Sources({ links }: { links?: DocLink[] }) {
+  return links?.length ? <div className="m2-plugin-sources">{links.map(link => <ReferenceLink key={link.url + link.label} href={link.url}>{link.label}</ReferenceLink>)}</div> : null
+}
+function InterfaceDocs({ doc, model }: { doc: ProtocolDocumentation; model?: DocModel }) {
+  const [operationID, setOperationID] = useState(doc.operations[0].id)
+  const operation = doc.operations.find(item => item.id === operationID) ?? doc.operations[0]
+  return <>
+    {doc.operations.length > 1 && <Segmented value={operationID} onChange={setOperationID} options={doc.operations.map(item => ({ value: item.id, label: item.label }))} ariaLabel="接口操作" />}
+    <Fields fields={operation.fields} model={model} />
+    <Sources links={operation.links} />
+  </>
+}
+
+function Examples({ doc, model }: { doc: ProtocolDocumentation; model?: DocModel }) {
+  const [scenario, setScenario] = useState(doc.examples[0].id)
+  const [language, setLanguage] = useState<ExampleLanguage>('curl')
+  const [values, setValues] = useState(() => defaultControls(model))
+  const example = doc.examples.find(item => item.id === scenario) ?? doc.examples[0]
+  const controls = exampleControls(example, model)
+  const invalid = controls.some(control => controlError(control, values[control.id]))
+  let result
+  let requestCode = ''
+  let generationFailed = false
+  try {
+    result = invalid ? undefined : bindExample(example, model, values)
+    if (result) requestCode = buildExample(language, result.request, result.response_images)
+  }
+  catch { generationFailed = true }
+  return <>
+    <div className="m2-plugin-doc-controls">
+      {doc.examples.length > 1 && <label className="m2-plugin-control"><span>示例场景</span><Select aria-label="示例场景" value={scenario} onValueChange={setScenario} options={doc.examples.map(item => ({ value: item.id, label: item.label }))} /></label>}
+      {controls.map(control => <ProtocolParameterControl key={control.id} control={control} values={values} onChange={value => setValues(previous => ({ ...previous, [control.id]: value }))} />)}
+    </div>
+    {example.description && <p className="m2-support-note">{example.description}</p>}
+    {result && !generationFailed ? <ExampleExchange request={requestCode} response={JSON.stringify(result.response, null, 2)} language={language} onLanguageChange={setLanguage}
+      requestNote={language === 'curl' ? 'Bash / zsh · 替换示例密钥和文件路径后运行。' : language === 'python' ? 'Python 3 · pip install requests；' + (result.response_images ? '保存返回图片。' : '输出响应 JSON。') : additionalLanguageNotes[language]} responseNote={result.response_note} />
+      : <p className="m2-plugin-example-pending" role="status">{generationFailed ? '此示例的参数定义有误，请更新插件资料。' : '修正参数后显示请求示例。'}</p>}
+    {model?.notes?.length || controls.some(control => control.help) ? <Disclosure title="参数说明">
+      {controls.filter(control => control.help).map(control => <p key={control.id}>{control.help}</p>)}
+      {model?.notes?.map(note => <p key={note}>{note}</p>)}
+    </Disclosure> : null}
+  </>
+}

@@ -1,0 +1,8 @@
+.m2-button:not(.m2-button-icon):not(.m2-button-icon-sm) {
+  min-width: 0;
+  max-width: 100%;
+  flex-shrink: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}

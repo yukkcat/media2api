@@ -1,0 +1,32 @@
+.m2-bulk-action-bar { display:flex; align-items:center; gap:10px; min-height:42px; padding:7px 10px; border:1px solid var(--m2-border); border-radius:var(--m2-radius-control); background:var(--m2-surface-sunken); animation:m2-content-in 140ms var(--m2-ease); }
+.m2-icon-button.m2-resource-status-action[aria-checked='true'],
+.m2-icon-button.m2-resource-status-action[aria-checked='true']:hover:not(:disabled),
+.m2-icon-button.m2-resource-status-action[aria-checked='true']:focus-visible { color:var(--m2-positive); }
+.m2-icon-button.m2-resource-status-action[aria-checked='true']:hover:not(:disabled) { background:var(--m2-positive-bg); }
+.m2-icon-button.m2-resource-status-action[aria-checked='false']:hover:not(:disabled) { color:var(--m2-ink); background:var(--m2-surface-sunken); }
+.m2-icon-button.m2-resource-status-action:hover:not(:disabled) { box-shadow:none; }
+.m2-bulk-action-count { color:var(--m2-ink-2); font-size:12px; font-weight:600; white-space:nowrap; }
+.m2-bulk-action-count small { color:var(--m2-muted); font-size:inherit; font-weight:400; }
+.m2-bulk-action-controls { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+
+.m2-bulk-action-bar.is-floating { position:fixed; z-index:58; bottom:calc(32px + env(safe-area-inset-bottom, 0px)); left:50%; width:max-content; max-width:calc(100vw - 32px); margin:0; padding:8px 10px; transform:translateX(-50%); border-color:color-mix(in srgb, var(--m2-border-strong) 72%, transparent); background:color-mix(in srgb, var(--m2-surface-raised) 88%, transparent); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); box-shadow:var(--m2-shadow-float); animation:m2-bulk-in 180ms var(--m2-ease) both; pointer-events:none; }
+.m2-bulk-action-bar.is-floating > * { pointer-events:auto; }
+.m2-bulk-action-bar.is-floating .m2-bulk-action-controls { flex-wrap:nowrap; }
+
+@keyframes m2-bulk-in { from { opacity:0; transform:translate(-50%, 8px); } to { opacity:1; transform:translate(-50%, 0); } }
+
+@media (max-width:620px) {
+  .m2-bulk-action-bar.is-floating { bottom:calc(12px + env(safe-area-inset-bottom, 0px)); max-width:calc(100vw - 24px); flex-wrap:wrap; justify-content:center; gap:6px; padding:8px; }
+  .m2-bulk-action-bar.is-floating .m2-bulk-action-count { width:100%; text-align:center; }
+  .m2-bulk-action-bar.is-floating .m2-bulk-action-controls { display:grid; width:100%; grid-template-columns:repeat(2, minmax(0, 1fr)); justify-content:stretch; gap:6px; }
+  .m2-bulk-action-bar.is-floating .m2-bulk-action-controls > .m2-button,
+  .m2-bulk-action-bar.is-floating > .m2-button { width:100%; margin:0; }
+  .m2-bulk-action-bar.is-floating > .m2-button { flex-basis:100%; }
+}
+@media (max-width:540px) {
+  .m2-bulk-action-bar { flex-wrap:wrap; }
+  .m2-bulk-action-count { width:100%; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .m2-bulk-action-bar, .m2-bulk-action-bar.is-floating { animation:none; }
+}

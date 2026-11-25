@@ -1,0 +1,10 @@
+.m2-control-switch { display:inline-flex; align-items:center; justify-content:center; flex:none; width:34px; height:28px; padding:0; border:0; border-radius:999px; background:transparent; cursor:pointer; }
+.m2-control-switch-track { display:flex; align-items:center; flex:none; width:28px; height:16px; padding:2px; border-radius:999px; background:var(--m2-border-strong); transition:background 140ms ease; }
+.m2-control-switch-thumb { display:grid; place-items:center; flex:none; width:12px; height:12px; border-radius:50%; background:var(--m2-surface); color:var(--m2-muted); transform:translateX(0); transition:transform 140ms ease; }
+.m2-control-switch.is-active .m2-control-switch-track { background:var(--m2-positive); }
+.m2-control-switch.is-active .m2-control-switch-thumb { transform:translateX(12px); }
+.m2-control-switch:hover .m2-control-switch-track { filter:brightness(.92); }
+.m2-control-switch:focus-visible { outline:2px solid var(--m2-focus); outline-offset:2px; }
+.m2-control-switch:disabled { cursor:default; opacity:.7; }
+@media (max-width:700px) { .m2-control-switch { width:40px; height:36px; } }
+@media (prefers-reduced-motion:reduce) { .m2-control-switch-track,.m2-control-switch-thumb { transition:none; } }

@@ -1,0 +1,442 @@
+openapi: 3.0.3
+info:
+  title: Media2API Gemini Image Compatibility API
+  version: 0.1.0
+  license:
+    name: GNU Affero General Public License v3.0 only
+    url: https://www.gnu.org/licenses/agpl-3.0.html
+  description: |
+    Gemini generateContent and streamGenerateContent image protocols backed by
+    Media2API's durable Job kernel. Native request and response fields, content
+    order, conversation history, tool calls and thought signatures are preserved.
+    The /v1/models/ routes are aliases of the documented /v1beta/models/ routes.
+    A native bridge timeout never cancels the accepted Job. Repeating a POST
+    creates a new Job; use the returned Job ID where available to identify the
+    accepted work.
+    Inline images use verified Artifact ingress; public HTTPS fileData images use
+    durable input preparation. Google Files API references remain scoped to the
+    selected upstream Provider credential. At most 16 materialized input images
+    are accepted. Simple nonstreaming text and image requests may select OpenAI
+    Provider routes when every supplied field is representable. Conversation,
+    tool, signature, streaming, and other native semantics require Gemini routes.
+    Defaults are 172 MiB JSON, 50 MiB per decoded image, 128 MiB total decoded
+    images, and a 192 MiB in-flight JSON byte budget per handler. Configured
+    Artifact and model limits may be lower. Oversize returns 413; capacity
+    exhaustion returns 503 without waiting for a slot. Larger inputs can use
+    the separate Artifact upload and Unified Async interfaces.
+servers:
+  - url: /
+paths:
+  /v1beta/models/{model}:generateContent:
+    post:
+      operationId: generateContent
+      summary: Generate or edit images using the Gemini generateContent request shape
+      security:
+        - ClientKey: []
+      parameters:
+        - $ref: '#/components/parameters/Model'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateContentRequest'
+      responses:
+        '200':
+          description: The durable Job completed within the native bridge wait bound
+          headers:
+            X-Media2API-Job-ID:
+              $ref: '#/components/headers/JobID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenerateContentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/ProviderError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          description: Native wait bound elapsed; the accepted Job continues. Repeating this POST creates a new Job.
+          headers:
+            X-Media2API-Job-ID:
+              $ref: '#/components/headers/JobID'
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoogleErrorResponse'
+  /v1beta/models/{model}:streamGenerateContent:
+    post:
+      operationId: streamGenerateContent
+      summary: Generate native Gemini response chunks for a durable image Job
+      description: Upstream text chunks stream while execution runs. Image and terminal chunks wait for verified Artifact storage and durable Job completion. Chunk order and metadata are retained for the accepted Job.
+      security:
+        - ClientKey: []
+      parameters:
+        - $ref: '#/components/parameters/Model'
+        - name: alt
+          in: query
+          schema:
+            type: string
+            enum: [sse, json]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateContentRequest'
+      responses:
+        '200':
+          description: Native response chunks retained by the completed durable Job
+          headers:
+            X-Media2API-Job-ID:
+              $ref: '#/components/headers/JobID'
+          content:
+            text/event-stream:
+              schema:
+                type: string
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GenerateContentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/ProviderError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          description: Native bridge timed out while the durable Job continues
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoogleErrorResponse'
+components:
+  securitySchemes:
+    ClientKey:
+      type: apiKey
+      in: header
+      name: x-goog-api-key
+      description: Media2API Client Key on the Gemini-compatible surface
+  parameters:
+    Model:
+      name: model
+      in: path
+      required: true
+      description: Media2API Public Model ID in Google's models/{model} path
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._:-]+$'
+  headers:
+    JobID:
+      description: Durable Media2API Job created for this request
+      schema:
+        type: string
+    RetryAfter:
+      description: Suggested seconds before checking the accepted Job again
+      schema:
+        type: integer
+        minimum: 1
+  schemas:
+    GenerateContentRequest:
+      type: object
+      additionalProperties:
+        x-go-type: json.RawMessage
+      required: [contents]
+      properties:
+        contents:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/Content'
+        generationConfig:
+          $ref: '#/components/schemas/GenerationConfig'
+        systemInstruction:
+          $ref: '#/components/schemas/Content'
+        tools:
+          type: array
+          items:
+            type: object
+            additionalProperties:
+              x-go-type: json.RawMessage
+        toolConfig:
+          type: object
+          additionalProperties:
+            x-go-type: json.RawMessage
+        safetySettings:
+          type: array
+          items:
+            type: object
+            additionalProperties:
+              x-go-type: json.RawMessage
+        cachedContent:
+          type: string
+    Content:
+      type: object
+      additionalProperties:
+        x-go-type: json.RawMessage
+      required: [parts]
+      properties:
+        role:
+          type: string
+          enum: [user, model]
+        parts:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/Part'
+    Part:
+      type: object
+      additionalProperties:
+        x-go-type: json.RawMessage
+      description: One content payload per part, with optional thought and thoughtSignature metadata. Function and code parts retain their complete native JSON.
+      properties:
+        text:
+          type: string
+          maxLength: 32000
+        inlineData:
+          $ref: '#/components/schemas/Blob'
+        fileData:
+          $ref: '#/components/schemas/FileData'
+        thought:
+          type: boolean
+        thoughtSignature:
+          type: string
+        functionCall:
+          type: object
+          additionalProperties:
+            x-go-type: json.RawMessage
+        functionResponse:
+          type: object
+          additionalProperties:
+            x-go-type: json.RawMessage
+        executableCode:
+          type: object
+          additionalProperties:
+            x-go-type: json.RawMessage
+        codeExecutionResult:
+          type: object
+          additionalProperties:
+            x-go-type: json.RawMessage
+    FileData:
+      type: object
+      additionalProperties:
+        x-go-type: json.RawMessage
+      required: [fileUri]
+      properties:
+        fileUri:
+          type: string
+          maxLength: 8192
+        mimeType:
+          type: string
+    Blob:
+      type: object
+      additionalProperties:
+        x-go-type: json.RawMessage
+      description: In requests, data is a nonempty Base64 image (PNG, JPEG, GIF, or WebP), verified by Artifact ingress before Job acceptance.
+      required: [mimeType, data]
+      properties:
+        mimeType:
+          type: string
+          minLength: 1
+          maxLength: 128
+        data:
+          type: string
+          format: byte
+    GenerationConfig:
+      type: object
+      additionalProperties:
+        x-go-type: json.RawMessage
+      description: Complete native generation configuration. Sampling, thinkingConfig, responseSchema, responseJsonSchema, responseMimeType, stopSequences, seed, logprobs and other provider fields are retained unchanged.
+      properties:
+        responseModalities:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: string
+            enum: [MODALITY_UNSPECIFIED, TEXT, IMAGE, AUDIO]
+        candidateCount:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 1
+        imageConfig:
+          $ref: '#/components/schemas/ImageConfig'
+    ImageConfig:
+      type: object
+      additionalProperties:
+        x-go-type: json.RawMessage
+      properties:
+        aspectRatio:
+          type: string
+          enum: ['1:1', '1:4', '4:1', '1:8', '8:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']
+        imageSize:
+          type: string
+          enum: ['512', '1K', '2K', '4K']
+    GenerateContentResponse:
+      type: object
+      additionalProperties:
+        x-go-type: json.RawMessage
+      properties:
+        candidates:
+          type: array
+          x-go-type-skip-optional-pointer: true
+          items:
+            $ref: '#/components/schemas/Candidate'
+        usageMetadata:
+          $ref: '#/components/schemas/UsageMetadata'
+        responseId:
+          type: string
+        modelVersion:
+          type: string
+        promptFeedback:
+          type: object
+          additionalProperties:
+            x-go-type: json.RawMessage
+    Candidate:
+      type: object
+      additionalProperties:
+        x-go-type: json.RawMessage
+      properties:
+        content:
+          $ref: '#/components/schemas/Content'
+          x-go-type-skip-optional-pointer: true
+        finishReason:
+          type: string
+          x-go-type-skip-optional-pointer: true
+          enum: [FINISH_REASON_UNSPECIFIED, STOP, MAX_TOKENS, SAFETY, RECITATION, LANGUAGE, OTHER, BLOCKLIST, PROHIBITED_CONTENT, SPII, MALFORMED_FUNCTION_CALL, IMAGE_SAFETY, IMAGE_PROHIBITED_CONTENT, IMAGE_OTHER, NO_IMAGE, UNEXPECTED_TOOL_CALL, TOO_MANY_TOOL_CALLS, MISSING_THOUGHT_SIGNATURE]
+        index:
+          type: integer
+          minimum: 0
+          x-go-type-skip-optional-pointer: true
+    UsageMetadata:
+      type: object
+      additionalProperties:
+        x-go-type: json.RawMessage
+      properties:
+        promptTokenCount:
+          type: integer
+          format: int64
+          minimum: 0
+        candidatesTokenCount:
+          type: integer
+          format: int64
+          minimum: 0
+        totalTokenCount:
+          type: integer
+          format: int64
+          minimum: 0
+    GoogleErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/GoogleError'
+    GoogleError:
+      type: object
+      required: [code, message, status]
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        status:
+          type: string
+  responses:
+    BadRequest:
+      description: Invalid Gemini-compatible request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GoogleErrorResponse'
+    Unauthorized:
+      description: Missing, invalid, or disabled Client Key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GoogleErrorResponse'
+
+    Conflict:
+      description: Canceled Job or another resource state conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GoogleErrorResponse'
+    TooLarge:
+      description: Request or projected output exceeds a configured byte bound
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GoogleErrorResponse'
+    Unprocessable:
+      description: Public Model capability or Media2API image policy rejected the request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GoogleErrorResponse'
+    RateLimited:
+      description: Channel concurrency or other transport capacity limit reached
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GoogleErrorResponse'
+    InternalError:
+      description: Unexpected Media2API failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GoogleErrorResponse'
+    ProviderError:
+      description: The selected upstream route failed terminally
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GoogleErrorResponse'
+    ServiceUnavailable:
+      description: Process capacity or Artifact projection is temporarily unavailable; when a Job ID is present, the accepted Job continues and can be identified by that ID
+      headers:
+        X-Media2API-Job-ID:
+          $ref: '#/components/headers/JobID'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/GoogleErrorResponse'

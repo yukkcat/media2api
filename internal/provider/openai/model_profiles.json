@@ -1,0 +1,67 @@
+{
+  "checked_at": "2026-09-24",
+  "sources": {
+    "generation": "https://developers.openai.com/api/reference/resources/images/methods/generate",
+    "edit": "https://developers.openai.com/api/reference/resources/images/methods/edit",
+    "sizes": "https://developers.openai.com/api/docs/guides/image-prompting#model-parameters"
+  },
+  "defaults": {
+    "operations": ["generate", "edit"],
+    "max_prompt_characters": 32000,
+    "max_outputs": 10,
+    "max_edit_images": 16,
+    "output_formats": ["png", "jpeg", "webp"],
+    "backgrounds": ["auto", "opaque", "transparent"],
+    "moderation": ["auto", "low"]
+  },
+  "profiles": [
+    {
+      "id": "gpt-image-2.5-sunburst",
+      "model_ids": ["gpt-image-2.5-sunburst", "gpt-image-2.5-sunburst-2026-09-08"],
+      "qualities": ["auto", "low", "medium", "high", "xhigh", "max"],
+      "sizing": { "kind": "custom", "multiple": 16, "max_edge": 3840, "min_pixels": 655360, "max_pixels": 8294400, "max_aspect_ratio": 3, "experimental_above_pixels": 3686400 },
+      "example_sizes": ["1024x1024", "1536x1024", "1024x1536", "2048x1152", "1152x2048", "2560x1440", "2048x2048", "3840x2160", "2160x3840"],
+      "transparent_preview": false
+    },
+    {
+      "id": "gpt-image-2.5-flare",
+      "model_ids": ["gpt-image-2.5-flare", "gpt-image-2.5-flare-2026-09-08"],
+      "qualities": ["auto", "low", "medium", "high", "xhigh", "max"],
+      "sizing": { "kind": "custom", "multiple": 16, "max_edge": 3840, "min_pixels": 655360, "max_pixels": 8294400, "max_aspect_ratio": 3, "experimental_above_pixels": 3686400 },
+      "example_sizes": ["1024x1024", "1536x1024", "1024x1536", "2048x1152", "1152x2048", "2560x1440", "2048x2048", "3840x2160", "2160x3840"],
+      "transparent_preview": false
+    },
+    {
+      "id": "gpt-image-2",
+      "model_ids": ["gpt-image-2", "gpt-image-2-2026-04-21"],
+      "qualities": ["auto", "low", "medium", "high"],
+      "sizing": { "kind": "custom", "multiple": 16, "max_edge": 3840, "min_pixels": 655360, "max_pixels": 8294400, "max_aspect_ratio": 3, "experimental_above_pixels": 3686400 },
+      "example_sizes": ["1024x1024", "1536x1024", "1024x1536", "2048x1152", "1152x2048", "2560x1440", "2048x2048", "3840x2160", "2160x3840"],
+      "transparent_preview": true
+    },
+    {
+      "id": "gpt-image-1.5",
+      "model_ids": ["gpt-image-1.5", "chatgpt-image-latest"],
+      "qualities": ["auto", "low", "medium", "high"],
+      "sizing": { "kind": "fixed" },
+      "example_sizes": ["1024x1024", "1536x1024", "1024x1536"],
+      "transparent_preview": false
+    },
+    {
+      "id": "gpt-image-1",
+      "model_ids": ["gpt-image-1"],
+      "qualities": ["auto", "low", "medium", "high"],
+      "sizing": { "kind": "fixed" },
+      "example_sizes": ["1024x1024", "1536x1024", "1024x1536"],
+      "transparent_preview": false
+    },
+    {
+      "id": "gpt-image-1-mini",
+      "model_ids": ["gpt-image-1-mini"],
+      "qualities": ["auto", "low", "medium", "high"],
+      "sizing": { "kind": "fixed" },
+      "example_sizes": ["1024x1024", "1536x1024", "1024x1536"],
+      "transparent_preview": false
+    }
+  ]
+}

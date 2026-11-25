@@ -1,0 +1,2 @@
+.m2-detail-record-toolbar { display:flex; flex:none; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; min-width:0; min-height:56px; margin-bottom:16px; padding-block:12px; border-bottom:1px solid var(--m2-border); }
+.m2-detail-record-toolbar > span { color:var(--m2-muted); font-size:12px; }

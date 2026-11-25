@@ -1,0 +1,157 @@
+name: CI
+
+on:
+  workflow_call:
+
+concurrency:
+  group: media2api-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deployment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate installer syntax
+        run: bash -n deploy/install.sh
+      - name: Test installer without Docker or network access
+        run: python3 -m unittest discover -s deploy -p 'test_*.py' -v
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.13.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install console dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check generated Operator API types
+        run: pnpm check:generated
+      - name: Lint console
+        run: pnpm lint
+      - name: Test console transport
+        run: pnpm test
+      - name: Build console
+        # Release images build the production console in the Dockerfile. Avoid
+        # building the same frontend twice during a tagged release.
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: pnpm build
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    # RC tags use the quick release path. Stable tags and manual validations
+    # still run the full browser regression suite.
+    if: ${{ github.event_name != 'push' || !contains(github.ref_name, '-') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.13.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Install browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Test desktop and mobile console
+        run: pnpm exec playwright test --shard=${{ matrix.shard }}/4
+      - name: Upload console failure evidence
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: media2api-console-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: |
+            frontend/test-results
+            frontend/playwright-report
+          if-no-files-found: ignore
+          retention-days: 7
+
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: media2api_test
+          POSTGRES_USER: media2api
+          POSTGRES_PASSWORD: media2api_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U media2api -d media2api_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:7.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      MEDIA2API_TEST_DATABASE_URL: postgres://media2api:media2api_test@127.0.0.1:5432/media2api_test?sslmode=disable
+      MEDIA2API_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          # Keep in step with go.mod's toolchain and the Dockerfile build image,
+          # so govulncheck evaluates the standard library that ships.
+          go-version: '1.26.11'
+          cache: true
+      - name: Verify module checksums
+        run: go mod verify
+      - name: Generate API models
+        run: go generate ./...
+      - name: Check generated files
+        run: git diff --exit-code
+      - name: Test
+        run: go test -timeout=25m -count=1 ./...
+      - name: Race test
+        # The regular Go suite still runs for RCs; run the slower race suite on
+        # stable tags and manual validations.
+        if: ${{ github.event_name != 'push' || !contains(github.ref_name, '-') }}
+        run: go test -race -timeout=35m -count=1 ./...
+      - name: Vet
+        run: go vet ./...
+      - uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.13.2
+      - name: Build
+        run: go build ./cmd/...
+      - name: Vulnerability check
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - name: Test external SDK examples
+        working-directory: examples/echo-provider
+        run: go test ./... -count=1
+      - name: Test external Client SDK example
+        working-directory: examples/echo-client
+        run: go test ./... -count=1
