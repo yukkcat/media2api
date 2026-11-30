@@ -5,6 +5,17 @@ log() { printf '[media2api] %s\n' "$*"; }
 die() { printf '[media2api] error: %s\n' "$*" >&2; exit 1; }
 require_command() { command -v "$1" >/dev/null 2>&1 || die "missing required command: $1"; }
 valid_port() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && (( 1 <= 10#$1 && 10#$1 <= 65535 )); }
+has_tty() { ( : < /dev/tty ) > /dev/tty 2>/dev/null; }
+prompt_value() {
+  local label="$1" default="${2:-}" answer=""
+  if [[ -n "$default" ]]; then
+    printf '%s [%s]: ' "$label" "$default" > /dev/tty
+  else
+    printf '%s: ' "$label" > /dev/tty
+  fi
+  IFS= read -r answer < /dev/tty || true
+  printf '%s' "${answer:-$default}"
+}
 
 usage() {
   cat <<'EOF'
@@ -24,10 +35,13 @@ Actions:
 Options:
   --install-dir DIR     Deployment directory (current checkout, or /opt/media2api).
   --ref REF             Git branch or version tag (saved for future updates).
-  --image IMAGE         Published application image (default: GHCR latest).
-                        Use --image '' only to build the application from source.
   --port PORT           Media2API application port (first install: 8080).
+  --image IMAGE         Image to pull; interactive installs offer GHCR, a
+                        mirror/custom image, or a source build.
+                        Pass --image '' to use a source build without a TTY;
+                        in interactive mode it is the default choice.
   --service NAME        Service to inspect with logs.
+  --non-interactive     Skip install/update prompts and use supplied or saved values.
   -h, --help            Show this help.
 
 Configuration options apply to install/update only. Omitted values retain the
@@ -41,6 +55,10 @@ EOF
 env_value() {
   [[ -f "$INSTALL_DIR/.env" ]] || return 0
   awk -F= -v key="$1" '$1 == key {sub(/^[^=]*=/, ""); sub(/\r$/, ""); print; exit}' "$INSTALL_DIR/.env"
+}
+
+env_has_key() {
+  [[ -f "$INSTALL_DIR/.env" ]] && awk -F= -v key="$1" '$1 == key { found = 1; exit } END { exit !found }' "$INSTALL_DIR/.env"
 }
 
 set_env_value() {
@@ -73,6 +91,9 @@ start_services() {
 
 main() {
   local action=install log_service="" override=0 image_override=0
+  local image_configured=0
+  local interactive=1
+  local use_interactive=0
   local ref="${MEDIA2API_REF:-}" image="${MEDIA2API_IMAGE:-}"
   local api_port="${MEDIA2API_API_PORT:-}" repo_url="${MEDIA2API_REPO_URL:-https://github.com/yukkcat/media2api.git}"
   local script_root="" ref_requested="${MEDIA2API_REF:-}"
@@ -91,6 +112,7 @@ main() {
       --image) (($# >= 2)) || die "$1 requires a value"; image="$2"; image_override=1; override=1; shift 2 ;;
       --port) [[ $# -ge 2 && -n "$2" ]] || die "$1 requires a value"; api_port="$2"; override=1; shift 2 ;;
       --service) (($# >= 2)) || die "$1 requires a value"; log_service="$2"; shift 2 ;;
+      --non-interactive) interactive=0; shift ;;
       -h|--help) usage; return ;;
       *) die "unknown argument: $1" ;;
     esac
@@ -102,17 +124,67 @@ main() {
     ((override == 0)) || die "configuration options require install or update"
     ref=""; image=""; api_port=""
   fi
+  if ((interactive != 0)) && [[ ( "$action" == install || "$action" == update ) ]] && has_tty; then
+    INSTALL_DIR="$(prompt_value '安装目录' "$INSTALL_DIR")"
+    if [[ "$INSTALL_DIR" == "~" || "$INSTALL_DIR" == "~/"* ]]; then
+      INSTALL_DIR="$HOME${INSTALL_DIR#\~}"
+    fi
+    [[ -n "$INSTALL_DIR" ]] || die "deployment directory cannot be empty"
+    use_interactive=1
+  fi
+
+  # Resolve saved defaults only after the user has selected the deployment directory.
   ref="${ref:-$(env_value MEDIA2API_INSTALL_REF)}"
   ref="${ref:-main}"
-  if ((image_override == 0)) && [[ -z "$image" ]]; then image="$(env_value MEDIA2API_IMAGE)"; fi
-  if ((image_override == 0)) && [[ "$action" == install || "$action" == update ]]; then
-    if [[ -n "$ref_requested" ]]; then
-      if [[ "$ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]]; then
-        image="ghcr.io/yukkcat/media2api:$ref"
-      else
-        image="ghcr.io/yukkcat/media2api:latest"
+  api_port="${api_port:-$(env_value API_PORT)}"; api_port="${api_port:-8080}"
+  if ((image_override == 0)); then
+    if [[ -n "$image" ]] || env_has_key MEDIA2API_IMAGE; then image_configured=1; fi
+    if [[ -z "$image" ]]; then image="$(env_value MEDIA2API_IMAGE)"; fi
+  fi
+  if ((image_override == 0 && image_configured == 0)) && [[ -z "$image" ]]; then
+    if [[ "$ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]]; then
+      image="ghcr.io/yukkcat/media2api:$ref"
+    else
+      image="ghcr.io/yukkcat/media2api:latest"
+    fi
+  fi
+
+  if ((use_interactive != 0)); then
+    api_port="$(prompt_value '应用端口' "$api_port")"
+    local selected_ref="$ref"
+    ref="$(prompt_value 'Git 分支或版本标签' "$ref")"
+    if [[ "$ref" != "$selected_ref" ]]; then ref_requested="$ref"; fi
+    [[ -n "$ref" ]] || die "Git ref cannot be empty"
+
+    local image_choice default_image_choice=1
+    if ((image_override != 0)); then
+      if [[ -z "$image" ]]; then default_image_choice=3; else default_image_choice=2; fi
+    elif ((image_configured != 0)); then
+      if [[ -z "$image" ]]; then
+        default_image_choice=3
+      elif [[ "$image" != ghcr.io/yukkcat/media2api:* ]]; then
+        default_image_choice=2
       fi
-    elif [[ -z "$image" ]]; then
+    else
+      image=""
+    fi
+    printf '%s\n' '镜像来源：' '  1) 官方 GHCR 镜像（默认）' '  2) 自定义镜像 / 镜像站（填写完整镜像地址）' '  3) 从当前源码构建' > /dev/tty
+    image_choice="$(prompt_value '请选择' "$default_image_choice")"
+    case "$image_choice" in
+      1) image_override=0; image_configured=0; image="" ;;
+      2)
+        [[ "$image" != ghcr.io/yukkcat/media2api:* ]] || image=""
+        image="$(prompt_value '完整镜像地址（例如 mirror.example/ghcr.io/yukkcat/media2api:latest）' "$image")"
+        [[ -n "$image" ]] || die "custom image reference cannot be empty"
+        image_override=1
+        override=1
+        ;;
+      3) image=""; image_override=1; override=1 ;;
+      *) die "invalid image source selection" ;;
+    esac
+  fi
+  if ((image_override == 0)) && [[ "$action" == install || "$action" == update ]]; then
+    if ((image_configured == 0)) || [[ -n "$ref_requested" && "$image" == ghcr.io/yukkcat/media2api:* ]]; then
       if [[ "$ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]]; then
         image="ghcr.io/yukkcat/media2api:$ref"
       else
@@ -120,17 +192,10 @@ main() {
       fi
     fi
   fi
-  api_port="${api_port:-$(env_value API_PORT)}"; api_port="${api_port:-8080}"
   valid_port "$api_port" || die "--port must be between 1 and 65535"
   [[ "$ref" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/-]*$ ]] || die "invalid Git ref"
   if [[ -n "$image" && ( "$action" == install || "$action" == update ) ]]; then
-    if [[ "$image" == *:latest ]]; then
-      [[ "$image" =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$ ]] || die "invalid image reference"
-    else
-      [[ "$image" =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$ && "$ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ && "$image" == *":$ref" ]] ||
-        die "a versioned --image requires the matching semantic version ref, e.g. --ref vX.Y.Z --image registry/media2api:vX.Y.Z"
-      ref_requested="$ref"
-    fi
+    [[ "$image" =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$ ]] || die "invalid image reference"
   fi
 
   require_command docker

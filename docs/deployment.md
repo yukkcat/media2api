@@ -24,10 +24,11 @@ curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/main/deploy/insta
   | bash -s -- install --install-dir "$HOME/media2api"
 ```
 
-脚本会自动克隆 `main` 到 `~/media2api` 并安装。首次安装时目标目录应不存在；已经安装
-过的目录必须包含项目的 `compose.yaml`。远程运行时省略 `--install-dir` 则使用
-`/opt/media2api`，需要对其父目录有写入权限。指定端口和分支可以追加
-`--port 8080 --ref main`。
+脚本会按所选 Git ref（默认 `main`）克隆到 `~/media2api` 并安装。首次安装时目标目录应不存在；已经安装
+过的目录必须包含项目的 `compose.yaml`。SSH 终端中会提示选择应用端口、安装目录、Git
+分支或版本标签，以及官方 GHCR 镜像、自定义镜像站地址或源码构建。直接回车使用方括号
+中的默认值。自动化安装可加 `--non-interactive` 并通过参数提供选项。远程运行时省略
+`--install-dir` 则使用 `/opt/media2api`。
 
 ### 从仓库安装
 
@@ -115,18 +116,19 @@ bash deploy/install.sh update
 | `--install-dir DIR` | 部署目录；仓库内执行使用脚本所在项目，远程执行使用 `/opt/media2api` |
 | `--ref REF` | Git 分支或版本标签，默认 `main`；后续更新沿用此值 |
 | `--port PORT` | 应用入口端口，默认 `8080` |
-| `--image IMAGE` | 使用指定的已发布镜像；默认 `main` 使用 GHCR `latest`，版本标签使用对应版本镜像 |
-| `--image ''` | 清除镜像配置，恢复从源码构建 |
+| `--image IMAGE` | 使用指定的镜像地址，也可填写镜像站；首次默认 `main` 使用 GHCR `latest`，版本标签使用对应版本镜像 |
+| `--image ''` | 无终端交互时从源码构建；交互模式中将源码构建预选为默认项 |
 
 `--install-dir` 也可用于其他管理命令，`--service NAME` 仅用于 `logs`。运行
-`bash deploy/install.sh --help` 可查看完整帮助。例如，在已有部署中修改入口端口：
+`bash deploy/install.sh --help` 可查看完整帮助。加上 `--non-interactive` 可在有终端时也跳过
+提问，所有值都从命令行参数、环境变量或现有 `.env` 读取。例如，在已有部署中修改入口端口：
 
 ```bash
 bash deploy/install.sh update --port 8080
 ```
 
-管理台、公共 API 和 Operator API 共用该端口。固定版本部署时，Git ref 与镜像标签必须
-一致；将以下示例中的版本替换为实际已发布的版本：
+管理台、公共 API 和 Operator API 共用该端口。使用官方版本镜像时选择对应版本标签；
+镜像站可填写其提供的完整地址：
 
 ```bash
 bash deploy/install.sh update \
@@ -134,7 +136,7 @@ bash deploy/install.sh update \
   --image ghcr.io/yukkcat/media2api:v0.1.0-rc.1
 ```
 
-恢复跟随 `main` 从源码构建：
+从 `main` 源码构建：
 
 ```bash
 bash deploy/install.sh update --ref main --image ''

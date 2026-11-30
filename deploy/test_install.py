@@ -3,12 +3,15 @@
 import base64
 import json
 import os
+import pty
 from pathlib import Path
+import select
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -173,6 +176,174 @@ class InstallerTests(unittest.TestCase):
         up = next(call for call in self.commands("docker") if "up" in call["args"])
         self.assertEqual(up["env"]["API_PORT"], "28080")
 
+    def test_tty_install_prompts_for_port_directory_ref_and_image_source(self):
+        self.existing_config()
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.chdir(self.directory)
+            os.execvpe("bash", ["bash", str(SCRIPT), "--install-dir", str(self.checkout), "update"],
+                       self.environment)
+
+        transcript = b""
+
+        def answer_after(prompt, answer):
+            nonlocal transcript
+            prompt = prompt.encode()
+            deadline = time.monotonic() + 10
+            while prompt not in transcript:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self.fail(f"installer did not show {prompt!r}; output: {transcript!r}")
+                readable, _, _ = select.select([terminal], [], [], remaining)
+                if not readable:
+                    continue
+                try:
+                    transcript += os.read(terminal, 4096)
+                except OSError:
+                    break
+            self.assertIn(prompt, transcript, f"installer output: {transcript!r}")
+            os.write(terminal, answer.encode() + b"\n")
+
+        try:
+            answer_after(f"安装目录 [{self.checkout}]:", str(self.checkout))
+            answer_after("应用端口 [18080]:", "28080")
+            answer_after("Git 分支或版本标签", "v0.1.0")
+            answer_after("镜像来源：", "2")
+            answer_after("完整镜像地址", "mirror.invalid/ghcr.io/yukkcat/media2api:stable")
+
+            deadline = time.monotonic() + 30
+            while True:
+                waited, status = os.waitpid(pid, os.WNOHANG)
+                if waited == pid:
+                    break
+                if time.monotonic() >= deadline:
+                    os.kill(pid, 9)
+                    os.waitpid(pid, 0)
+                    self.fail(f"interactive installer timed out; output: {transcript!r}")
+                readable, _, _ = select.select([terminal], [], [], 0.2)
+                if readable:
+                    try:
+                        transcript += os.read(terminal, 4096)
+                    except OSError:
+                        pass
+            self.assertTrue(os.WIFEXITED(status), transcript.decode(errors="replace"))
+            self.assertEqual(os.WEXITSTATUS(status), 0, transcript.decode(errors="replace"))
+        finally:
+            os.close(terminal)
+
+        config = self.read_config()
+        self.assertEqual(config["API_PORT"], "28080")
+        self.assertEqual(config["MEDIA2API_INSTALL_REF"], "v0.1.0")
+        self.assertEqual(config["MEDIA2API_IMAGE"], "mirror.invalid/ghcr.io/yukkcat/media2api:stable")
+        self.assertNotIn(b" [ghcr.io/yukkcat/media2api:latest]", transcript)
+        self.assertTrue(any(call["args"] == ["fetch", "--depth", "1", "origin", "v0.1.0"]
+                            for call in self.commands("git")))
+
+    def test_tty_directory_selection_loads_that_deployments_defaults(self):
+        original = self.existing_config()
+        alternate = self.directory / "alternate-deployment"
+        alternate.mkdir()
+        for name in ("compose.yaml", ".env.example", "VERSION"):
+            shutil.copyfile(self.template / name, alternate / name)
+        (alternate / ".git").mkdir()
+        alternate_values = {
+            **original,
+            "API_PORT": "19090",
+            "MEDIA2API_IMAGE": "mirror.invalid/media2api:alternate",
+            "MEDIA2API_INSTALL_REF": "alternate/ref",
+        }
+        (alternate / ".env").write_text("".join(
+            f"{key}={value}\n" for key, value in alternate_values.items()))
+
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.chdir(self.directory)
+            os.execvpe("bash", ["bash", str(SCRIPT), "--install-dir", str(self.checkout), "update"],
+                       self.environment)
+
+        transcript = b""
+
+        def answer_after(prompt, answer):
+            nonlocal transcript
+            prompt = prompt.encode()
+            deadline = time.monotonic() + 10
+            while prompt not in transcript:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self.fail(f"installer did not show {prompt!r}; output: {transcript!r}")
+                readable, _, _ = select.select([terminal], [], [], remaining)
+                if readable:
+                    try:
+                        transcript += os.read(terminal, 4096)
+                    except OSError:
+                        break
+            self.assertIn(prompt, transcript, f"installer output: {transcript!r}")
+            os.write(terminal, answer.encode() + b"\n")
+
+        try:
+            answer_after(f"安装目录 [{self.checkout}]:", str(alternate))
+            answer_after("应用端口 [19090]:", "")
+            answer_after("Git 分支或版本标签 [alternate/ref]:", "")
+            answer_after("镜像来源：", "2")
+            answer_after("完整镜像地址", "")
+
+            deadline = time.monotonic() + 30
+            while True:
+                waited, status = os.waitpid(pid, os.WNOHANG)
+                if waited == pid:
+                    break
+                if time.monotonic() >= deadline:
+                    os.kill(pid, 9)
+                    os.waitpid(pid, 0)
+                    self.fail(f"interactive installer timed out; output: {transcript!r}")
+                readable, _, _ = select.select([terminal], [], [], 0.2)
+                if readable:
+                    try:
+                        transcript += os.read(terminal, 4096)
+                    except OSError:
+                        pass
+            self.assertTrue(os.WIFEXITED(status), transcript.decode(errors="replace"))
+            self.assertEqual(os.WEXITSTATUS(status), 0, transcript.decode(errors="replace"))
+        finally:
+            os.close(terminal)
+
+        self.assertEqual(self.read_config(alternate), alternate_values)
+        self.assertEqual(self.read_config(), original)
+
+    def test_non_interactive_flag_skips_prompts_even_with_a_tty(self):
+        before = self.existing_config()
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.chdir(self.directory)
+            os.execvpe("bash", ["bash", str(SCRIPT), "--install-dir", str(self.checkout),
+                                 "update", "--non-interactive"], self.environment)
+
+        output = b""
+        deadline = time.monotonic() + 30
+        try:
+            while True:
+                waited, status = os.waitpid(pid, os.WNOHANG)
+                if waited == pid:
+                    break
+                if time.monotonic() >= deadline:
+                    os.kill(pid, 9)
+                    os.waitpid(pid, 0)
+                    self.fail(f"non-interactive installer timed out; output: {output!r}")
+                readable, _, _ = select.select([terminal], [], [], 0.2)
+                if readable:
+                    try:
+                        output += os.read(terminal, 4096)
+                    except OSError:
+                        pass
+            self.assertTrue(os.WIFEXITED(status), output.decode(errors="replace"))
+            self.assertEqual(os.WEXITSTATUS(status), 0, output.decode(errors="replace"))
+        finally:
+            os.close(terminal)
+
+        self.assertNotIn("应用端口".encode(), output)
+        self.assertNotIn("镜像来源".encode(), output)
+        self.assertEqual(self.read_config(), before)
+
     def test_missing_secret_is_not_regenerated(self):
         self.existing_config(MEDIA2API_PROVIDER_MASTER_KEY="")
         before = self.config_path.read_bytes()
@@ -247,11 +418,19 @@ print("temporary-random-value")
         self.assertEqual(self.read_config()["MEDIA2API_IMAGE"], "ghcr.io/yukkcat/media2api:v0.1.0-rc.1")
         self.assertTrue(any(call["args"][-2:] == ["pull", "api"] for call in self.commands("docker")))
 
-    def test_mismatched_image_rejected_before_config_mutation(self):
-        before = self.existing_config()
-        self.run_installer("update", "--ref", "v0.1.0", "--image", "registry.invalid/media2api:v0.2.0", success=False)
-        self.assertEqual(self.read_config(), before)
-        self.assertEqual(self.commands(), [])
+    def test_custom_mirror_image_can_use_its_own_tag(self):
+        self.existing_config()
+        self.run_installer("update", "--ref", "v0.1.0", "--image",
+                           "mirror.invalid/ghcr.io/yukkcat/media2api:stable")
+        self.assertEqual(self.read_config()["MEDIA2API_IMAGE"],
+                         "mirror.invalid/ghcr.io/yukkcat/media2api:stable")
+        self.assertTrue(any(call["args"][-2:] == ["pull", "api"] for call in self.commands("docker")))
+
+    def test_changing_ref_preserves_saved_custom_mirror_image(self):
+        mirror = "mirror.invalid/ghcr.io/yukkcat/media2api:stable"
+        self.existing_config(MEDIA2API_IMAGE=mirror)
+        self.run_installer("update", "--ref", "release/testing")
+        self.assertEqual(self.read_config()["MEDIA2API_IMAGE"], mirror)
 
     def test_empty_image_switches_back_to_source_build(self):
         self.existing_config(MEDIA2API_INSTALL_REF="v0.1.0", MEDIA2API_IMAGE="registry.invalid/media2api:v0.1.0")

@@ -33,7 +33,7 @@ cd media2api
 bash deploy/install.sh install
 ```
 
-The installer creates configuration and secrets, pulls the latest application image from GHCR, then starts Media2API, PostgreSQL, and Redis. The console and API are available at `http://127.0.0.1:8080` by default. The first login token is stored in `.env` as `MEDIA2API_OPERATOR_TOKEN`. See the [deployment guide](docs/deployment.md) for installation, updates, and backups.
+On first install, the installer asks for the application port, install directory, Git branch or tag, and whether to use the official GHCR image, a custom mirror, or a source build. Press Enter to accept each displayed default. It then creates configuration and secrets and starts Media2API, PostgreSQL, and Redis. The console and API are available at `http://127.0.0.1:8080` by default. The first login token is stored in `.env` as `MEDIA2API_OPERATOR_TOKEN`. See the [deployment guide](docs/deployment.md) for installation, updates, and backups.
 
 **One-command install:**
 
