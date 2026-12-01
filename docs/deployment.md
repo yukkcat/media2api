@@ -144,6 +144,38 @@ bash deploy/install.sh update --ref main --image ''
 
 推送与 `VERSION` 一致的语义化版本标签时，Release workflow 会先运行代码验证，再发布镜像。同一镜像地址支持 Linux amd64 和 arm64；每次发布版本都会同时更新 `latest`。普通分支推送和 PR 不会启动工作流；在 Actions 手动选择普通分支只运行验证，选择 `v*` 标签则会发布。
 
+## 数据库密码认证失败
+
+如果 `init-db` 报 `password authentication failed`（`SQLSTATE 28P01`），表示应用使用的
+数据库密码与 PostgreSQL 中保存的密码不一致。PostgreSQL 显示 `Healthy` 只代表服务可响应，
+不验证应用密码。
+
+Compose 固定使用 `media2api` 项目及其数据卷。删除或更换源码目录不会删除这些卷；重新安装
+生成新的 `.env` 后，仍可能连接到上次部署的数据库。`POSTGRES_PASSWORD` 只在空数据目录
+首次初始化时设置数据库密码，重建容器不会修改已有数据库角色的密码。
+
+优先把原部署或备份中的 `.env` 恢复到当前安装目录，再执行
+`bash deploy/install.sh start`。原 `.env` 同时包含 Client Key pepper 和渠道加密密钥；
+只修复数据库密码不能恢复丢失的这两项密钥。
+
+如果没有原 `.env`，且要保留数据库并改用当前生成的密码，可在当前安装目录执行以下命令。
+此步骤适用于默认的 Compose PostgreSQL，本地 socket 认证需保持官方镜像的默认配置：
+
+```bash
+docker compose exec -T --user postgres postgres \
+  sh -eu -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+\getenv db_user POSTGRES_USER
+\getenv db_password POSTGRES_PASSWORD
+ALTER ROLE :"db_user" WITH PASSWORD :'db_password';
+SQL
+
+bash deploy/install.sh start
+```
+
+命令通过容器内的本地连接，把数据库角色密码设置为当前 PostgreSQL 容器中的
+`POSTGRES_PASSWORD`，不输出密码、不删除库表。认证通过后，如果仍启动失败，脚本会直接
+显示服务日志；也可执行 `docker compose logs --no-color --tail=100 init-db postgres` 查看。
+
 ## 可选对象存储
 
 默认配置写入本地目录。需要 S3 兼容存储时，在系统设置中添加一个存储配置并选择它作为交付目标；MinIO 仅用于本地或自托管 S3 测试：

@@ -44,9 +44,11 @@ if command == "docker":
     elif args and args[0] == "compose":
         action = next((arg for arg in args if arg in
                        ("version", "build", "pull", "up", "restart", "stop", "ps", "logs")), "")
-        if action == os.environ.get("TEST_FAIL_ACTION"):
+        if action in os.environ.get("TEST_FAIL_ACTION", "").split(","):
             print("simulated service failure", file=sys.stderr)
             sys.exit(1)
+        if action == "logs":
+            print(os.environ.get("TEST_SERVICE_LOGS", ""))
 elif command == "git":
     if args[0] == "clone":
         destination = Path(args[-1])
@@ -368,9 +370,22 @@ class InstallerTests(unittest.TestCase):
 
     def test_health_failure_never_reports_success(self):
         self.existing_config()
-        result = self.run_installer("start", success=False, environment={"TEST_FAIL_ACTION": "up"})
+        database_error = 'init-db | password authentication failed for user "media2api" (SQLSTATE 28P01)'
+        result = self.run_installer("start", success=False, environment={
+            "TEST_FAIL_ACTION": "up", "TEST_SERVICE_LOGS": database_error,
+        })
         self.assertIn("startup failed", result.stderr)
+        self.assertIn(database_error, result.stderr)
+        self.assertIn("docs/deployment.md", result.stderr)
         self.assertTrue(any(call["args"][-2:] == ["ps", "--all"] for call in self.commands("docker")))
+        self.assertTrue(any(call["args"][-3:] == ["logs", "--no-color", "--tail=50"]
+                            for call in self.commands("docker")))
+
+    def test_failed_log_collection_still_reports_startup_failure(self):
+        self.existing_config()
+        result = self.run_installer("start", success=False, environment={"TEST_FAIL_ACTION": "up,logs"})
+        self.assertIn("startup failed; check the logs above", result.stderr)
+        self.assertNotIn("service healthy", result.stdout)
 
     def test_failed_build_does_not_start_services(self):
         self.existing_config()

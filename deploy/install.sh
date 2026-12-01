@@ -85,7 +85,9 @@ compose() {
 start_services() {
   if ! compose up -d --no-build --wait --wait-timeout 180; then
     compose ps --all >&2 || true
-    die "startup failed; run 'bash deploy/install.sh logs --service SERVICE' for details"
+    log "startup failed; recent service logs:" >&2
+    compose logs --no-color --tail=50 >&2 || true
+    die "startup failed; check the logs above; see docs/deployment.md for database password recovery"
   fi
 }
 
