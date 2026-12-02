@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -143,5 +145,60 @@ func TestPostgresInitializeSchemaRejectsDifferentBuild(t *testing.T) {
 	var marker string
 	if err := pool.QueryRow(t.Context(), "SELECT obj_description(oid,'pg_namespace') FROM pg_namespace WHERE nspname=current_schema()").Scan(&marker); err != nil || marker != previous {
 		t.Fatalf("rejected schema marker changed: marker=%q err=%v", marker, err)
+	}
+}
+
+func TestPostgresValidateSchemaIsReadOnly(t *testing.T) {
+	pool := emptySchemaPool(t)
+	var before int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_class WHERE relnamespace=(SELECT oid FROM pg_namespace WHERE nspname=current_schema())`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	dsn := os.Getenv(testDatabaseEnvironment)
+	var schema string
+	if err := pool.QueryRow(t.Context(), `SELECT current_schema()`).Scan(&schema); err != nil {
+		t.Fatal(err)
+	}
+	// ConnConfig.ConnString returns the original DSN, not mutated RuntimeParams.
+	// Keep this real connection pointed at the isolated schema throughout.
+	connectionURL := dsn
+	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
+		parsed, err := url.Parse(dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		query := parsed.Query()
+		query.Set("search_path", pgx.Identifier{schema}.Sanitize())
+		parsed.RawQuery = query.Encode()
+		connectionURL = parsed.String()
+	} else {
+		connectionURL += " search_path='" + pgx.Identifier{schema}.Sanitize() + "'"
+	}
+	if err := ValidateSchema(t.Context(), connectionURL, 5*time.Second); !errors.Is(err, ErrSchemaIncompatible) {
+		t.Fatalf("online upgrade must reject an uninitialized schema: %v", err)
+	}
+	var after int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_class WHERE relnamespace=(SELECT oid FROM pg_namespace WHERE nspname=current_schema())`).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if after != before {
+		t.Fatalf("schema validation modified empty schema: before=%d after=%d", before, after)
+	}
+	if err := initializeTestSchema(t, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateSchema(t.Context(), connectionURL, 5*time.Second); err != nil {
+		t.Fatalf("current schema was rejected: %v", err)
+	}
+	const previous = "media2api-schema:4a90468b55592afc7e6aecfeb6999aa54db2ec70e279dfa0844cad60168cf273"
+	if _, err := pool.Exec(t.Context(), "COMMENT ON SCHEMA "+pgx.Identifier{schema}.Sanitize()+" IS '"+previous+"'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateSchema(t.Context(), connectionURL, 5*time.Second); !errors.Is(err, ErrSchemaIncompatible) || !strings.Contains(err.Error(), "differs") {
+		t.Fatalf("different schema was accepted: %v", err)
+	}
+	var marker string
+	if err := pool.QueryRow(t.Context(), `SELECT obj_description(oid,'pg_namespace') FROM pg_namespace WHERE nspname=current_schema()`).Scan(&marker); err != nil || marker != previous {
+		t.Fatalf("validation changed schema marker: marker=%q err=%v", marker, err)
 	}
 }

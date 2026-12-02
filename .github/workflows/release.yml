@@ -83,9 +83,47 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Publish GitHub Release with generated notes
+      - name: Export application binaries for console updates
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          target: release-binary
+          platforms: linux/amd64,linux/arm64
+          outputs: type=local,dest=release-builds
+          cache-from: type=gha
+
+      - name: Prepare and verify release assets
+        shell: bash
+        run: |
+          mkdir -p release
+          for architecture in amd64 arm64; do
+            install -m 0755 "release-builds/linux_${architecture}/media2api" "release/media2api_linux_${architecture}"
+          done
+          source_version="$(tr -d '\r\n' < VERSION)"
+          binary_version="$(release/media2api_linux_amd64 version)"
+          test "$binary_version" = "$source_version" || {
+            echo "Release binary version must match VERSION" >&2
+            exit 1
+          }
+          cd release
+          sha256sum media2api_linux_amd64 media2api_linux_arm64 > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      - name: Upload update assets to draft release
         uses: softprops/action-gh-release@v2
         with:
           name: Media2API ${{ github.ref_name }}
           generate_release_notes: true
+          draft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            release/media2api_linux_amd64
+            release/media2api_linux_arm64
+            release/SHA256SUMS
+
+      - name: Publish release after uploading all update assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false

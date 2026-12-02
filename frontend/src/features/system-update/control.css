@@ -36,3 +36,15 @@
 .m2-update-actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; color: var(--m2-muted); font-size: 11px; line-height: 1.5; }
 .m2-update-actions a { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; color: var(--m2-ink-2); font-weight: 650; text-decoration: none; }
 .m2-update-actions a:hover { text-decoration: underline; }
+
+.m2-update-install { display: grid; gap: 10px; border-block: 1px solid var(--m2-border); padding-block: 14px; }
+.m2-update-install-actions { display: flex; align-items: center; gap: 12px; }
+.m2-update-install-actions > button { flex: 0 0 auto; }
+.m2-update-install-actions > span, .m2-update-status-note { margin: 0; color: var(--m2-muted); font-size: 11px; line-height: 1.6; }
+.m2-update-progress { display: grid; gap: 4px; border-radius: 8px; background: var(--m2-surface-sunken); padding: 12px; }
+.m2-update-progress > strong { color: var(--m2-ink); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.m2-update-progress > strong > span { font-weight: 500; }
+.m2-update-progress p { margin: 0; color: var(--m2-muted); font-size: 11px; line-height: 1.6; }
+.m2-update-progress.is-failed > strong { color: var(--m2-danger, #b42318); }
+.m2-update-progress.is-succeeded > strong { color: var(--m2-success, #18794e); }
+@media (max-width: 480px) { .m2-update-install-actions { align-items: flex-start; flex-direction: column; gap: 8px; } }

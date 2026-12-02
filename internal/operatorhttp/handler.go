@@ -99,6 +99,7 @@ type Options struct {
 	// SystemUpdateStatusManager reads bounded release metadata without mutating
 	// the running application. It is optional for read-only test adapters.
 	SystemUpdateStatusManager SystemUpdateStatusManager
+	SystemUpdateManager       SystemUpdateManager
 }
 
 type Adapter struct {
@@ -135,6 +136,7 @@ type Adapter struct {
 	systemSettings         SystemSettingsManager
 	storageProfileTester   StorageProfileTester
 	systemUpdateStatus     SystemUpdateStatusManager
+	systemUpdate           SystemUpdateManager
 	logger                 *slog.Logger
 }
 
@@ -248,6 +250,7 @@ func NewHandler(
 		systemSettings:         options.SystemSettingsManager,
 		storageProfileTester:   options.StorageProfileTester,
 		systemUpdateStatus:     options.SystemUpdateStatusManager,
+		systemUpdate:           options.SystemUpdateManager,
 		logger:                 logger,
 	}
 	strict := generated.NewStrictHandlerWithOptions(adapter, nil, generated.StrictHTTPServerOptions{

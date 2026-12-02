@@ -2,9 +2,11 @@ package operatorhttp
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	generated "github.com/yukkcat/media2api/internal/generated/operatorapi"
+	"github.com/yukkcat/media2api/internal/selfupdate"
 	"github.com/yukkcat/media2api/internal/updatecheck"
 )
 
@@ -12,6 +14,42 @@ import (
 // Implementations must not install, replace, or restart the running service.
 type SystemUpdateStatusManager interface {
 	Check(context.Context, bool) updatecheck.Result
+}
+
+type SystemUpdateManager interface {
+	Status() selfupdate.State
+	Start(string) (selfupdate.State, error)
+}
+
+func systemUpdateTaskDTO(state selfupdate.State) generated.SystemUpdateTask {
+	return generated.SystemUpdateTask{Supported: state.Supported, Phase: generated.SystemUpdateTaskPhase(state.Phase), CurrentVersion: state.CurrentVersion, TargetVersion: state.TargetVersion, ErrorCode: state.ErrorCode, UpdatedAt: state.UpdatedAt}
+}
+
+func (adapter *Adapter) GetSystemUpdateTask(ctx context.Context, _ generated.GetSystemUpdateTaskRequestObject) (generated.GetSystemUpdateTaskResponseObject, error) {
+	if adapter.systemUpdate == nil {
+		return generated.GetSystemUpdateTask503JSONResponse{UnavailableJSONResponse: generated.UnavailableJSONResponse{Body: apiError(ctx, "system_update_unavailable", "系统更新暂不可用")}}, nil
+	}
+	return generated.GetSystemUpdateTask200JSONResponse(systemUpdateTaskDTO(adapter.systemUpdate.Status())), nil
+}
+
+func (adapter *Adapter) StartSystemUpdate(ctx context.Context, request generated.StartSystemUpdateRequestObject) (generated.StartSystemUpdateResponseObject, error) {
+	if adapter.systemUpdate == nil {
+		return generated.StartSystemUpdate503JSONResponse{UnavailableJSONResponse: generated.UnavailableJSONResponse{Body: apiError(ctx, "system_update_unavailable", "系统更新暂不可用")}}, nil
+	}
+	if request.Body == nil {
+		return generated.StartSystemUpdate400JSONResponse{BadRequestJSONResponse: generated.BadRequestJSONResponse(apiError(ctx, "invalid_request", "请选择要安装的新版本"))}, nil
+	}
+	state, err := adapter.systemUpdate.Start(request.Body.TargetVersion)
+	switch {
+	case err == nil:
+		return generated.StartSystemUpdate202JSONResponse(systemUpdateTaskDTO(state)), nil
+	case errors.Is(err, selfupdate.ErrBusy):
+		return generated.StartSystemUpdate409JSONResponse{ConflictJSONResponse: generated.ConflictJSONResponse(apiError(ctx, "update_in_progress", "已有更新正在进行，请等待完成"))}, nil
+	case errors.Is(err, selfupdate.ErrInvalidTarget):
+		return generated.StartSystemUpdate400JSONResponse{BadRequestJSONResponse: generated.BadRequestJSONResponse(apiError(ctx, "invalid_update_target", "请选择比当前版本更新的发布版本"))}, nil
+	default:
+		return generated.StartSystemUpdate503JSONResponse{UnavailableJSONResponse: generated.UnavailableJSONResponse{Body: apiError(ctx, "system_update_unavailable", "当前部署无法执行在线更新，请查看更新状态")}}, nil
+	}
 }
 
 func systemUpdateStatusDTO(value updatecheck.Result) generated.SystemUpdateStatus {

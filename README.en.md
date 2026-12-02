@@ -35,6 +35,8 @@ bash deploy/install.sh install
 
 On first install, the installer asks for the application port, install directory, Git branch or tag, and whether to use the official GHCR image, a custom mirror, or a source build. Press Enter to accept each displayed default. It then creates configuration and secrets and starts Media2API, PostgreSQL, and Redis. The console and API are available at `http://127.0.0.1:8080` by default. The first login token is stored in `.env` as `MEDIA2API_OPERATOR_TOKEN`. See the [deployment guide](docs/deployment.md) for installation, updates, and backups.
 
+Supported deployments can download, verify, and install updates from the console’s version panel, then wait for the service to restart. Incompatible database schemas stop the update before switching programs. Existing `v0.1.0-rc.1` / `rc.2` installations need one manual image update to a release containing this feature first; see [updates and rollback](docs/deployment.md#更新和回滚).
+
 **One-command install:**
 
 ```bash

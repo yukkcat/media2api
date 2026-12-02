@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/yukkcat/media2api/internal/selfupdate"
 	"github.com/yukkcat/media2api/internal/updatecheck"
 )
 
@@ -15,6 +17,63 @@ type updateStatusStub struct {
 	result updatecheck.Result
 	force  bool
 	calls  int
+}
+
+type updateTaskStub struct {
+	state  selfupdate.State
+	err    error
+	target string
+	calls  int
+}
+
+func (stub *updateTaskStub) Status() selfupdate.State { return stub.state }
+func (stub *updateTaskStub) Start(target string) (selfupdate.State, error) {
+	stub.calls++
+	stub.target = target
+	return stub.state, stub.err
+}
+
+func TestSystemUpdateTaskAuthorizationAndContract(t *testing.T) {
+	t.Parallel()
+	stub := &updateTaskStub{state: selfupdate.State{Supported: true, Phase: "CHECKING", CurrentVersion: "v1.0.0", TargetVersion: "v1.1.0", UpdatedAt: time.Now().UTC()}}
+	handler := newTestHandler(t, catalogStub{}, simulatorStub{}, Options{SystemUpdateManager: stub})
+	response := performAuthorized(handler, http.MethodGet, "/operator/v1/system/update", nil)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"phase":"CHECKING"`) {
+		t.Fatalf("read status: %d %s", response.Code, response.Body)
+	}
+	response = performAuthorized(handler, http.MethodPost, "/operator/v1/system/update", strings.NewReader(`{"target_version":"v1.1.0"}`))
+	if response.Code != http.StatusAccepted || stub.target != "v1.1.0" || stub.calls != 1 {
+		t.Fatalf("start: %d %s calls=%d target=%s", response.Code, response.Body, stub.calls, stub.target)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/operator/v1/system/update", strings.NewReader(`{"target_version":"v1.1.0"}`))
+	request.Header.Set("Content-Type", "application/json")
+	unauthorized := httptest.NewRecorder()
+	handler.ServeHTTP(unauthorized, request)
+	if unauthorized.Code != http.StatusUnauthorized || stub.calls != 1 {
+		t.Fatalf("unauthorized start: status=%d calls=%d", unauthorized.Code, stub.calls)
+	}
+}
+
+func TestSystemUpdateTaskRejectsInvalidBodiesAndMapsFailures(t *testing.T) {
+	t.Parallel()
+	stub := &updateTaskStub{}
+	handler := newTestHandler(t, catalogStub{}, simulatorStub{}, Options{SystemUpdateManager: stub})
+	for _, body := range []string{`{}`, `{"target_version":""}`, `{"target_version":"v1.1.0","url":"https://example.com/evil"}`} {
+		response := performAuthorized(handler, http.MethodPost, "/operator/v1/system/update", strings.NewReader(body))
+		if response.Code != http.StatusBadRequest || stub.calls != 0 {
+			t.Fatalf("invalid body %s: status=%d calls=%d", body, response.Code, stub.calls)
+		}
+	}
+	for _, test := range []struct {
+		err    error
+		status int
+	}{{selfupdate.ErrBusy, 409}, {selfupdate.ErrInvalidTarget, 400}, {selfupdate.ErrUnsupported, 503}, {selfupdate.ErrStateUnavailable, 503}} {
+		stub.err = test.err
+		response := performAuthorized(handler, http.MethodPost, "/operator/v1/system/update", strings.NewReader(`{"target_version":"v1.1.0"}`))
+		if response.Code != test.status {
+			t.Fatalf("error %v: %d %s", test.err, response.Code, response.Body)
+		}
+	}
 }
 
 func (manager *updateStatusStub) Check(_ context.Context, force bool) updatecheck.Result {

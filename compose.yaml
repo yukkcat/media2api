@@ -20,6 +20,7 @@ x-app: &app
   tmpfs:
     - /tmp:mode=1777
   environment: &app-environment
+    MEDIA2API_SELF_UPDATE_DIR: ${MEDIA2API_SELF_UPDATE_DIR-/data/updates}
     MEDIA2API_CLIENT_KEY_PEPPER: ${MEDIA2API_CLIENT_KEY_PEPPER:?set a random base64 value in .env}
     MEDIA2API_OPERATOR_TOKEN: ${MEDIA2API_OPERATOR_TOKEN:?set a random Operator token in .env}
     MEDIA2API_PROVIDER_MASTER_KEY: ${MEDIA2API_PROVIDER_MASTER_KEY:-}

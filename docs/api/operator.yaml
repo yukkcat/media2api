@@ -136,6 +136,45 @@ paths:
               schema: {$ref: '#/components/schemas/SystemUpdateStatus'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /operator/v1/system/update:
+    get:
+      operationId: getSystemUpdateTask
+      summary: Read durable installation progress without checking GitHub
+      tags: [Settings]
+      security: [{OperatorToken: []}]
+      responses:
+        '200':
+          description: Installation capability and latest task
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SystemUpdateTask'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    post:
+      operationId: startSystemUpdate
+      summary: Download, verify, preflight and install the selected latest release
+      tags: [Settings]
+      security: [{OperatorToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target_version]
+              properties:
+                target_version: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '202':
+          description: Update task accepted; poll GET for persisted progress
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SystemUpdateTask'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /operator/v1/protocol-templates:
     get:
       operationId: listProtocolTemplates
@@ -2173,6 +2212,17 @@ components:
         release_notes: {type: string, maxLength: 65536}
         published_at: {type: string, format: date-time, nullable: true}
         status: {type: string, enum: [CURRENT, UPDATE_AVAILABLE, DEVELOPMENT, CHECK_FAILED]}
+    SystemUpdateTask:
+      type: object
+      additionalProperties: false
+      required: [supported, phase, current_version, target_version, error_code, updated_at]
+      properties:
+        supported: {type: boolean}
+        phase: {type: string, enum: [IDLE, CHECKING, DOWNLOADING, VERIFYING, PREFLIGHT, RESTARTING, SUCCEEDED, FAILED]}
+        current_version: {type: string}
+        target_version: {type: string}
+        error_code: {type: string}
+        updated_at: {type: string, format: date-time}
     UpdateSystemSettingsRequest:
       type: object
       additionalProperties: false

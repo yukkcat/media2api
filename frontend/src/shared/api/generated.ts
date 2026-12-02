@@ -65,6 +65,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/operator/v1/system/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read durable installation progress without checking GitHub */
+        get: operations["getSystemUpdateTask"];
+        put?: never;
+        /** Download, verify, preflight and install the selected latest release */
+        post: operations["startSystemUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/operator/v1/protocol-templates": {
         parameters: {
             query?: never;
@@ -1359,6 +1377,16 @@ export interface components {
             published_at?: string | null;
             /** @enum {string} */
             status: "CURRENT" | "UPDATE_AVAILABLE" | "DEVELOPMENT" | "CHECK_FAILED";
+        };
+        SystemUpdateTask: {
+            supported: boolean;
+            /** @enum {string} */
+            phase: "IDLE" | "CHECKING" | "DOWNLOADING" | "VERIFYING" | "PREFLIGHT" | "RESTARTING" | "SUCCEEDED" | "FAILED";
+            current_version: string;
+            target_version: string;
+            error_code: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         UpdateSystemSettingsRequest: {
             /** Format: int64 */
@@ -3249,6 +3277,58 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSystemUpdateTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Installation capability and latest task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemUpdateTask"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    startSystemUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    target_version: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Update task accepted; poll GET for persisted progress */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemUpdateTask"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
         };
     };

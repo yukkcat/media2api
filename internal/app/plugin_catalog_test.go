@@ -107,7 +107,7 @@ func TestOperatorPluginCatalogStartupIsLazyAndStoreFailureIsUnavailable(t *testi
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	handler, err := application.buildOperator(pool, nil)
+	handler, err := application.buildOperator(t.Context(), pool, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

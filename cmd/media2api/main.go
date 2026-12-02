@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/yukkcat/media2api/internal/app"
 	postgresplatform "github.com/yukkcat/media2api/internal/platform/postgres"
+	"github.com/yukkcat/media2api/internal/selfupdate"
 )
 
 var version = "dev"
@@ -24,11 +27,15 @@ func run() int {
 }
 
 func runCommand(args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
+	if len(args) != 0 && args[0] == "version" {
+		_, _ = fmt.Fprintln(stdout, version)
+		return 0
+	}
 	if len(args) != 0 && args[0] == "health" {
 		return runHealth(lookup, stderr)
 	}
 	command := "serve"
-	if len(args) != 0 && (args[0] == "init-db" || args[0] == "bootstrap" || args[0] == "review" || args[0] == "route") {
+	if len(args) != 0 && (args[0] == "serve" || args[0] == "init-db" || args[0] == "check-schema" || args[0] == "bootstrap" || args[0] == "review" || args[0] == "route") {
 		command = args[0]
 		args = args[1:]
 	}
@@ -81,6 +88,9 @@ func runCommand(args []string, lookup func(string) (string, bool), stdout, stder
 	cfg, err := app.LoadConfig(configArgs, lookup)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "configuration error: %v\n", err)
+		if command == "check-schema" {
+			return 1
+		}
 		return 2
 	}
 
@@ -91,6 +101,16 @@ func runCommand(args []string, lookup func(string) (string, bool), stdout, stder
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if command == "check-schema" {
+		if err := postgresplatform.ValidateSchema(ctx, cfg.DatabaseURL, cfg.DatabaseConnectTimeout); err != nil {
+			logger.Error("database schema validation failed", "error", err)
+			if errors.Is(err, postgresplatform.ErrSchemaIncompatible) {
+				return 2
+			}
+			return 1
+		}
+		return 0
+	}
 	if command == "init-db" {
 		if err := postgresplatform.InitializeSchema(ctx, cfg.DatabaseURL, cfg.DatabaseConnectTimeout); err != nil {
 			logger.Error("database initialization failed", "error", err)
@@ -121,8 +141,25 @@ func runCommand(args []string, lookup func(string) (string, bool), stdout, stder
 		return 0
 	}
 
+	updateDirectory, _ := lookup("MEDIA2API_SELF_UPDATE_DIR")
+	if strings.TrimSpace(updateDirectory) != "" && !selfupdate.IsSupervised() {
+		// Propagate the parsed address so --http-addr and the environment point
+		// the supervisor's readiness probe at the same listener as its child.
+		if err := os.Setenv("MEDIA2API_HTTP_ADDR", cfg.HTTPAddress); err != nil {
+			logger.Error("configure update supervisor", "error", err)
+			return 1
+		}
+		if err := selfupdate.Supervisor(ctx, updateDirectory, version, stdout, stderr); err != nil {
+			logger.Error("application supervisor stopped", "error", err)
+			return 1
+		}
+		return 0
+	}
 	application := app.New(cfg, logger, version)
 	if err := application.Run(ctx); err != nil {
+		if errors.Is(err, selfupdate.ErrRestartRequested) && selfupdate.IsSupervised() {
+			return selfupdate.UpdateExitCode
+		}
 		logger.Error("application stopped", "error", err)
 		return 1
 	}

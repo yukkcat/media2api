@@ -35,6 +35,8 @@ bash deploy/install.sh install
 
 首次安装会交互询问应用端口、安装目录、Git 分支或标签，以及官方 GHCR、自定义镜像站或源码构建；回车接受显示的默认值。之后脚本会生成配置和密钥并启动 Media2API、PostgreSQL 与 Redis。控制台和 API 默认位于 `http://127.0.0.1:8080`；首次登录令牌保存在安装目录 `.env` 文件的 `MEDIA2API_OPERATOR_TOKEN` 中。完整安装、更新与备份说明见[部署指南](docs/deployment.md)。
 
+支持更新功能的部署可在管理台“版本与更新”中一键下载、校验并重启升级；数据库不兼容时会停止升级。`v0.1.0-rc.1` / `rc.2` 需要先手动更新一次到包含此功能的镜像，具体条件见[更新和回滚](docs/deployment.md#更新和回滚)。
+
 **一键安装：**
 
 ```bash

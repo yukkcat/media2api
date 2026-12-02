@@ -333,6 +333,13 @@ type parsedVersion struct {
 	prerelease          []string
 }
 
+// IsNewerVersion accepts only semantic versions and prevents downgrade installs.
+func IsNewerVersion(candidate, current string) bool {
+	_, next, nextOK := parseVersion(candidate)
+	_, previous, previousOK := parseVersion(current)
+	return nextOK && previousOK && compareVersions(next, previous) > 0
+}
+
 func parseVersion(value string) (string, parsedVersion, bool) {
 	value = strings.TrimSpace(value)
 	match := semanticVersion.FindStringSubmatch(value)

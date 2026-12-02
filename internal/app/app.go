@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -57,6 +58,7 @@ import (
 	"github.com/yukkcat/media2api/internal/reconciliation"
 	"github.com/yukkcat/media2api/internal/routing"
 	"github.com/yukkcat/media2api/internal/scheduling"
+	"github.com/yukkcat/media2api/internal/selfupdate"
 	"github.com/yukkcat/media2api/internal/updatecheck"
 	"github.com/yukkcat/media2api/internal/web"
 	"github.com/yukkcat/media2api/internal/webhook"
@@ -77,6 +79,8 @@ type Application struct {
 	systemSettingsStore      controlplane.SystemSettingsStore
 	runtimeSettings          *controlplane.SystemSettingsRuntime
 	egressFactory            *egress.Factory
+	updateManager            *selfupdate.Manager
+	restartRequested         chan struct{}
 }
 
 // TrustedClientRegistration describes one audited, process-local public
@@ -96,7 +100,7 @@ type trustedClientRoute struct {
 }
 
 func New(config Config, logger *slog.Logger, version string) *Application {
-	return &Application{config: config, logger: logger, version: version, providerCatalog: providerbuiltin.DefaultCatalog()}
+	return &Application{config: config, logger: logger, version: version, providerCatalog: providerbuiltin.DefaultCatalog(), restartRequested: make(chan struct{}, 1)}
 }
 
 // NewWithTrustedProviders constructs an Application with audited, process-local
@@ -284,6 +288,11 @@ func (a *Application) Run(ctx context.Context) error {
 		return fmt.Errorf("Application.Run may only be called once")
 	}
 	a.started = true
+	defer func() {
+		if a.updateManager != nil {
+			a.updateManager.Close()
+		}
+	}()
 	a.logger.Info("starting Media2API", "role", a.config.Role, "version", a.version)
 	defer a.logger.Info("Media2API stopped", "role", a.config.Role)
 
@@ -480,7 +489,7 @@ func (a *Application) Run(ctx context.Context) error {
 		if err := a.ensureBundledProtocolPackages(ctx, pool); err != nil {
 			return fmt.Errorf("initialize bundled protocol packages: %w", err)
 		}
-		operatorHandler, err = a.buildOperator(pool, providerHealthStore, projectionStore)
+		operatorHandler, err = a.buildOperator(ctx, pool, providerHealthStore, projectionStore)
 		if err != nil {
 			return err
 		}
@@ -738,6 +747,14 @@ func (a *Application) Run(ctx context.Context) error {
 		}
 		group.Go(func() error { return reporter.Run(groupContext) })
 	}
+	group.Go(func() error {
+		select {
+		case <-groupContext.Done():
+			return nil
+		case <-a.restartRequested:
+			return selfupdate.ErrRestartRequested
+		}
+	})
 	group.Go(func() error { return server.Run(groupContext) })
 	if clientTemplateCatalogModule != nil {
 		group.Go(func() error { return clientTemplateCatalogModule.Run(groupContext) })
@@ -1187,7 +1204,7 @@ func trustedClientHandlerOptions(registration trustedClientRoute, admission *cli
 	return options
 }
 
-func (a *Application) buildOperator(pool *pgxpool.Pool, providerHealthStore *redisplatform.ProviderHealthStore, projectionStores ...*redisplatform.ProjectionStore) (http.Handler, error) {
+func (a *Application) buildOperator(ctx context.Context, pool *pgxpool.Pool, providerHealthStore *redisplatform.ProviderHealthStore, projectionStores ...*redisplatform.ProjectionStore) (http.Handler, error) {
 	repository, err := postgresplatform.NewOperatorRepository(pool)
 	if err != nil {
 		return nil, err
@@ -1313,6 +1330,17 @@ func (a *Application) buildOperator(pool *pgxpool.Pool, providerHealthStore *red
 	if err != nil {
 		return nil, fmt.Errorf("build system update checker: %w", err)
 	}
+	a.updateManager = selfupdate.New(ctx, selfupdate.Config{
+		Directory: os.Getenv("MEDIA2API_SELF_UPDATE_DIR"), CurrentVersion: a.version,
+		Enabled: selfupdate.IsSupervised() && a.config.Role == RoleAll,
+		Checker: updateChecker, Egress: a.outboundEgress(),
+		Restart: func() {
+			select {
+			case a.restartRequested <- struct{}{}:
+			default:
+			}
+		},
+	})
 	var systemSettingsManager *controlplane.SystemSettingsManager
 	if a.systemSettingsStore != nil {
 		systemSettingsManager, err = controlplane.NewSystemSettingsManager(a.systemSettingsStore)
@@ -1424,6 +1452,7 @@ func (a *Application) buildOperator(pool *pgxpool.Pool, providerHealthStore *red
 			return true, store.TestConnection(probeCtx)
 		}),
 		SystemUpdateStatusManager: updateChecker,
+		SystemUpdateManager:       a.updateManager,
 	})
 }
 

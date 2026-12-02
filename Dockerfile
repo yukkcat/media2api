@@ -44,6 +44,9 @@ RUN BUILD_VERSION="$(tr -d '\r\n' < ./VERSION)"; \
     -o /out/media2api ./cmd/media2api
 RUN mkdir -p -m 0770 /out/data
 
+FROM scratch AS release-binary
+COPY --from=app-build /out/media2api /media2api
+
 FROM build AS fake-build
 RUN BUILD_VERSION="$(tr -d '\r\n' < ./VERSION)"; \
     test -n "${BUILD_VERSION}"; \
@@ -69,5 +72,6 @@ ENTRYPOINT ["/media2api-fake-provider"]
 FROM runtime AS media2api
 COPY --from=app-build /out/media2api /media2api
 COPY --from=app-build --chown=65532:65532 /out/data /data
+ENV MEDIA2API_SELF_UPDATE_DIR=/data/updates
 EXPOSE 8080
 ENTRYPOINT ["/media2api"]

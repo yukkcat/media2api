@@ -65,7 +65,7 @@ docker compose pull
 docker compose up -d --wait
 ```
 
-当前 `latest` 指向 `v0.1.0-rc.2`；每次发布新版本都会更新。若要固定版本，在 `.env` 中设置 `MEDIA2API_IMAGE=ghcr.io/yukkcat/media2api:v0.1.0-rc.2`。
+当前 `latest` 指向 `v0.1.0-rc.3`；每次发布新版本都会更新。若要固定版本，在 `.env` 中设置 `MEDIA2API_IMAGE=ghcr.io/yukkcat/media2api:v0.1.0-rc.3`。
 
 打开 `http://服务器地址:8080/`，用 `.env` 中的 `MEDIA2API_OPERATOR_TOKEN` 登录。查看服务和日志：
 
@@ -132,8 +132,8 @@ bash deploy/install.sh update --port 8080
 
 ```bash
 bash deploy/install.sh update \
-  --ref v0.1.0-rc.2 \
-  --image ghcr.io/yukkcat/media2api:v0.1.0-rc.2
+  --ref v0.1.0-rc.3 \
+  --image ghcr.io/yukkcat/media2api:v0.1.0-rc.3
 ```
 
 从 `main` 源码构建：
@@ -142,7 +142,7 @@ bash deploy/install.sh update \
 bash deploy/install.sh update --ref main --image ''
 ```
 
-推送与 `VERSION` 一致的语义化版本标签时，Release workflow 会先运行代码验证，再发布镜像。同一镜像地址支持 Linux amd64 和 arm64；每次发布版本都会同时更新 `latest`。普通分支推送和 PR 不会启动工作流；在 Actions 手动选择普通分支只运行验证，选择 `v*` 标签则会发布。
+推送与 `VERSION` 一致的语义化版本标签时，Release workflow 会先运行代码验证，再发布镜像。同一镜像地址支持 Linux amd64 和 arm64；每次发布版本都会同时更新 `latest`。GitHub Release 同时提供包含前端的 `media2api_linux_amd64`、`media2api_linux_arm64` 和 `SHA256SUMS`，供管理台下载并校验。普通分支推送和 PR 不会启动工作流；在 Actions 手动选择普通分支只运行验证，选择 `v*` 标签则会发布。
 
 ## 数据库密码认证失败
 
@@ -190,4 +190,22 @@ R2、阿里云 OSS、腾讯云 COS 以及 MinIO 都可以使用 S3 兼容配置�
 
 ## 更新和回滚
 
-更新前备份 `.env`、PostgreSQL 数据卷和本地对象目录。不要更换 `MEDIA2API_CLIENT_KEY_PEPPER` 或 `MEDIA2API_PROVIDER_MASTER_KEY`，否则已有 Client Key 将无法通过验证，或渠道凭据无法解密。回滚时使用目标标签重新执行 `update`；若配置了发布镜像，也需要同步指定对应的 `--image`。测试阶段不保证旧数据库结构可被新旧版本双向读取。
+更新前备份 `.env`、PostgreSQL 数据卷和本地对象目录。不要更换 `MEDIA2API_CLIENT_KEY_PEPPER` 或 `MEDIA2API_PROVIDER_MASTER_KEY`，否则已有 Client Key 将无法通过验证，或渠道凭据无法解密。
+
+### 管理台一键更新
+
+支持此功能的版本可在管理台“版本与更新”中检查新版本，点击“一键更新”并确认。服务端会下载对应架构的官方发布文件，校验 SHA-256 与版本号，再用新程序只读检查当前数据库结构。检查通过后才停止当前服务并切换程序；重启期间页面会等待服务恢复。更新状态保存在磁盘，刷新页面后仍可查看。
+
+数据库结构不兼容、下载或校验失败时，更新会停止，当前程序继续运行；新程序启动健康检查失败时，会恢复上一份程序并报告失败。此流程不迁移或清空数据库，也不保证不兼容版本之间可以回滚。重启有短暂服务中断，应在空闲时执行。
+
+官方镜像通过监督进程运行服务，更新文件与状态默认保存在 `/data/updates`。该目录须可写、可执行并持久化；默认 Compose 的 `/data` 数据卷已满足持久化要求。更新使用 GitHub 官方发布文件，不需要挂载 Docker socket。自定义部署必须启用 `MEDIA2API_SELF_UPDATE_DIR` 并通过程序入口启动监督进程；不满足条件时，管理台会说明原因。每个应用实例应使用独立更新目录；多实例部署请通过部署系统协调升级。
+
+**已有的 `v0.1.0-rc.1` 和 `v0.1.0-rc.2` 只支持检查版本。** 必须先用安装脚本或 Compose 手动更新到包含本功能的发布镜像，之后才能使用按钮。仅刷新旧版页面不会增加服务端更新能力。目标 Release 也必须包含上述二进制和校验文件。
+
+管理台更新替换的是持久化目录中的应用程序，不会修改 Compose 配置或镜像标签。同一镜像重建容器会继续使用已更新的程序；更换为不同版本的镜像时，监督进程会改用该镜像内的程序。需要升级容器基础环境或部署配置时，仍使用安装脚本更新镜像。
+
+### 手动更新与回滚
+
+在安装目录运行 `bash deploy/install.sh update`，或按前面的示例指定版本及镜像。回滚时使用目标标签重新执行 `update`；若配置了发布镜像，也需要同步指定对应的 `--image`。测试阶段不保证旧数据库结构可被新旧版本双向读取；遇到结构不兼容应按目标版本说明恢复匹配的数据库备份。
+
+若要强制运行镜像内的原始程序（包括回到管理台升级前使用的同一镜像版本），可在 `.env` 中设置 `MEDIA2API_SELF_UPDATE_DIR=`，再重建应用容器。该空值会关闭管理台更新功能并跳过持久化程序，已有更新文件仍保留；恢复原目录设置后会重新使用它们。要重新启用并以所选镜像重新开始，可改用新的持久化目录，例如 `MEDIA2API_SELF_UPDATE_DIR=/data/updates-reset`。

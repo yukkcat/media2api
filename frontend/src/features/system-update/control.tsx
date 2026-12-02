@@ -1,12 +1,44 @@
-import { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, CircleAlert, ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { CheckCircle2, CircleAlert, Download, ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
 import type { components } from '@/shared/api/generated'
 import { OperatorError, type OperatorClient } from '@/shared/api/transport'
-import { Button, ErrorState, LoadingState, Modal } from '@/shared/ui'
+import { Button, ConfirmDialog, ErrorState, LoadingState, Modal } from '@/shared/ui'
 import { parseReleaseNotes, splitInlineCode } from './release'
 import './control.css'
 
 type UpdateStatus = components['schemas']['SystemUpdateStatus']
+type UpdateTask = components['schemas']['SystemUpdateTask']
+
+const taskLabels: Record<UpdateTask['phase'], string> = {
+  IDLE: '等待更新', CHECKING: '正在检查目标版本…', DOWNLOADING: '正在下载更新…',
+  VERIFYING: '正在校验更新文件…', PREFLIGHT: '正在检查数据库兼容性…',
+  RESTARTING: '正在重启服务…', SUCCEEDED: '更新成功', FAILED: '更新失败',
+}
+
+function taskActive(task: UpdateTask | null) {
+  return !!task && ['CHECKING', 'DOWNLOADING', 'VERIFYING', 'PREFLIGHT', 'RESTARTING'].includes(task.phase)
+}
+
+function taskErrorMessage(code: string) {
+  const messages: Record<string, string> = {
+    SUPERVISION_REQUIRED: '当前部署尚未启用在线更新。请先通过安装脚本或 Docker Compose 更新部署，再使用一键更新。',
+    UNSUPPORTED_PLATFORM: '当前运行平台暂不支持在线更新，请按部署文档手动升级。',
+    UPDATE_DIRECTORY_UNAVAILABLE: '更新目录不可写，请检查部署的数据卷和目录权限后重试。',
+    RELEASE_UNAVAILABLE: '无法读取发布信息，请检查服务器网络后重试。',
+    NO_UPDATE: '当前没有可安装的新版本，请重新检查更新。',
+    TARGET_CHANGED: '最新版本已变化，请重新检查更新后确认目标版本。',
+    ASSET_UNAVAILABLE: '这个版本尚未提供适合当前平台的更新文件，请按部署文档手动升级。',
+    DOWNLOAD_FAILED: '下载更新失败，请检查服务器网络后重试。',
+    CHECKSUM_MISMATCH: '更新文件校验失败，已停止安装，请重试。',
+    VERSION_MISMATCH: '更新文件的版本与目标版本不一致，已停止安装。',
+    SCHEMA_INCOMPATIBLE: '新版本与现有数据库结构不兼容，已停止更新，当前服务继续运行。请备份数据后按部署文档处理。',
+    PREFLIGHT_FAILED: '升级前检查未通过，已停止更新，当前服务继续运行。请检查服务器日志。',
+    RESTART_FAILED: '新版本未能正常启动。请核对当前版本和服务器日志后重试。',
+    INTERRUPTED: '上次更新被中断，请检查当前版本后重试。',
+    STATE_UNAVAILABLE: '无法读取或保存更新状态，请检查服务器的数据卷和目录权限。',
+  }
+  return messages[code] ?? '在线更新暂不可用，请检查服务器日志。'
+}
 
 function dateLabel(value: string) {
   const date = new Date(value)
@@ -36,9 +68,12 @@ type UpdatePanelProps = {
   refreshing: boolean
   error: string | null
   onRefresh: () => void
+  install: ReturnType<typeof useSystemUpdateTask>
 }
 
-function UpdatePanel({ status, loading, refreshing, error, onRefresh }: UpdatePanelProps) {
+function UpdatePanel({ status, loading, refreshing, error, onRefresh, install }: UpdatePanelProps) {
+  const [confirmVersion, setConfirmVersion] = useState<string | null>(null)
+  const installedLatest = !!install.task?.current_version && install.task.current_version.replace(/^v/, '') === status?.latest_version.replace(/^v/, '')
   const statusTone = status?.status === 'CURRENT' ? 'is-current' : status?.status === 'UPDATE_AVAILABLE' ? 'is-update' : status?.status === 'CHECK_FAILED' ? 'is-failed' : 'is-development'
 
   return <>
@@ -53,7 +88,7 @@ function UpdatePanel({ status, loading, refreshing, error, onRefresh }: UpdatePa
       <div className="m2-update-versions">
         <div className="m2-update-version-card is-current">
           <span>当前版本</span>
-          <strong>{currentVersionLabel(status.current_version)}</strong>
+          <strong>{currentVersionLabel(install.task?.current_version || status.current_version)}</strong>
         </div>
         <div className="m2-update-version-card">
           <span>最新版本</span>
@@ -61,6 +96,27 @@ function UpdatePanel({ status, loading, refreshing, error, onRefresh }: UpdatePa
           {status.published_at && <small>发布于 {dateLabel(status.published_at)}</small>}
         </div>
       </div>
+    </> : null}
+    <div className="m2-update-install">
+      <div className="m2-update-install-actions">
+        <Button type="button" variant="primary" size="sm" disabled={!status?.update_available || installedLatest || !install.task?.supported || install.busy || !!install.error || install.reconnecting} onClick={() => setConfirmVersion(status?.latest_version || null)}>
+          {install.busy ? <RefreshCw size={14} className="m2-spin" /> : <Download size={14} />}{install.busy ? '更新中…' : '一键更新'}
+        </Button>
+        {!install.task && !install.error && <span>正在读取更新状态…</span>}
+        {install.task && !install.task.supported && <span>{taskErrorMessage(install.task.error_code)}</span>}
+        {install.task?.supported && !install.busy && install.task.phase === 'IDLE' && <span>下载并校验新版本，通过兼容性检查后自动重启。</span>}
+      </div>
+      {install.task && install.task.phase !== 'IDLE' && <div className={`m2-update-progress is-${install.task.phase.toLowerCase()}`} role="status" aria-live="polite">
+        <strong>{taskLabels[install.task.phase]}{install.task.target_version && <span> · {install.task.target_version}</span>}</strong>
+        {taskActive(install.task) && <p>{install.reconnecting ? '服务连接暂时中断，正在自动重连…' : '更新由服务器继续执行，可以关闭弹窗或刷新页面查看进度。'}</p>}
+        {install.task.phase === 'SUCCEEDED' && <p>服务已恢复，当前运行 {install.task.current_version}。<Button type="button" variant="quiet" size="sm" onClick={() => window.location.reload()}>刷新控制台</Button></p>}
+        {install.task.phase === 'FAILED' && <p>{taskErrorMessage(install.task.error_code)}</p>}
+      </div>}
+      {install.checkingOutcome && <p className="m2-update-status-note" role="status">更新请求的结果暂未确认，正在读取服务器状态，请勿重复提交。</p>}
+      {install.reconnecting && !taskActive(install.task) && <p className="m2-update-status-note" role="status">暂时无法连接更新服务，正在自动重试…</p>}
+      {install.error && <ErrorState compact message={install.error} onRetry={install.refresh} />}
+    </div>
+    {status && <>
       <div className="m2-update-notes">
         {parseReleaseNotes(status.release_notes).map(entry => <section className="m2-update-release" key={`${entry.version}-${entry.date}`}>
           <div className="m2-update-release-heading"><strong>{entry.version === '未发布' ? '未发布' : entry.version}</strong>{entry.date && <span>{entry.date}</span>}{entry.version === status.latest_version && <em>最新</em>}{entry.version === status.current_version && <em className="is-current">当前</em>}</div>
@@ -69,7 +125,8 @@ function UpdatePanel({ status, loading, refreshing, error, onRefresh }: UpdatePa
         {!status.release_notes && <p className="m2-update-notes-empty">暂无更新日志。</p>}
       </div>
       {status.release_url && <div className="m2-update-actions"><a href={status.release_url} target="_blank" rel="noreferrer noopener">查看 GitHub Releases <ExternalLink size={13} /></a></div>}
-    </> : null}
+    </>}
+    <ConfirmDialog open={confirmVersion !== null} title={`更新到 ${confirmVersion ?? ''}？`} description="请先备份重要数据。更新将下载并校验文件、检查数据库兼容性，然后重启服务；重启期间会短暂中断请求。" confirmLabel="已备份，开始更新" onClose={() => setConfirmVersion(null)} onConfirm={() => { const target = confirmVersion; setConfirmVersion(null); if (target) void install.start(target) }} />
   </>
 }
 
@@ -105,16 +162,100 @@ function useSystemUpdateStatus(api: OperatorClient) {
   return { status, loading, refreshing, error, refresh: () => void load(true) }
 }
 
+function useSystemUpdateTask(api: OperatorClient, open: boolean, onFinished: () => void) {
+  const [task, setTask] = useState<UpdateTask | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [checkingOutcome, setCheckingOutcome] = useState(false)
+  const [reconnecting, setReconnecting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const taskRef = useRef<UpdateTask | null>(null)
+  const mutationEpoch = useRef(0)
+  const readSequence = useRef(0)
+  const submittingRef = useRef(false)
+  const finishRef = useRef(onFinished)
+  finishRef.current = onFinished
+  const busy = submitting || checkingOutcome || taskActive(task)
+  const polling = open || busy
+
+  const accept = useCallback((value: UpdateTask) => {
+    if (typeof value.supported !== 'boolean' || !(value.phase in taskLabels)) throw new Error('invalid update state')
+    const previous = taskRef.current
+    taskRef.current = value
+    setTask(value)
+    setReconnecting(false)
+    setError(null)
+    setCheckingOutcome(false)
+    if (taskActive(previous) && !taskActive(value)) finishRef.current()
+  }, [])
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const epoch = mutationEpoch.current
+    const sequence = ++readSequence.current
+    try {
+      const value = await api.get<UpdateTask>('/operator/v1/system/update', signal)
+      if (signal?.aborted || submittingRef.current || epoch !== mutationEpoch.current || sequence !== readSequence.current) return
+      accept(value)
+    } catch (value) {
+      if (signal?.aborted || value instanceof DOMException && value.name === 'AbortError') return
+      if (epoch !== mutationEpoch.current || submittingRef.current || sequence !== readSequence.current) return
+      // A restart can temporarily break HTTP while the server retains the task.
+      setReconnecting(true)
+      if (!taskActive(taskRef.current)) setError(value instanceof OperatorError ? value.message : '读取更新状态失败。')
+    }
+  }, [api, accept])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const poll = async () => {
+      await load(controller.signal)
+      if (!controller.signal.aborted && polling) timer = setTimeout(() => void poll(), 2000)
+    }
+    void poll()
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [load, polling])
+
+  const start = useCallback(async (targetVersion: string) => {
+    if (submittingRef.current || checkingOutcome || taskActive(taskRef.current) || !taskRef.current?.supported) return
+    submittingRef.current = true
+    mutationEpoch.current += 1
+    setSubmitting(true)
+    setError(null)
+    setSubmitError(null)
+    try {
+      const value = await api.post<UpdateTask>('/operator/v1/system/update', { target_version: targetVersion })
+      accept(value)
+    } catch (value) {
+      if (value instanceof OperatorError && value.outcomeUnknown) {
+        setCheckingOutcome(true)
+        setReconnecting(true)
+      } else {
+        setSubmitError(value instanceof OperatorError ? value.message : '启动更新失败，请刷新状态后重试。')
+      }
+    } finally {
+      submittingRef.current = false
+      mutationEpoch.current += 1
+      setSubmitting(false)
+      // The server is authoritative, including when the POST response was lost.
+      void load()
+    }
+  }, [api, accept, checkingOutcome, load])
+
+  return { task, busy, checkingOutcome, reconnecting, error: submitError || error, start, refresh: () => { setSubmitError(null); void load() } }
+}
+
 export function SystemUpdateControl({ api }: { api: OperatorClient }) {
   const [open, setOpen] = useState(false)
   const update = useSystemUpdateStatus(api)
-  const label = update.status?.status === 'UPDATE_AVAILABLE' ? '发现更新' : '版本'
+  const install = useSystemUpdateTask(api, open, update.refresh)
+  const label = install.busy ? '更新中' : update.status?.status === 'UPDATE_AVAILABLE' ? '发现更新' : '版本'
   return <>
     <Button type="button" variant="quiet" size="sm" className={`m2-update-trigger${update.status?.status === 'UPDATE_AVAILABLE' ? ' is-update' : ''}`} onClick={() => setOpen(true)} aria-label="查看版本与更新">
-      <RefreshCw size={14} className={update.loading ? 'm2-spin' : undefined} />{label}
+      <RefreshCw size={14} className={update.loading || install.busy ? 'm2-spin' : undefined} />{label}
     </Button>
     <Modal open={open} title="版本与更新" width="620px" onClose={() => setOpen(false)}>
-      <UpdatePanel {...update} onRefresh={update.refresh} />
+      <UpdatePanel {...update} onRefresh={update.refresh} install={install} />
     </Modal>
   </>
 }
