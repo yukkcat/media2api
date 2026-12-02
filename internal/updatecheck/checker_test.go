@@ -245,6 +245,74 @@ func TestCheckerSelectsHighestNonDraftPrerelease(t *testing.T) {
 	}
 }
 
+func TestCheckerConfirmsInstalledReleaseWhenReleaseListOmitsIt(t *testing.T) {
+	var exactCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if testChangelog(writer, request) {
+			return
+		}
+		switch request.URL.Path {
+		case "/repos/yukkcat/media2api/releases":
+			if request.URL.Query().Get("per_page") != "30" {
+				t.Errorf("release list query = %q", request.URL.RawQuery)
+			}
+			_, _ = fmt.Fprint(writer, `[{"tag_name":"v0.1.0-rc.2","body":"older listed release","published_at":"2026-12-01T10:00:00Z"}]`)
+		case "/repos/yukkcat/media2api/releases/tags/v0.1.0-rc.3":
+			exactCalls.Add(1)
+			_, _ = fmt.Fprint(writer, `{"tag_name":"v0.1.0-rc.3","body":"installed release","published_at":"2026-12-02T10:00:00Z","draft":false}`)
+		default:
+			t.Errorf("unexpected request path %q", request.URL.Path)
+			http.NotFound(writer, request)
+		}
+	}))
+	defer server.Close()
+
+	checker, err := New(testConfig(server, "v0.1.0-rc.3", server.URL+"/repos/yukkcat/media2api/releases?per_page=30"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := checker.Check(context.Background(), true)
+	if result.Status != "up_to_date" || result.UpdateAvailable || result.Latest != "v0.1.0-rc.3" || result.PublishedAt != "2026-12-02T10:00:00Z" {
+		t.Fatalf("result = %+v", result)
+	}
+	if exactCalls.Load() != 1 {
+		t.Fatalf("exact release lookups = %d, want 1", exactCalls.Load())
+	}
+}
+
+func TestCheckerIgnoresMissingExactRelease(t *testing.T) {
+	var exactCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if testChangelog(writer, request) {
+			return
+		}
+		if request.URL.Path == "/releases" {
+			_, _ = fmt.Fprint(writer, `[{"tag_name":"v0.1.0-rc.2"}]`)
+			return
+		}
+		if strings.HasPrefix(request.URL.Path, "/releases/tags/") {
+			exactCalls.Add(1)
+			http.NotFound(writer, request)
+			return
+		}
+		t.Errorf("unexpected request path %q", request.URL.Path)
+		http.NotFound(writer, request)
+	}))
+	defer server.Close()
+
+	checker, err := New(testConfig(server, "0.1.0-rc.3", server.URL+"/releases"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := checker.Check(context.Background(), true)
+	if result.Status != "up_to_date" || result.UpdateAvailable || result.Latest != "v0.1.0-rc.2" {
+		t.Fatalf("result = %+v", result)
+	}
+	if exactCalls.Load() != maxExactReleaseLookups {
+		t.Fatalf("exact release lookups = %d, want at most %d", exactCalls.Load(), maxExactReleaseLookups)
+	}
+}
+
 func TestCheckerRejectsInvalidReleaseAndHidesFailures(t *testing.T) {
 	for _, test := range []struct {
 		name     string

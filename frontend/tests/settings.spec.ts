@@ -285,7 +285,7 @@ test('云存储通过弹窗配置并选择默认项，凭据只写入不回显',
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 })
 
-test('系统更新可显示 Release 并强制刷新状态', async ({ page }) => {
+test('系统更新合并版本信息并强制刷新状态', async ({ page }) => {
   const current: Record<string, unknown> = {
     current_version: 'v1.0.0', latest_version: 'v1.0.0', update_available: false,
     release_url: 'https://github.com/yukkcat/media2api/releases', release_notes: '',
@@ -321,15 +321,17 @@ test('系统更新可显示 Release 并强制刷新状态', async ({ page }) => 
   await page.getByRole('button', { name: '查看版本与更新' }).click()
   const dialog = page.getByRole('dialog', { name: '版本与更新' })
   await expect(dialog.getByText('已是最新版本', { exact: true })).toBeVisible()
-  await expect(dialog.getByText('v1.0.0', { exact: true })).toHaveCount(2)
+  await expect(dialog.getByText('v1.0.0', { exact: true })).toHaveCount(1)
+  await expect(dialog.getByRole('button', { name: '一键更新', exact: true })).toHaveCount(0)
   await dialog.getByRole('button', { name: '检查更新', exact: true }).click()
   await expect.poll(() => forceQuery).toBe('true')
   await expect(dialog.getByText('发现新版本', { exact: true })).toBeVisible()
   await expect(dialog.getByText('v1.2.0', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '一键更新', exact: true })).toBeVisible()
   await expect(dialog.getByText('更新日志', { exact: true })).toHaveCount(0)
   await expect(dialog.getByText(/检查于|来源：|来自 GitHub CHANGELOG/)).toHaveCount(0)
   await expect(dialog.getByText('修复更新检查。', { exact: true })).toBeVisible()
-  await expect(dialog.getByRole('link', { name: '查看 GitHub Releases' })).toHaveAttribute('href', 'https://github.com/yukkcat/media2api/releases/tag/v1.2.0')
+  await expect(dialog.getByRole('link', { name: '查看 GitHub Releases' })).toHaveCount(0)
   await expect(dialog.getByText('控制台不会自动替换或重启。', { exact: false })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 })
@@ -362,7 +364,8 @@ test('开发版本弹窗显示远端 CHANGELOG 内容', async ({ page }) => {
   await expect(dialog.getByText(/当前为开发版本|本地更新日志|检查于|来源：|来自 GitHub CHANGELOG/)).toHaveCount(0)
   await expect(dialog.getByText('远端变更预览。', { exact: true })).toBeVisible()
   await expect(dialog.getByText('暂无 Release 页面', { exact: true })).toHaveCount(0)
-  await expect(dialog.locator('.m2-update-version-card').last().getByText('—', { exact: true })).toBeVisible()
+  await expect(dialog.locator('.m2-update-version-card').getByText('开发版', { exact: true })).toBeVisible()
+  await expect(dialog.locator('.m2-update-version-card').getByText('—', { exact: true })).toHaveCount(0)
 })
 
 test('系统更新检查失败可重试且窄屏不横向溢出', async ({ page }) => {

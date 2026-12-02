@@ -15,14 +15,14 @@ const settings = {
 }
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 
-async function mockConsole(page: Page, handler: (route: Route) => Promise<void>) {
+async function mockConsole(page: Page, handler: (route: Route) => Promise<void>, updateStatus = {
+  current_version: 'v1.0.0', latest_version: 'v1.1.0', update_available: true,
+  release_url: 'https://github.com/yukkcat/media2api/releases/tag/v1.1.0', release_notes: '', published_at: updatedAt, status: 'UPDATE_AVAILABLE',
+}) {
   await page.route('**/operator/v1/**', async route => {
     const path = new URL(route.request().url()).pathname
     if (path === '/operator/v1/system/update') return handler(route)
-    if (path === '/operator/v1/system/update-status') return json(route, {
-      current_version: 'v1.0.0', latest_version: 'v1.1.0', update_available: true,
-      release_url: 'https://github.com/yukkcat/media2api/releases/tag/v1.1.0', release_notes: '', published_at: updatedAt, status: 'UPDATE_AVAILABLE',
-    })
+    if (path === '/operator/v1/system/update-status') return json(route, updateStatus)
     if (path === '/operator/v1/tenants') return json(route, { object: 'list', data: [{ id: 'ten_01ARZ3NDEKTSV4RRFFQ69G5FAV', name: '更新测试', status: 'ACTIVE', created_at: updatedAt, updated_at: updatedAt }] })
     if (path === '/operator/v1/system-settings') return json(route, settings)
     return json(route, { object: 'list', data: [] })
@@ -32,6 +32,47 @@ async function mockConsole(page: Page, handler: (route: Route) => Promise<void>)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await page.getByRole('button', { name: '查看版本与更新' }).click()
 }
+
+test('当前 rc.3 高于最新已发布 rc.2 时明确说明无需回退', async ({ page }) => {
+  const task = { ...idleTask, current_version: 'v0.1.0-rc.3' }
+  const releaseNotes = '# 更新日志\n\n## 未发布\n\n## v0.1.0-rc.3\n\n- [修复] 修复更新检查漏掉当前已发布版本的问题。\n\n## v0.1.0-rc.2\n\n- [优化] 改进图片任务处理。\n\n## v0.1.0-rc.1\n\n- [新增] 增加图片生成 API。'
+  await mockConsole(page, route => json(route, task), {
+    current_version: 'v0.1.0-rc.3', latest_version: 'v0.1.0-rc.2', update_available: false,
+    release_url: 'https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.2', release_notes: releaseNotes,
+    published_at: '2026-12-02T00:00:00Z', status: 'CURRENT',
+  })
+  const dialog = page.getByRole('dialog', { name: '版本与更新' })
+  const versionComparison = dialog.locator('.m2-update-version-primary')
+  await expect(dialog.getByText('当前版本高于最新发布', { exact: true })).toBeVisible()
+  await expect(versionComparison.getByText('当前版本', { exact: true })).toBeVisible()
+  await expect(versionComparison.getByText('v0.1.0-rc.3', { exact: true })).toBeVisible()
+  await expect(versionComparison.getByText('最新版本', { exact: true })).toBeVisible()
+  await expect(versionComparison.getByText('v0.1.0-rc.2', { exact: true })).toBeVisible()
+  await expect(dialog.locator('.m2-update-version-card').locator('.m2-update-summary')).toBeVisible()
+  await expect(dialog.locator('.m2-update-release')).toHaveCount(3)
+  await expect(dialog.getByText('当前版本高于已发布版本，无需回退。')).toBeVisible()
+  await expect(dialog.getByText('改进图片任务处理。')).toBeVisible()
+  await expect(dialog.getByText('增加图片生成 API。')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '一键更新', exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole('link', { name: '查看 GitHub Releases' })).toHaveCount(0)
+})
+
+test('左右显示版本对比，底部显示已是最新状态和检查按钮', async ({ page }) => {
+  const task = { ...idleTask, current_version: 'v0.1.0-rc.3' }
+  await mockConsole(page, route => json(route, task), {
+    current_version: 'v0.1.0-rc.3', latest_version: 'v0.1.0-rc.3', update_available: false,
+    release_url: 'https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.3',
+    release_notes: '## v0.1.0-rc.3\n\n- [修复] 修复更新检查。',
+    published_at: '2026-12-02T00:00:00Z', status: 'CURRENT',
+  })
+  const dialog = page.getByRole('dialog', { name: '版本与更新' })
+  const versionCard = dialog.locator('.m2-update-version-card')
+  await expect(versionCard.locator('.m2-update-version-primary').getByText('当前版本', { exact: true })).toBeVisible()
+  await expect(versionCard.locator('.m2-update-version-primary').getByText('最新版本', { exact: true })).toBeVisible()
+  await expect(versionCard.locator('.m2-update-summary')).toContainText('已是最新版本')
+  await expect(versionCard.locator('.m2-update-summary').getByRole('button', { name: '检查更新', exact: true })).toBeVisible()
+  await expect(dialog.locator('.m2-update-release')).toHaveCount(1)
+})
 
 test('一键更新确认后执行，刷新恢复进度并等待服务重连', async ({ page }) => {
   let task = { ...idleTask }
@@ -47,6 +88,9 @@ test('一键更新确认后执行，刷新恢复进度并等待服务重连', as
     return json(route, task)
   })
   let dialog = page.getByRole('dialog', { name: '版本与更新' })
+  const versionCard = dialog.locator('.m2-update-version-card')
+  await expect(versionCard.getByRole('button', { name: '一键更新', exact: true })).toBeVisible()
+  await expect(versionCard.getByRole('button', { name: '检查更新', exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: '一键更新', exact: true }).click()
   let confirmation = page.getByRole('alertdialog', { name: '更新到 v1.1.0？' })
   await expect(confirmation.getByText(/请先备份重要数据/)).toBeVisible()
@@ -136,5 +180,5 @@ test('发布信息暂不可用时仍可恢复后台更新进度', async ({ page 
   await page.getByRole('button', { name: '查看版本与更新' }).click()
   const dialog = page.getByRole('dialog', { name: '版本与更新' })
   await expect(dialog.getByText('正在重启服务…', { exact: false })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: '更新中…', exact: true })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: '一键更新', exact: true })).toHaveCount(0)
 })

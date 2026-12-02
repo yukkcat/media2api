@@ -4,21 +4,30 @@
 .m2-update-summary {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
-  min-height: 48px;
-  border-bottom: 1px solid var(--m2-border);
-  padding: 0 0 14px;
+  min-width: 0;
+  border-top: 1px solid var(--m2-border);
+  padding-top: 11px;
 }
 .m2-update-summary-icon { display: grid; flex: 0 0 auto; place-items: center; color: var(--m2-muted); }
 .m2-update-summary.is-current .m2-update-summary-icon { color: var(--m2-success, #18794e); }
 .m2-update-summary.is-update .m2-update-summary-icon { color: var(--m2-accent, #7a5b00); }
 .m2-update-summary.is-failed .m2-update-summary-icon { color: var(--m2-danger, #b42318); }
-.m2-update-summary-title { min-width: 0; flex: 1; color: var(--m2-ink); font-size: 12px; font-weight: 680; }
-.m2-update-versions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding-block: 14px; }
-.m2-update-version-card { display: grid; align-content: start; min-width: 0; gap: 5px; }
-.m2-update-version-card span { color: var(--m2-muted); font-size: 11px; }
-.m2-update-version-card strong { overflow: hidden; color: var(--m2-ink); font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.m2-update-version-card small { overflow: hidden; color: var(--m2-muted); font-size: 11px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.m2-update-summary-copy { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.m2-update-summary-title { color: var(--m2-ink); font-size: 12px; font-weight: 680; }
+.m2-update-summary-copy small { color: var(--m2-muted); font-size: 10px; line-height: 1.4; }
+.m2-update-summary-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; margin-left: auto; }
+.m2-update-version-card { display: grid; gap: 10px; margin-block: 14px; border: 1px solid var(--m2-border); border-radius: 10px; background: var(--m2-surface-sunken); padding: 13px 15px; }
+.m2-update-version-card.is-update { border-color: color-mix(in srgb, var(--m2-accent, #7a5b00) 34%, var(--m2-border)); }
+.m2-update-version-card.is-ahead { border-color: color-mix(in srgb, var(--m2-success, #18794e) 28%, var(--m2-border)); }
+.m2-update-version-primary { display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); min-width: 0; align-items: stretch; gap: 16px; }
+.m2-update-version-value { display: grid; min-width: 0; flex: 1; gap: 4px; }
+.m2-update-version-value.is-target { text-align: right; }
+.m2-update-version-value span { color: var(--m2-muted); font-size: 11px; }
+.m2-update-version-value strong { overflow: hidden; color: var(--m2-ink); font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.m2-update-version-value small { color: var(--m2-muted); font-size: 11px; line-height: 1.4; }
+.m2-update-version-divider { align-self: stretch; background: var(--m2-border); }
 .m2-update-notes { display: grid; gap: 14px; padding-top: 8px; }
 .m2-update-release { display: grid; gap: 8px; }
 .m2-update-release-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -33,18 +42,17 @@
 .m2-update-release li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .m2-update-release code { border-radius: 4px; color: var(--m2-ink); background: var(--m2-surface-sunken); padding: 1px 4px; font: 0.92em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .m2-update-notes-empty { margin: 0; color: var(--m2-muted); font-size: 12px; }
-.m2-update-actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; color: var(--m2-muted); font-size: 11px; line-height: 1.5; }
-.m2-update-actions a { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; color: var(--m2-ink-2); font-weight: 650; text-decoration: none; }
-.m2-update-actions a:hover { text-decoration: underline; }
-
-.m2-update-install { display: grid; gap: 10px; border-block: 1px solid var(--m2-border); padding-block: 14px; }
-.m2-update-install-actions { display: flex; align-items: center; gap: 12px; }
-.m2-update-install-actions > button { flex: 0 0 auto; }
-.m2-update-install-actions > span, .m2-update-status-note { margin: 0; color: var(--m2-muted); font-size: 11px; line-height: 1.6; }
+.m2-update-install { display: grid; gap: 10px; margin-top: 16px; border-top: 1px solid var(--m2-border); padding-top: 14px; }
+.m2-update-status-note { margin: 0; color: var(--m2-muted); font-size: 11px; line-height: 1.6; }
 .m2-update-progress { display: grid; gap: 4px; border-radius: 8px; background: var(--m2-surface-sunken); padding: 12px; }
 .m2-update-progress > strong { color: var(--m2-ink); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .m2-update-progress > strong > span { font-weight: 500; }
 .m2-update-progress p { margin: 0; color: var(--m2-muted); font-size: 11px; line-height: 1.6; }
 .m2-update-progress.is-failed > strong { color: var(--m2-danger, #b42318); }
 .m2-update-progress.is-succeeded > strong { color: var(--m2-success, #18794e); }
-@media (max-width: 480px) { .m2-update-install-actions { align-items: flex-start; flex-direction: column; gap: 8px; } }
+@media (max-width: 480px) {
+  .m2-update-version-card { padding: 12px; }
+  .m2-update-version-primary { gap: 10px; }
+  .m2-update-version-value strong { font-size: 13px; }
+  .m2-update-summary-actions { width: 100%; justify-content: flex-end; }
+}

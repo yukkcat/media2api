@@ -28,6 +28,7 @@ const (
 	CacheTTL                 = 5 * time.Minute
 	maxReleaseNotesBytes     = 32 << 10
 	maxReleaseEntries        = 50
+	maxExactReleaseLookups   = 2
 )
 
 var semanticVersion = regexp.MustCompile(`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$`)
@@ -49,6 +50,13 @@ type Result struct {
 	ReleaseNotes    string `json:"release_notes"`
 	PublishedAt     string `json:"published_at"`
 	Status          string `json:"status"`
+}
+
+type releaseMetadata struct {
+	TagName     string `json:"tag_name"`
+	Body        string `json:"body"`
+	PublishedAt string `json:"published_at"`
+	Draft       bool   `json:"draft"`
 }
 
 type Checker struct {
@@ -178,12 +186,6 @@ func (checker *Checker) fetch(ctx context.Context) Result {
 	if err != nil || len(body) > MaxResponseBytes || !utf8.Valid(body) {
 		return failed(result)
 	}
-	type releaseMetadata struct {
-		TagName     string `json:"tag_name"`
-		Body        string `json:"body"`
-		PublishedAt string `json:"published_at"`
-		Draft       bool   `json:"draft"`
-	}
 	var releases []releaseMetadata
 	if err := json.Unmarshal(body, &releases); err != nil {
 		return failed(result)
@@ -219,6 +221,17 @@ func (checker *Checker) fetch(ctx context.Context) Result {
 		result.Status = "invalid_release"
 		return result
 	}
+	currentTag, currentVersion, currentValid := parseVersion(result.Current)
+	if currentValid && compareVersions(currentVersion, latestVersion) > 0 {
+		if exact, found := checker.fetchCurrentRelease(requestContext, currentTag, latest); found {
+			if exactVersion, parsedExact, ok := parseVersion(exact.TagName); ok && exactVersion == exact.TagName &&
+				compareVersions(parsedExact, latestVersion) > 0 && compareVersions(parsedExact, currentVersion) == 0 {
+				selected = exact
+				latest = exact.TagName
+				latestVersion = parsedExact
+			}
+		}
+	}
 	result.Latest = latest
 	result.ReleaseURL = "https://github.com/yukkcat/media2api/releases/tag/" + url.PathEscape(latest)
 	result.ReleaseNotes = boundedNotes(changelog.notes)
@@ -229,7 +242,6 @@ func (checker *Checker) fetch(ctx context.Context) Result {
 		result.PublishedAt = publishedAt.UTC().Format(time.RFC3339)
 	}
 
-	_, currentVersion, currentValid := parseVersion(result.Current)
 	if !currentValid {
 		if strings.EqualFold(result.Current, "dev") {
 			result.Status = "development"
@@ -245,6 +257,76 @@ func (checker *Checker) fetch(ctx context.Context) Result {
 	}
 	result.Status = "up_to_date"
 	return result
+}
+
+// fetchCurrentRelease covers a GitHub Releases collection that omits the
+// installed release. It is intentionally bounded to the installed version's
+// exact tag (and one v-prefix variant), and only trusts a published Release
+// whose tag resolves to the same semantic version.
+func (checker *Checker) fetchCurrentRelease(ctx context.Context, currentTag, listedTag string) (releaseMetadata, bool) {
+	endpoint, ok := exactReleaseEndpoint(checker.endpoint)
+	if !ok {
+		return releaseMetadata{}, false
+	}
+
+	variants := []string{currentTag}
+	if strings.HasPrefix(listedTag, "v") {
+		variants = []string{"v" + strings.TrimPrefix(currentTag, "v"), strings.TrimPrefix(currentTag, "v")}
+	} else if strings.HasPrefix(currentTag, "v") {
+		variants = []string{strings.TrimPrefix(currentTag, "v"), currentTag}
+	}
+	if len(variants) > maxExactReleaseLookups {
+		variants = variants[:maxExactReleaseLookups]
+	}
+
+	for _, tag := range variants {
+		requestURL := *endpoint
+		requestURL.Path = strings.TrimSuffix(requestURL.Path, "/") + "/tags/" + tag
+		requestURL.RawPath = ""
+		requestURL.RawQuery = ""
+		requestURL.ForceQuery = false
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL.String(), nil)
+		if err != nil {
+			return releaseMetadata{}, false
+		}
+		request.Header.Set("Accept", "application/vnd.github+json")
+		request.Header.Set("Accept-Encoding", "identity")
+		request.Header.Set("User-Agent", "media2api-update-check/1.0")
+		request.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+		response, err := checker.client.Do(request)
+		if err != nil {
+			return releaseMetadata{}, false
+		}
+		body, readErr := io.ReadAll(io.LimitReader(response.Body, MaxResponseBytes+1))
+		_ = response.Body.Close()
+		if response.StatusCode == http.StatusNotFound {
+			continue
+		}
+		if response.StatusCode != http.StatusOK || response.ContentLength > MaxResponseBytes ||
+			readErr != nil || len(body) > MaxResponseBytes || !utf8.Valid(body) {
+			return releaseMetadata{}, false
+		}
+		var release releaseMetadata
+		if json.Unmarshal(body, &release) != nil || release.Draft || release.TagName != tag {
+			return releaseMetadata{}, false
+		}
+		if _, _, ok := parseVersion(release.TagName); !ok {
+			return releaseMetadata{}, false
+		}
+		return release, true
+	}
+	return releaseMetadata{}, false
+}
+
+func exactReleaseEndpoint(value string) (*url.URL, bool) {
+	parsed, err := url.Parse(value)
+	if err != nil || !strings.HasSuffix(parsed.Path, "/releases") {
+		return nil, false
+	}
+	parsed.RawQuery = ""
+	parsed.ForceQuery = false
+	parsed.Fragment = ""
+	return parsed, true
 }
 
 func (checker *Checker) fetchRelease(ctx context.Context) (*http.Response, error) {
