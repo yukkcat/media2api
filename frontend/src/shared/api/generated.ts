@@ -1375,6 +1375,8 @@ export interface components {
             release_notes: string;
             /** Format: date-time */
             published_at?: string | null;
+            /** Format: date-time */
+            current_published_at?: string | null;
             /** @enum {string} */
             status: "CURRENT" | "UPDATE_AVAILABLE" | "DEVELOPMENT" | "CHECK_FAILED";
         };

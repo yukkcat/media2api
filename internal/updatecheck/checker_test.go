@@ -39,10 +39,17 @@ func TestCheckerUsesSafeReleaseFieldsAndBuildsURL(t *testing.T) {
 		if testChangelog(writer, request) {
 			return
 		}
-		if request.URL.Path != "/releases" || request.Header.Get("Accept") == "" {
+		if request.Header.Get("Accept") == "" {
 			t.Fatalf("request = %s %s, accept=%q", request.Method, request.URL.Path, request.Header.Get("Accept"))
 		}
-		_, _ = fmt.Fprint(writer, `[{"tag_name":"v1.2.0","html_url":"https://evil.example/release","body":"# Notes\n- Fix","published_at":"2026-11-13T08:30:00Z","token":"do not expose"}]`)
+		switch request.URL.Path {
+		case "/releases":
+			_, _ = fmt.Fprint(writer, `[{"tag_name":"v1.2.0","html_url":"https://evil.example/release","body":"# Notes\n- Fix","published_at":"2026-11-13T08:30:00Z","token":"do not expose"}]`)
+		case "/releases/tags/v1.1.0":
+			_, _ = fmt.Fprint(writer, `{"tag_name":"v1.1.0","published_at":"2026-11-12T08:30:00Z"}`)
+		default:
+			t.Fatalf("unexpected request = %s %s", request.Method, request.URL.Path)
+		}
 	}))
 	defer server.Close()
 
@@ -57,7 +64,7 @@ func TestCheckerUsesSafeReleaseFieldsAndBuildsURL(t *testing.T) {
 	if result.ReleaseURL != "https://github.com/yukkcat/media2api/releases/tag/v1.2.0" {
 		t.Fatalf("release URL = %q", result.ReleaseURL)
 	}
-	if strings.Contains(result.ReleaseURL, "evil.example") || strings.Contains(result.ReleaseNotes, "token") || result.PublishedAt != "2026-11-13T08:30:00Z" {
+	if strings.Contains(result.ReleaseURL, "evil.example") || strings.Contains(result.ReleaseNotes, "token") || result.PublishedAt != "2026-11-13T08:30:00Z" || result.CurrentPublishedAt != "2026-11-12T08:30:00Z" {
 		t.Fatalf("unsafe or unnormalized fields = %+v", result)
 	}
 }
@@ -240,7 +247,7 @@ func TestCheckerSelectsHighestNonDraftPrerelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := checker.Check(context.Background(), true)
-	if result.Status != "update_available" || result.Latest != "v1.1.0-rc.1" || !result.UpdateAvailable {
+	if result.Status != "update_available" || result.Latest != "v1.1.0-rc.1" || !result.UpdateAvailable || result.CurrentPublishedAt != "2026-11-10T08:30:00Z" {
 		t.Fatalf("result = %+v", result)
 	}
 }
@@ -272,7 +279,42 @@ func TestCheckerConfirmsInstalledReleaseWhenReleaseListOmitsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := checker.Check(context.Background(), true)
-	if result.Status != "up_to_date" || result.UpdateAvailable || result.Latest != "v0.1.0-rc.3" || result.PublishedAt != "2026-12-02T10:00:00Z" {
+	if result.Status != "up_to_date" || result.UpdateAvailable || result.Latest != "v0.1.0-rc.3" || result.PublishedAt != "2026-12-02T10:00:00Z" || result.CurrentPublishedAt != "2026-12-02T10:00:00Z" {
+		t.Fatalf("result = %+v", result)
+	}
+	if exactCalls.Load() != 1 {
+		t.Fatalf("exact release lookups = %d, want 1", exactCalls.Load())
+	}
+}
+
+func TestCheckerLooksUpCurrentReleaseWhenItIsMissingFromList(t *testing.T) {
+	var exactCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if testChangelog(writer, request) {
+			return
+		}
+		switch request.URL.Path {
+		case "/releases":
+			_, _ = fmt.Fprint(writer, `[
+				{"tag_name":"v1.3.0","published_at":"2026-11-20T10:00:00Z"},
+				{"tag_name":"v1.2.0","published_at":"2026-11-19T10:00:00Z"}
+			]`)
+		case "/releases/tags/v1.0.0":
+			exactCalls.Add(1)
+			_, _ = fmt.Fprint(writer, `{"tag_name":"v1.0.0","published_at":"2026-10-01T10:00:00Z"}`)
+		default:
+			t.Errorf("unexpected request path %q", request.URL.Path)
+			http.NotFound(writer, request)
+		}
+	}))
+	defer server.Close()
+
+	checker, err := New(testConfig(server, "v1.0.0", server.URL+"/releases"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := checker.Check(context.Background(), true)
+	if result.Status != "update_available" || result.Latest != "v1.3.0" || result.CurrentPublishedAt != "2026-10-01T10:00:00Z" {
 		t.Fatalf("result = %+v", result)
 	}
 	if exactCalls.Load() != 1 {

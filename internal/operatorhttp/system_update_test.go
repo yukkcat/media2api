@@ -89,7 +89,8 @@ func TestSystemUpdateStatusUsesGeneratedContractAndForceParameter(t *testing.T) 
 		Current: "v1.0.0", Latest: "v1.1.0", UpdateAvailable: true,
 		ReleaseURL:   "https://github.com/yukkcat/media2api/releases/tag/v1.1.0",
 		ReleaseNotes: "Bug fixes", PublishedAt: publishedAt.Format(time.RFC3339),
-		Status: "update_available",
+		CurrentPublishedAt: time.Date(2026, 10, 1, 8, 0, 0, 0, time.UTC).Format(time.RFC3339),
+		Status:             "update_available",
 	}}
 	handler := newTestHandler(t, catalogStub{}, simulatorStub{}, Options{SystemUpdateStatusManager: manager})
 	response := performAuthorized(handler, http.MethodGet, "/operator/v1/system/update-status?force=true", nil)
@@ -103,7 +104,7 @@ func TestSystemUpdateStatusUsesGeneratedContractAndForceParameter(t *testing.T) 
 	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if result["status"] != "UPDATE_AVAILABLE" || result["current_version"] != "v1.0.0" || result["latest_version"] != "v1.1.0" || result["published_at"] != publishedAt.Format(time.RFC3339) {
+	if result["status"] != "UPDATE_AVAILABLE" || result["current_version"] != "v1.0.0" || result["latest_version"] != "v1.1.0" || result["published_at"] != publishedAt.Format(time.RFC3339) || result["current_published_at"] != "2026-10-01T08:00:00Z" {
 		t.Fatalf("response = %s", response.Body.String())
 	}
 	for _, removed := range []string{"checked_at", "message"} {

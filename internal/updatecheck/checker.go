@@ -43,13 +43,14 @@ type Config struct {
 }
 
 type Result struct {
-	Current         string `json:"current"`
-	Latest          string `json:"latest"`
-	UpdateAvailable bool   `json:"update_available"`
-	ReleaseURL      string `json:"release_url"`
-	ReleaseNotes    string `json:"release_notes"`
-	PublishedAt     string `json:"published_at"`
-	Status          string `json:"status"`
+	Current            string `json:"current"`
+	Latest             string `json:"latest"`
+	UpdateAvailable    bool   `json:"update_available"`
+	ReleaseURL         string `json:"release_url"`
+	ReleaseNotes       string `json:"release_notes"`
+	PublishedAt        string `json:"published_at"`
+	CurrentPublishedAt string `json:"current_published_at"`
+	Status             string `json:"status"`
 }
 
 type releaseMetadata struct {
@@ -197,6 +198,9 @@ func (checker *Checker) fetch(ctx context.Context) Result {
 	var latest string
 	var latestVersion parsedVersion
 	validRelease := false
+	currentTag, currentVersion, currentValid := parseVersion(result.Current)
+	var currentRelease releaseMetadata
+	currentReleaseFound := false
 	for _, release := range releases {
 		if release.Draft {
 			continue
@@ -211,6 +215,11 @@ func (checker *Checker) fetch(ctx context.Context) Result {
 			latestVersion = candidateVersion
 			validRelease = true
 		}
+		if currentValid && compareVersions(candidateVersion, currentVersion) == 0 &&
+			(!currentReleaseFound || candidate == currentTag) {
+			currentRelease = release
+			currentReleaseFound = true
+		}
 	}
 	if !validRelease {
 		if len(releases) == 0 || strings.EqualFold(result.Current, "dev") {
@@ -221,15 +230,20 @@ func (checker *Checker) fetch(ctx context.Context) Result {
 		result.Status = "invalid_release"
 		return result
 	}
-	currentTag, currentVersion, currentValid := parseVersion(result.Current)
-	if currentValid && compareVersions(currentVersion, latestVersion) > 0 {
+	if currentValid && !currentReleaseFound {
 		if exact, found := checker.fetchCurrentRelease(requestContext, currentTag, latest); found {
-			if exactVersion, parsedExact, ok := parseVersion(exact.TagName); ok && exactVersion == exact.TagName &&
-				compareVersions(parsedExact, latestVersion) > 0 && compareVersions(parsedExact, currentVersion) == 0 {
-				selected = exact
-				latest = exact.TagName
-				latestVersion = parsedExact
+			if _, exactVersion, ok := parseVersion(exact.TagName); ok && compareVersions(exactVersion, currentVersion) == 0 {
+				currentRelease = exact
+				currentReleaseFound = true
 			}
+		}
+	}
+	if currentValid && currentReleaseFound && compareVersions(currentVersion, latestVersion) > 0 {
+		if exactVersion, parsedExact, ok := parseVersion(currentRelease.TagName); ok && exactVersion == currentRelease.TagName &&
+			compareVersions(parsedExact, latestVersion) > 0 && compareVersions(parsedExact, currentVersion) == 0 {
+			selected = currentRelease
+			latest = currentRelease.TagName
+			latestVersion = parsedExact
 		}
 	}
 	result.Latest = latest
@@ -240,6 +254,11 @@ func (checker *Checker) fetch(ctx context.Context) Result {
 	}
 	if publishedAt, err := time.Parse(time.RFC3339, selected.PublishedAt); err == nil {
 		result.PublishedAt = publishedAt.UTC().Format(time.RFC3339)
+	}
+	if currentReleaseFound {
+		if publishedAt, err := time.Parse(time.RFC3339, currentRelease.PublishedAt); err == nil {
+			result.CurrentPublishedAt = publishedAt.UTC().Format(time.RFC3339)
+		}
 	}
 
 	if !currentValid {

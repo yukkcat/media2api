@@ -45,6 +45,20 @@ function dateLabel(value: string) {
   return Number.isFinite(date.valueOf()) ? date.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }) : ''
 }
 
+function relativeDateLabel(value: string) {
+  const timestamp = new Date(value).valueOf()
+  if (!Number.isFinite(timestamp)) return ''
+  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000))
+  if (seconds < 60) return '刚刚'
+  const units: Array<[number, Intl.RelativeTimeFormatUnit]> = [
+    [60 * 60 * 24 * 365, 'year'], [60 * 60 * 24 * 30, 'month'], [60 * 60 * 24, 'day'],
+    [60 * 60, 'hour'], [60, 'minute'],
+  ]
+  const formatter = new Intl.RelativeTimeFormat('zh-CN', { numeric: 'always' })
+  const [duration, unit] = units.find(([size]) => seconds >= size) ?? [60, 'minute']
+  return formatter.format(-Math.floor(seconds / duration), unit)
+}
+
 function statusLabel(status: UpdateStatus['status'], currentAheadOfRelease = false) {
   switch (status) {
     case 'CURRENT': return currentAheadOfRelease ? '当前版本高于最新发布' : '已是最新版本'
@@ -84,54 +98,54 @@ function UpdatePanel({ status, loading, refreshing, error, onRefresh, install }:
   const currentAheadOfRelease = status?.status === 'CURRENT' && !!latestVersion && !installedLatest
   const statusTone = status?.status === 'CURRENT' ? 'is-current' : status?.status === 'UPDATE_AVAILABLE' ? 'is-update' : status?.status === 'CHECK_FAILED' ? 'is-failed' : 'is-development'
 
-  return <>
-    <p className="m2-update-stage-note">本项目仍处于测试阶段，数据库结构和数据模型可能发生破坏性或不兼容变更，历史记录也可能无法兼容。升级前请备份重要数据；测试数据不保证保留。</p>
-    {loading ? <LoadingState label="正在检查更新…" /> : error && !status ? <ErrorState message={error} onRetry={onRefresh} /> : status ? <>
-      <div className={`m2-update-version-card${status.update_available ? ' is-update' : ''}${currentAheadOfRelease ? ' is-ahead' : ''}`}>
-        <div className="m2-update-version-primary">
-          <div className="m2-update-version-value">
-            <span>当前版本</span>
-            <strong>{currentVersionLabel(currentVersion)}</strong>
+  return <div className="m2-update-panel">
+    <div className="m2-update-fixed">
+      <p className="m2-update-stage-note">本项目仍处于测试阶段，数据库结构和数据模型可能发生破坏性或不兼容变更，历史记录也可能无法兼容。升级前请备份重要数据；测试数据不保证保留。</p>
+      {loading ? <LoadingState label="正在检查更新…" /> : error && !status ? <ErrorState message={error} onRetry={onRefresh} /> : status ? <>
+        <div className={`m2-update-version-card${status.update_available ? ' is-update' : ''}${currentAheadOfRelease ? ' is-ahead' : ''}`}>
+          <div className="m2-update-version-primary">
+            <div className="m2-update-version-value">
+              <span>当前版本</span>
+              <strong>{currentVersionLabel(currentVersion)}</strong>
+              {status.current_published_at && <small>发布于 {relativeDateLabel(status.current_published_at)} · {dateLabel(status.current_published_at)}</small>}
+            </div>
+            <span className="m2-update-version-divider" aria-hidden="true" />
+            <div className="m2-update-version-value is-target">
+              <span>最新版本</span>
+              <strong>{latestVersionLabel(latestVersion)}</strong>
+              {status.published_at && <small>发布于 {dateLabel(status.published_at)}</small>}
+            </div>
           </div>
-          <span className="m2-update-version-divider" aria-hidden="true" />
-          <div className="m2-update-version-value is-target">
-            <span>最新版本</span>
-            <strong>{latestVersionLabel(latestVersion)}</strong>
-            {status.published_at && <small>发布于 {dateLabel(status.published_at)}</small>}
+          <div className={`m2-update-summary ${statusTone}`}>
+            <div className="m2-update-summary-icon">{status.status === 'UPDATE_AVAILABLE' ? <Sparkles size={17} /> : status.status === 'CHECK_FAILED' ? <CircleAlert size={17} /> : <CheckCircle2 size={17} />}</div>
+            <div className="m2-update-summary-copy">
+              <strong className="m2-update-summary-title">{statusLabel(status.status, currentAheadOfRelease)}</strong>
+              {currentAheadOfRelease && <small>当前版本高于已发布版本，无需回退。</small>}
+              {status.update_available && install.task && !install.task.supported && <small>{taskErrorMessage(install.task.error_code)}</small>}
+              {status.update_available && install.task?.supported && !install.busy && <small>下载并校验新版本，通过兼容性检查后自动重启。</small>}
+            </div>
+            <div className="m2-update-summary-actions">
+              <Button type="button" variant="quiet" size="sm" onClick={onRefresh} disabled={refreshing}><RefreshCw size={14} className={refreshing ? 'm2-spin' : undefined} />{refreshing ? '检查中…' : '检查更新'}</Button>
+              {status.update_available && <Button type="button" variant="primary" size="sm" disabled={installedLatest || !install.task?.supported || install.busy || !!install.error || install.reconnecting} onClick={() => setConfirmVersion(status.latest_version || null)}>
+                {install.busy ? <RefreshCw size={14} className="m2-spin" /> : <Download size={14} />}{install.busy ? '更新中…' : '一键更新'}
+              </Button>}
+            </div>
           </div>
         </div>
-        <div className={`m2-update-summary ${statusTone}`}>
-          <div className="m2-update-summary-icon">{status.status === 'UPDATE_AVAILABLE' ? <Sparkles size={17} /> : status.status === 'CHECK_FAILED' ? <CircleAlert size={17} /> : <CheckCircle2 size={17} />}</div>
-          <div className="m2-update-summary-copy">
-            <strong className="m2-update-summary-title">{statusLabel(status.status, currentAheadOfRelease)}</strong>
-            {currentAheadOfRelease && <small>当前版本高于已发布版本，无需回退。</small>}
-            {status.update_available && install.task && !install.task.supported && <small>{taskErrorMessage(install.task.error_code)}</small>}
-            {status.update_available && install.task?.supported && !install.busy && <small>下载并校验新版本，通过兼容性检查后自动重启。</small>}
-          </div>
-          <div className="m2-update-summary-actions">
-            <Button type="button" variant="quiet" size="sm" onClick={onRefresh} disabled={refreshing}><RefreshCw size={14} className={refreshing ? 'm2-spin' : undefined} />{refreshing ? '检查中…' : '检查更新'}</Button>
-            {status.update_available && <Button type="button" variant="primary" size="sm" disabled={installedLatest || !install.task?.supported || install.busy || !!install.error || install.reconnecting} onClick={() => setConfirmVersion(status.latest_version || null)}>
-              {install.busy ? <RefreshCw size={14} className="m2-spin" /> : <Download size={14} />}{install.busy ? '更新中…' : '一键更新'}
-            </Button>}
-          </div>
-        </div>
-      </div>
-      {error && <ErrorState compact message={error} onRetry={onRefresh} />}
-    </> : null}
-    {status && <>
-      <div className="m2-update-notes">
+        {error && <ErrorState compact message={error} onRetry={onRefresh} />}
+      </> : null}
+    </div>
+    {status && <div className="m2-update-notes" aria-label="版本更新日志" tabIndex={0}>
         {parseReleaseNotes(status.release_notes).map(entry => <section className="m2-update-release" key={`${entry.version}-${entry.date}`}>
           <div className="m2-update-release-heading"><strong>{entry.version === '未发布' ? '未发布' : entry.version}</strong>{entry.date && <span>{entry.date}</span>}{entry.version === status.latest_version && <em>最新发布</em>}{entry.version === status.current_version && <em className="is-current">当前</em>}</div>
           <ul>{entry.items.map((item, index) => <li key={`${entry.version}-${index}`}><span className="m2-update-item-type">{item.type}</span><span>{splitInlineCode(item.content).map((segment, segmentIndex) => segment.kind === 'code' ? <code key={segmentIndex}>{segment.content}</code> : <span key={segmentIndex}>{segment.content}</span>)}</span></li>)}</ul>
         </section>)}
         {!status.release_notes && <p className="m2-update-notes-empty">暂无更新日志。</p>}
-      </div>
-    </>}
-    {(install.task && install.task.phase !== 'IDLE' || install.checkingOutcome || install.reconnecting || install.error) && <div className="m2-update-install">
-      {install.task && install.task.phase !== 'IDLE' && <div className={`m2-update-progress is-${install.task.phase.toLowerCase()}`} role="status" aria-live="polite">
+      </div>}
+    {(install.task && (taskActive(install.task) || install.task.phase === 'FAILED') || install.checkingOutcome || install.reconnecting || install.error) && <div className="m2-update-install">
+      {install.task && (taskActive(install.task) || install.task.phase === 'FAILED') && <div className={`m2-update-progress is-${install.task.phase.toLowerCase()}`} role="status" aria-live="polite">
         <strong>{taskLabels[install.task.phase]}{install.task.target_version && <span> · {install.task.target_version}</span>}</strong>
         {taskActive(install.task) && <p>{install.reconnecting ? '服务连接暂时中断，正在自动重连…' : '更新由服务器继续执行，可以关闭弹窗或刷新页面查看进度。'}</p>}
-        {install.task.phase === 'SUCCEEDED' && <p>服务已恢复，当前运行 {install.task.current_version}。<Button type="button" variant="quiet" size="sm" onClick={() => window.location.reload()}>刷新控制台</Button></p>}
         {install.task.phase === 'FAILED' && <p>{taskErrorMessage(install.task.error_code)}</p>}
       </div>}
       {install.checkingOutcome && <p className="m2-update-status-note" role="status">更新请求的结果暂未确认，正在读取服务器状态，请勿重复提交。</p>}
@@ -139,7 +153,7 @@ function UpdatePanel({ status, loading, refreshing, error, onRefresh, install }:
       {install.error && <ErrorState compact message={install.error} onRetry={install.refresh} />}
     </div>}
     <ConfirmDialog open={confirmVersion !== null} title={`更新到 ${confirmVersion ?? ''}？`} description="请先备份重要数据。更新将下载并校验文件、检查数据库兼容性，然后重启服务；重启期间会短暂中断请求。" confirmLabel="已备份，开始更新" onClose={() => setConfirmVersion(null)} onConfirm={() => { const target = confirmVersion; setConfirmVersion(null); if (target) void install.start(target) }} />
-  </>
+  </div>
 }
 
 function useSystemUpdateStatus(api: OperatorClient) {
@@ -182,6 +196,7 @@ function useSystemUpdateTask(api: OperatorClient, open: boolean, onFinished: () 
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const taskRef = useRef<UpdateTask | null>(null)
+  const reloadTimer = useRef<number | null>(null)
   const mutationEpoch = useRef(0)
   const readSequence = useRef(0)
   const submittingRef = useRef(false)
@@ -189,6 +204,10 @@ function useSystemUpdateTask(api: OperatorClient, open: boolean, onFinished: () 
   finishRef.current = onFinished
   const busy = submitting || checkingOutcome || taskActive(task)
   const polling = open || busy
+
+  useEffect(() => () => {
+    if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current)
+  }, [])
 
   const accept = useCallback((value: UpdateTask) => {
     if (typeof value.supported !== 'boolean' || !(value.phase in taskLabels)) throw new Error('invalid update state')
@@ -199,6 +218,13 @@ function useSystemUpdateTask(api: OperatorClient, open: boolean, onFinished: () 
     setError(null)
     setCheckingOutcome(false)
     if (taskActive(previous) && !taskActive(value)) finishRef.current()
+    if (taskActive(previous) && value.phase === 'SUCCEEDED') {
+      if (reloadTimer.current !== null) window.clearTimeout(reloadTimer.current)
+      reloadTimer.current = window.setTimeout(() => {
+        reloadTimer.current = null
+        window.location.reload()
+      }, 900)
+    }
   }, [])
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -266,7 +292,7 @@ export function SystemUpdateControl({ api }: { api: OperatorClient }) {
     <Button type="button" variant="quiet" size="sm" className={`m2-update-trigger${update.status?.status === 'UPDATE_AVAILABLE' ? ' is-update' : ''}`} onClick={() => setOpen(true)} aria-label="查看版本与更新">
       <RefreshCw size={14} className={update.loading || install.busy ? 'm2-spin' : undefined} />{label}
     </Button>
-    <Modal open={open} title="版本与更新" width="620px" onClose={() => setOpen(false)}>
+    <Modal open={open} title="版本与更新" width="620px" className="m2-update-modal" onClose={() => setOpen(false)}>
       <UpdatePanel {...update} onRefresh={update.refresh} install={install} />
     </Modal>
   </>

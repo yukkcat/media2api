@@ -17,7 +17,8 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 
 async function mockConsole(page: Page, handler: (route: Route) => Promise<void>, updateStatus = {
   current_version: 'v1.0.0', latest_version: 'v1.1.0', update_available: true,
-  release_url: 'https://github.com/yukkcat/media2api/releases/tag/v1.1.0', release_notes: '', published_at: updatedAt, status: 'UPDATE_AVAILABLE',
+  release_url: 'https://github.com/yukkcat/media2api/releases/tag/v1.1.0', release_notes: '', published_at: updatedAt,
+  current_published_at: '2026-12-01T00:00:00Z', status: 'UPDATE_AVAILABLE',
 }) {
   await page.route('**/operator/v1/**', async route => {
     const path = new URL(route.request().url()).pathname
@@ -39,13 +40,14 @@ test('当前 rc.3 高于最新已发布 rc.2 时明确说明无需回退', async
   await mockConsole(page, route => json(route, task), {
     current_version: 'v0.1.0-rc.3', latest_version: 'v0.1.0-rc.2', update_available: false,
     release_url: 'https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.2', release_notes: releaseNotes,
-    published_at: '2026-12-02T00:00:00Z', status: 'CURRENT',
+    published_at: '2026-12-02T00:00:00Z', current_published_at: '2026-12-01T00:00:00Z', status: 'CURRENT',
   })
   const dialog = page.getByRole('dialog', { name: '版本与更新' })
   const versionComparison = dialog.locator('.m2-update-version-primary')
   await expect(dialog.getByText('当前版本高于最新发布', { exact: true })).toBeVisible()
   await expect(versionComparison.getByText('当前版本', { exact: true })).toBeVisible()
   await expect(versionComparison.getByText('v0.1.0-rc.3', { exact: true })).toBeVisible()
+  await expect(versionComparison.getByText(/发布于 .* · 2026\/12\/01/)).toBeVisible()
   await expect(versionComparison.getByText('最新版本', { exact: true })).toBeVisible()
   await expect(versionComparison.getByText('v0.1.0-rc.2', { exact: true })).toBeVisible()
   await expect(dialog.locator('.m2-update-version-card').locator('.m2-update-summary')).toBeVisible()
@@ -63,7 +65,7 @@ test('左右显示版本对比，底部显示已是最新状态和检查按钮',
     current_version: 'v0.1.0-rc.3', latest_version: 'v0.1.0-rc.3', update_available: false,
     release_url: 'https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.3',
     release_notes: '## v0.1.0-rc.3\n\n- [修复] 修复更新检查。',
-    published_at: '2026-12-02T00:00:00Z', status: 'CURRENT',
+    published_at: '2026-12-02T00:00:00Z', current_published_at: '2026-12-02T00:00:00Z', status: 'CURRENT',
   })
   const dialog = page.getByRole('dialog', { name: '版本与更新' })
   const versionCard = dialog.locator('.m2-update-version-card')
@@ -113,12 +115,41 @@ test('一键更新确认后执行，刷新恢复进度并等待服务重连', as
   await expect(dialog.getByText('服务连接暂时中断，正在自动重连…')).toBeVisible()
   await expect(dialog.getByRole('button', { name: '更新中…', exact: true })).toBeDisabled()
   disconnected = false
+  const automaticReload = page.waitForEvent('load')
   task = { ...task, phase: 'SUCCEEDED', current_version: 'v1.1.0' }
-  await expect(dialog.getByText('更新成功', { exact: false })).toBeVisible()
-  await expect(dialog.getByText('服务已恢复，当前运行 v1.1.0。', { exact: false })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: '一键更新', exact: true })).toBeDisabled()
+  await automaticReload
+  await expect(page.getByRole('button', { name: '查看版本与更新' })).toBeVisible()
+  await page.getByRole('button', { name: '查看版本与更新' }).click()
+  dialog = page.getByRole('dialog', { name: '版本与更新' })
+  await expect(dialog.getByRole('button', { name: '刷新控制台', exact: true })).toHaveCount(0)
+  await expect(dialog.getByText('服务已恢复，当前运行 v1.1.0。', { exact: false })).toHaveCount(0)
   expect(writes).toHaveLength(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+})
+
+test('版本信息保持固定，更新日志在内部独立滚动', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 568 })
+  const task = { ...idleTask, current_version: 'v0.1.0-rc.3' }
+  const releaseNotes = Array.from({ length: 18 }, (_, index) => `## v0.0.${18 - index}\n\n- [修复] 这是用来测试内部滚动的较长更新说明内容，第 ${index + 1} 条。`).join('\n\n')
+  await mockConsole(page, route => json(route, task), {
+    current_version: 'v0.1.0-rc.3', latest_version: 'v0.1.0-rc.3', update_available: false,
+    release_url: 'https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.3', release_notes: releaseNotes,
+    published_at: '2026-12-02T00:00:00Z', current_published_at: '2026-12-02T00:00:00Z', status: 'CURRENT',
+  })
+  const dialog = page.getByRole('dialog', { name: '版本与更新' })
+  const versionCard = dialog.locator('.m2-update-version-card')
+  const notes = dialog.locator('.m2-update-notes')
+  await expect(dialog.locator('.m2-update-release')).toHaveCount(18)
+  await dialog.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
+  const before = await versionCard.boundingBox()
+  expect(before).not.toBeNull()
+  const scrollable = await notes.evaluate(element => element.scrollHeight > element.clientHeight)
+  expect(scrollable).toBe(true)
+  await notes.hover()
+  await page.mouse.wheel(0, 700)
+  await expect.poll(() => notes.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+  const after = await versionCard.boundingBox()
+  expect(after?.y).toBe(before?.y)
 })
 
 test('数据库兼容性检查失败保留原因并允许重试', async ({ page }) => {

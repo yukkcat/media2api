@@ -69,14 +69,20 @@ func systemUpdateStatusDTO(value updatecheck.Result) generated.SystemUpdateStatu
 		parsed = parsed.UTC()
 		publishedAt = &parsed
 	}
+	var currentPublishedAt *time.Time
+	if parsed, err := time.Parse(time.RFC3339, value.CurrentPublishedAt); err == nil {
+		parsed = parsed.UTC()
+		currentPublishedAt = &parsed
+	}
 	return generated.SystemUpdateStatus{
-		CurrentVersion:  value.Current,
-		LatestVersion:   value.Latest,
-		UpdateAvailable: value.UpdateAvailable,
-		ReleaseUrl:      value.ReleaseURL,
-		ReleaseNotes:    value.ReleaseNotes,
-		PublishedAt:     publishedAt,
-		Status:          status,
+		CurrentVersion:     value.Current,
+		LatestVersion:      value.Latest,
+		UpdateAvailable:    value.UpdateAvailable,
+		ReleaseUrl:         value.ReleaseURL,
+		ReleaseNotes:       value.ReleaseNotes,
+		PublishedAt:        publishedAt,
+		CurrentPublishedAt: currentPublishedAt,
+		Status:             status,
 	}
 }
 

@@ -1,5 +1,9 @@
 .m2-update-trigger { gap: 6px; }
 .m2-update-trigger.is-update { color: var(--m2-ink); }
+.m2-update-modal { height: min(820px, calc(100dvh - 48px)); }
+.m2-update-modal > .m2-modal-body { display: flex; flex: 1 1 auto; flex-direction: column; overflow: hidden; }
+.m2-update-panel { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.m2-update-fixed { flex: 0 0 auto; }
 .m2-update-stage-note { margin: 0; color: var(--m2-muted); font-size: 11px; line-height: 1.55; }
 .m2-update-summary {
   display: flex;
@@ -28,7 +32,8 @@
 .m2-update-version-value strong { overflow: hidden; color: var(--m2-ink); font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .m2-update-version-value small { color: var(--m2-muted); font-size: 11px; line-height: 1.4; }
 .m2-update-version-divider { align-self: stretch; background: var(--m2-border); }
-.m2-update-notes { display: grid; gap: 14px; padding-top: 8px; }
+.m2-update-notes { display: grid; flex: 1 1 auto; gap: 14px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--m2-border); padding: 12px 6px 4px 0; scrollbar-gutter: stable; }
+.m2-update-notes:focus-visible { outline: 2px solid var(--m2-accent, #6a5acd); outline-offset: -2px; }
 .m2-update-release { display: grid; gap: 8px; }
 .m2-update-release-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .m2-update-release-heading strong { color: var(--m2-ink); font-size: 12px; font-weight: 680; }
@@ -42,7 +47,7 @@
 .m2-update-release li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .m2-update-release code { border-radius: 4px; color: var(--m2-ink); background: var(--m2-surface-sunken); padding: 1px 4px; font: 0.92em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .m2-update-notes-empty { margin: 0; color: var(--m2-muted); font-size: 12px; }
-.m2-update-install { display: grid; gap: 10px; margin-top: 16px; border-top: 1px solid var(--m2-border); padding-top: 14px; }
+.m2-update-install { display: grid; flex: 0 0 auto; gap: 10px; max-height: 30%; overflow-y: auto; margin-top: 12px; border-top: 1px solid var(--m2-border); padding-top: 12px; }
 .m2-update-status-note { margin: 0; color: var(--m2-muted); font-size: 11px; line-height: 1.6; }
 .m2-update-progress { display: grid; gap: 4px; border-radius: 8px; background: var(--m2-surface-sunken); padding: 12px; }
 .m2-update-progress > strong { color: var(--m2-ink); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -51,6 +56,8 @@
 .m2-update-progress.is-failed > strong { color: var(--m2-danger, #b42318); }
 .m2-update-progress.is-succeeded > strong { color: var(--m2-success, #18794e); }
 @media (max-width: 480px) {
+  .m2-update-modal { height: calc(100dvh - 24px); }
+  .m2-update-modal > .m2-modal-body { padding-bottom: 12px; }
   .m2-update-version-card { padding: 12px; }
   .m2-update-version-primary { gap: 10px; }
   .m2-update-version-value strong { font-size: 13px; }
