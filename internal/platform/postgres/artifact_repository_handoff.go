@@ -68,7 +68,7 @@ func (repository *ArtifactRepository) BeginCompletionHandoff(
 		if decodeErr != nil {
 			return artifactapp.CompletionHandoff{}, decodeErr
 		}
-		if !sameCompletionManifest(storedDocument.Manifest, request.Manifest) {
+		if !storedDocument.Manifest.MatchesSource(request.Manifest) {
 			return artifactapp.CompletionHandoff{}, artifactapp.ErrCompletionAlreadyBegun
 		}
 		artifacts, lockErr := lockCompletionArtifacts(ctx, queries, storedPlan, storedDocument.Manifest)
@@ -105,7 +105,7 @@ func (repository *ArtifactRepository) BeginCompletionHandoff(
 
 	attemptTransition, err := queries.TransitionExecutionAttempt(ctx, postgresdb.TransitionExecutionAttemptParams{
 		NextStatus:      string(attempt.StatusCompletionPending),
-		NextActionAt:    timestamptz(request.Now),
+		NextActionAt:    timestamptz(request.RecoveryNotBefore),
 		UpdatedAt:       timestamptz(request.Now),
 		TenantID:        storedPlan.Job.TenantID,
 		JobID:           storedPlan.Job.ID,
@@ -121,7 +121,7 @@ func (repository *ArtifactRepository) BeginCompletionHandoff(
 	}
 	jobTransition, err := queries.TransitionExecutionJob(ctx, postgresdb.TransitionExecutionJobParams{
 		NextStatus:      string(job.StatusStoringArtifacts),
-		NextActionAt:    timestamptz(request.Now),
+		NextActionAt:    timestamptz(request.RecoveryNotBefore),
 		UpdatedAt:       timestamptz(request.Now),
 		TenantID:        storedPlan.Job.TenantID,
 		JobID:           storedPlan.Job.ID,
@@ -240,7 +240,7 @@ func (repository *ArtifactRepository) BeginCompletionHandoff(
 		JobVersion:         uint64(jobTransition.Version),
 		SchedulingDomainID: storedPlan.Job.SchedulingDomainID,
 		Priority:           storedPlan.Priority,
-		AvailableAt:        request.Now,
+		AvailableAt:        request.RecoveryNotBefore,
 		CreatedAt:          request.Now,
 	}); err != nil {
 		return artifactapp.CompletionHandoff{}, err
@@ -268,7 +268,7 @@ func (repository *ArtifactRepository) BeginCompletionHandoff(
 	storedPlan.Job.UpdatedAt = request.Now.UTC()
 	storedPlan.Attempt.Status = attempt.StatusCompletionPending
 	storedPlan.Attempt.Version = uint64(attemptTransition.Version)
-	storedPlan.Attempt.NextActionAt = request.Now.UTC()
+	storedPlan.Attempt.NextActionAt = request.RecoveryNotBefore.UTC()
 	storedPlan.Attempt.UpdatedAt = request.Now.UTC()
 	storedPlan.Action = execution.PlanTransfer
 	artifacts, err := lockCompletionArtifacts(ctx, queries, storedPlan, request.Manifest)
@@ -354,9 +354,40 @@ func (repository *ArtifactRepository) RecordCompletionHandoffOutput(
 	}
 	descriptor := handoff.Outputs[request.Position]
 	if request.Evidence.Position != request.Position || request.Evidence.Store != descriptor.Store ||
-		request.Evidence.ObjectKey != descriptor.StagingObjectKey ||
-		request.Evidence.Metadata.MediaType != handoff.Manifest.OutputMediaTypes[request.Position] {
+		request.Evidence.ObjectKey != descriptor.StagingObjectKey {
 		return artifactapp.CompletionHandoff{}, artifactapp.ErrStateConflict
+	}
+	declaredMediaType := handoff.Manifest.OutputMediaTypes[request.Position]
+	if declaredMediaType != request.Evidence.Metadata.MediaType {
+		// A provider may supply a suffixless image URL with no MIME. Its
+		// unmaterialized reservation is resolved only after byte validation,
+		// atomically with the corresponding evidence and handoff manifest.
+		canonical, mimeErr := artifactapp.CanonicalImageMediaType(request.Evidence.Metadata.MediaType)
+		if declaredMediaType != artifactapp.UnresolvedImageMediaType || descriptor.Evidence != nil ||
+			storedPlan.Job.Request.Kind != media.KindImage || mimeErr != nil || canonical != request.Evidence.Metadata.MediaType {
+			return artifactapp.CompletionHandoff{}, artifactapp.ErrStateConflict
+		}
+		reserved := artifacts[request.Position]
+		mediaType := request.Evidence.Metadata.MediaType
+		updatedArtifact, updateErr := queries.ResolveReservedOutputArtifactMediaType(ctx, postgresdb.ResolveReservedOutputArtifactMediaTypeParams{
+			MediaType:       &mediaType,
+			UpdatedAt:       timestamptz(request.Now),
+			TenantID:        storedPlan.Job.TenantID,
+			JobID:           &storedPlan.Job.ID,
+			ArtifactID:      reserved.ID,
+			ExpectedVersion: int64(reserved.Version),
+		})
+		if errors.Is(updateErr, pgx.ErrNoRows) {
+			return artifactapp.CompletionHandoff{}, artifactapp.ErrStateConflict
+		}
+		if updateErr != nil {
+			return artifactapp.CompletionHandoff{}, translateExecutionDatabaseError("resolve reserved output Artifact media type", updateErr)
+		}
+		artifacts[request.Position], err = decodeArtifact(updatedArtifact, storedPlan.Attempt.ID, request.Position)
+		if err != nil {
+			return artifactapp.CompletionHandoff{}, err
+		}
+		document.Manifest.OutputMediaTypes[request.Position] = mediaType
 	}
 	if descriptor.Evidence != nil {
 		if !sameStagedOutput(*descriptor.Evidence, request.Evidence) {

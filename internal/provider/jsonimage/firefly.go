@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -135,48 +134,7 @@ func (e *Executor) pollFirefly(ctx context.Context, op provider.OperationContext
 	if err != nil {
 		return uncertain("invalid_firefly_output", x)
 	}
-	if err := e.resolveFireflyOutputTypes(ctx, completion, op.Execution); err != nil {
-		closeFireflyCompletion(completion)
-		return uncertain("unreadable_firefly_output", x)
-	}
 	return provider.PollResult{Disposition: provider.PollCompleted, Completion: completion}
-}
-
-// Unknown types are resolved through the bounded, SSRF-resistant media reader.
-// Never forward Adobe credentials to a signed image URL. A failed read retries
-// the existing task query; it never submits another paid generation.
-func (e *Executor) resolveFireflyOutputTypes(ctx context.Context, completion *provider.Completion, snapshot provider.ExecutionSnapshot) error {
-	remaining := e.config.MaxOutputBytes
-	for i := range completion.Outputs {
-		output := &completion.Outputs[i]
-		if output.MediaType != "image/unknown" || snapshot.CanReturnImageURL(output.MediaType) {
-			continue
-		}
-		result, err := e.unknownImageFetcher.Open(ctx, output.URL)
-		if err != nil {
-			return err
-		}
-		data, err := io.ReadAll(io.LimitReader(result.Body, remaining+1))
-		_ = result.Body.Close()
-		if err != nil || len(data) == 0 || int64(len(data)) > remaining {
-			return fmt.Errorf("invalid or oversized Firefly image")
-		}
-		remaining -= int64(len(data))
-		mt := http.DetectContentType(data)
-		if mt != "image/png" && mt != "image/jpeg" && mt != "image/webp" {
-			return fmt.Errorf("unsupported Firefly image content")
-		}
-		*output = provider.OutputSource{Kind: provider.OutputSourceInline, MediaType: mt, Inline: io.NopCloser(bytes.NewReader(data))}
-	}
-	return nil
-}
-
-func closeFireflyCompletion(completion *provider.Completion) {
-	for _, output := range completion.Outputs {
-		if output.Inline != nil {
-			_ = output.Inline.Close()
-		}
-	}
 }
 
 func normalizeFireflyResponse(raw []byte) ([]byte, error) {

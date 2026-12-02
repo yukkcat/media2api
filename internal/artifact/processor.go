@@ -14,6 +14,7 @@ import (
 
 	"github.com/oklog/ulid/v2"
 
+	"github.com/yukkcat/media2api/internal/artifactfetch"
 	"github.com/yukkcat/media2api/internal/clock"
 	"github.com/yukkcat/media2api/internal/execution"
 	"github.com/yukkcat/media2api/internal/idgen"
@@ -23,15 +24,17 @@ import (
 
 var ErrRemoteSourceUnsupported = errors.New("remote provider output source is not configured")
 
-type RemoteFetcher interface {
-	Open(context.Context, execution.Plan, string) (io.ReadCloser, error)
-}
+type RemoteFetcher = artifactfetch.Reader
 
 type ProcessorConfig struct {
-	StoreName          string
-	MaxObjectBytes     int64
-	PersistenceTimeout time.Duration
-	TransientOutputs   provider.TransientOutputPublisher
+	StoreName      string
+	MaxObjectBytes int64
+	// SourceAcquisitionTimeout bounds completion source reads for callers that
+	// do not provide their own action deadline. When the caller does provide a
+	// deadline, that deadline is authoritative.
+	SourceAcquisitionTimeout time.Duration
+	PersistenceTimeout       time.Duration
+	TransientOutputs         provider.TransientOutputPublisher
 }
 
 type Processor struct {
@@ -56,7 +59,10 @@ func NewProcessor(
 	if repository == nil || store == nil || validator == nil || ids == nil || source == nil {
 		return nil, fmt.Errorf("Artifact Repository, Object Store, Validator, ID generator, and clock are required")
 	}
-	if config.StoreName == "" || config.MaxObjectBytes < 1 || config.PersistenceTimeout < time.Millisecond {
+	if config.SourceAcquisitionTimeout == 0 {
+		config.SourceAcquisitionTimeout = 5 * time.Minute
+	}
+	if config.StoreName == "" || config.MaxObjectBytes < 1 || config.SourceAcquisitionTimeout < time.Millisecond || config.PersistenceTimeout < time.Millisecond {
 		return nil, fmt.Errorf("Artifact Processor configuration is invalid")
 	}
 	return &Processor{
@@ -75,6 +81,8 @@ func (processor *Processor) Process(
 	plan execution.Plan,
 	completion provider.Completion,
 ) (execution.CompletionProcessingResult, error) {
+	ctx, cancelSource, sourceDeadline := processor.sourceAcquisitionContext(ctx)
+	defer cancelSource()
 	if err := plan.Validate(); err != nil {
 		return execution.CompletionProcessingResult{}, err
 	}
@@ -98,7 +106,16 @@ func (processor *Processor) Process(
 		}
 		processor = selected
 	}
-	return processor.processWithHandoff(ctx, processor.repository, plan, manifest, managed)
+	return processor.processWithHandoff(ctx, processor.repository, plan, manifest, managed, sourceDeadline)
+}
+
+func (processor *Processor) sourceAcquisitionContext(parent context.Context) (context.Context, context.CancelFunc, time.Time) {
+	if deadline, ok := parent.Deadline(); ok {
+		return parent, func() {}, deadline.UTC()
+	}
+	ctx, cancel := context.WithTimeout(parent, processor.config.SourceAcquisitionTimeout)
+	deadline, _ := ctx.Deadline()
+	return ctx, cancel, deadline.UTC()
 }
 
 // Transfer resumes a completion exclusively from durable PostgreSQL and
@@ -119,6 +136,14 @@ func (processor *Processor) Transfer(
 	cancel()
 	if err != nil {
 		return execution.CompletionProcessingResult{}, err
+	}
+	if err := handoff.Validate(); err != nil {
+		return execution.CompletionProcessingResult{}, fmt.Errorf("invalid durable Artifact completion handoff: %w", err)
+	}
+	if handoff.Status != CompletionHandoffCommitted && !handoff.Plan.Attempt.NextActionAt.IsZero() &&
+		processor.clock.Now().UTC().Before(handoff.Plan.Attempt.NextActionAt) {
+		return execution.CompletionProcessingResult{}, fmt.Errorf("completion handoff can be recovered after %s: %w",
+			handoff.Plan.Attempt.NextActionAt.UTC().Format(time.RFC3339Nano), ErrCompletionHandoffNotReady)
 	}
 	// Request-local outputs were acknowledged before the handoff was written.
 	// Recovery completes their source-free metadata and any managed outputs;
@@ -299,13 +324,21 @@ func (processor *Processor) scanAndValidate(
 	if expected != nil {
 		validationSize = expected.SizeBytes
 	}
-	metadata, validationErr := processor.validator.Validate(ctx, kind, declaredMediaType, integrity, validationSize)
+	declared, declarationErr := outputDeclaration(kind, declaredMediaType)
+	if declarationErr != nil {
+		_ = reader.Close()
+		return StoredObject{}, VerifiedMetadata{}, declarationErr
+	}
+	metadata, validationErr := processor.validator.Validate(ctx, kind, declared, integrity, validationSize)
 	if validationErr != nil {
 		closeErr := reader.Close()
-		if closeErr != nil {
+		if errors.Is(validationErr, context.Canceled) || errors.Is(validationErr, context.DeadlineExceeded) {
 			return StoredObject{}, VerifiedMetadata{}, errors.Join(validationErr, closeErr)
 		}
-		return StoredObject{}, VerifiedMetadata{}, validationErr
+		if closeErr != nil {
+			validationErr = errors.Join(validationErr, closeErr)
+		}
+		return StoredObject{}, VerifiedMetadata{}, fmt.Errorf("%w: %w", ErrInvalidStagedOutput, validationErr)
 	}
 	_, drainErr := io.Copy(io.Discard, integrity)
 	closeErr := reader.Close()
@@ -316,10 +349,10 @@ func (processor *Processor) scanAndValidate(
 		return StoredObject{}, VerifiedMetadata{}, closeErr
 	}
 	if integrity.size < 1 {
-		return StoredObject{}, VerifiedMetadata{}, fmt.Errorf("Object Store object is empty")
+		return StoredObject{}, VerifiedMetadata{}, fmt.Errorf("%w: Object Store object is empty", ErrInvalidStagedOutput)
 	}
 	if integrity.size > processor.config.MaxObjectBytes {
-		return StoredObject{}, VerifiedMetadata{}, ErrObjectTooLarge
+		return StoredObject{}, VerifiedMetadata{}, fmt.Errorf("%w: %w", ErrInvalidStagedOutput, ErrObjectTooLarge)
 	}
 	var checksum [sha256.Size]byte
 	copy(checksum[:], integrity.hash.Sum(nil))
@@ -461,27 +494,21 @@ func (processor *Processor) fail(ctx context.Context, current Snapshot, code str
 	return &outputProcessingError{cause: cause}
 }
 
-func (processor *Processor) openSource(
-	ctx context.Context,
-	plan execution.Plan,
-	source provider.OutputSource,
-) (io.ReadCloser, bool, error) {
-	switch source.Kind {
-	case provider.OutputSourceInline:
-		return source.Inline, false, nil
-	case provider.OutputSourceRemoteURL:
-		if processor.remote == nil {
-			return nil, false, ErrRemoteSourceUnsupported
-		}
-		reader, err := processor.remote.Open(ctx, plan, source.URL)
-		return reader, true, err
-	default:
-		return nil, false, fmt.Errorf("unsupported provider output source %q", source.Kind)
-	}
-}
-
 func (processor *Processor) persistenceContext(parent context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(parent), processor.config.PersistenceTimeout)
+}
+
+func (processor *Processor) persistenceContextUntil(parent context.Context, deadline time.Time) (context.Context, context.CancelFunc) {
+	base := context.WithoutCancel(parent)
+	if deadline.IsZero() {
+		return context.WithTimeout(base, processor.config.PersistenceTimeout)
+	}
+	bounded, cancel := context.WithTimeout(base, processor.config.PersistenceTimeout)
+	if boundedDeadline, ok := bounded.Deadline(); ok && deadline.Before(boundedDeadline) {
+		cancel()
+		return context.WithDeadline(base, deadline)
+	}
+	return bounded, cancel
 }
 
 func manifestFromCompletion(plan execution.Plan, completion provider.Completion) CompletionManifest {

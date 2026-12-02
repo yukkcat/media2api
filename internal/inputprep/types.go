@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 
 	"github.com/yukkcat/media2api/internal/artifact"
 	"github.com/yukkcat/media2api/internal/artifactfetch"
+	"github.com/yukkcat/media2api/internal/inputsource"
 )
 
 var (
@@ -28,6 +28,22 @@ var (
 	// Work Item based on this error.
 	ErrStateConflict = errors.New("Input Artifact preparation state changed concurrently")
 )
+
+// RetryError carries the durable preparation schedule to the Worker. A zero
+// RetryAt means that more work remains but its next due time is not known.
+// The Worker must delay this work item rather than acknowledging it.
+type RetryError struct {
+	RetryAt time.Time
+	Cause   error
+}
+
+func (failure *RetryError) Error() string {
+	// The cause may contain a transport error with a signed source URL. Keep
+	// the scheduling error safe for Worker logs while Unwrap preserves it.
+	return "Input preparation will be retried"
+}
+
+func (failure *RetryError) Unwrap() error { return failure.Cause }
 
 type Status string
 
@@ -100,17 +116,12 @@ func (preparation Preparation) Validate() error {
 	if preparation.Position < 0 || (preparation.Role == "MASK" && preparation.Position != 0) {
 		return fmt.Errorf("Input preparation position is invalid")
 	}
-	if strings.TrimSpace(preparation.SourceURL) == "" || len(preparation.SourceURL) > 8192 ||
-		strings.TrimSpace(preparation.SourceURL) != preparation.SourceURL {
-		return fmt.Errorf("Input preparation source URL is invalid")
+	source, err := inputsource.NormalizeURLImage(preparation.SourceURL, preparation.DeclaredMediaType)
+	if err != nil {
+		return fmt.Errorf("Input preparation source: %w", err)
 	}
-	if err := validateHTTPSURL(preparation.SourceURL); err != nil {
-		return err
-	}
-	if preparation.DeclaredMediaType != "" {
-		if _, err := artifact.CanonicalImageMediaType(preparation.DeclaredMediaType); err != nil {
-			return fmt.Errorf("Input preparation declared media type: %w", err)
-		}
+	if source.MediaType != preparation.DeclaredMediaType {
+		return fmt.Errorf("Input preparation declared media type must be canonical")
 	}
 	if !preparation.Status.Valid() || preparation.Version < 1 || preparation.ArtifactVersion < 1 {
 		return fmt.Errorf("Input preparation state or version is invalid")
@@ -162,15 +173,6 @@ func (request ClaimRequest) Validate() error {
 	}
 	if request.Now.IsZero() || request.LeaseExpiresAt.IsZero() || !request.LeaseExpiresAt.After(request.Now) {
 		return fmt.Errorf("Input preparation lease times are invalid")
-	}
-	return nil
-}
-
-func validateHTTPSURL(raw string) error {
-	parsed, err := url.ParseRequestURI(raw)
-	if err != nil || parsed == nil || !strings.EqualFold(parsed.Scheme, "https") ||
-		parsed.Host == "" || parsed.User != nil || parsed.Fragment != "" || parsed.Opaque != "" {
-		return fmt.Errorf("Input preparation source URL must be an HTTPS URL without credentials or fragments")
 	}
 	return nil
 }
@@ -315,8 +317,5 @@ type Repository interface {
 	Complete(context.Context, CompletionRequest) (CompletionState, error)
 }
 
-// Fetcher is intentionally tiny so tests and alternate network stacks can be
-// injected without changing the state machine.
-type Fetcher interface {
-	Open(context.Context, string) (artifactfetch.Result, error)
-}
+// Fetcher is the shared remote-media acquisition boundary.
+type Fetcher = artifactfetch.Reader

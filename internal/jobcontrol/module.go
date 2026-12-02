@@ -37,12 +37,10 @@ const (
 
 type Config struct {
 	ObjectStoreName string
-	ExternalImages  interface {
-		Open(context.Context, string) (artifactfetch.Result, error)
-	}
-	ImageValidator artifactstore.Validator
-	URLSigner      artifactstore.URLSigner
-	SignedURLTTL   time.Duration
+	ExternalImages  artifactfetch.Reader
+	ImageValidator  artifactstore.Validator
+	URLSigner       artifactstore.URLSigner
+	SignedURLTTL    time.Duration
 	// SignedURLTTLResolver is evaluated for every URL projection so an
 	// operator change to the persisted system setting takes effect without
 	// rebuilding the Job Control module. When nil, SignedURLTTL is used.

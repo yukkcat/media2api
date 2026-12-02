@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/yukkcat/media2api/internal/egress"
+	"github.com/yukkcat/media2api/internal/inputsource"
 	"github.com/yukkcat/media2api/internal/netpolicy"
 )
 
@@ -81,12 +82,16 @@ type FetchPolicy struct {
 	ResponseHeaderTimeout time.Duration
 	MaxResolvedAddresses  int
 	AllowedMIMEs          map[string]struct{}
-	AllowedPorts          map[int]struct{}
-	Resolver              IPResolver
-	AllowAddress          AddressPolicy
-	DialContext           DialContextFunc
-	TLSClientConfig       *tls.Config
-	Egress                *egress.Factory
+	// AllowUnspecifiedMIME is for image acquisition whose caller validates
+	// bytes. Missing and application/octet-stream headers become an empty
+	// MediaType; explicit unsupported types (including HTML) remain rejected.
+	AllowUnspecifiedMIME bool
+	AllowedPorts         map[int]struct{}
+	Resolver             IPResolver
+	AllowAddress         AddressPolicy
+	DialContext          DialContextFunc
+	TLSClientConfig      *tls.Config
+	Egress               *egress.Factory
 }
 
 // Result is returned after a successful response header exchange. Body must
@@ -269,6 +274,12 @@ func (fetcher *Fetcher) Open(ctx context.Context, rawURL string) (Result, error)
 			if requestContext.Err() != nil {
 				return Result{}, requestContext.Err()
 			}
+			// net/http wraps transport failures with the full request URL. Strip
+			// it so signed query strings cannot enter durable errors or logs.
+			var urlErr *url.Error
+			if errors.As(roundTripErr, &urlErr) {
+				roundTripErr = urlErr.Err
+			}
 			return Result{}, fmt.Errorf("remote media request failed: %w", roundTripErr)
 		}
 		if response == nil || response.Body == nil {
@@ -305,9 +316,15 @@ func (fetcher *Fetcher) Open(ctx context.Context, rawURL string) (Result, error)
 		if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 			_ = response.Body.Close()
 			closeClientIdleConnections(client)
-			return Result{}, fmt.Errorf("%w: status %d", ErrHTTPStatus, response.StatusCode)
+			return Result{}, &HTTPStatusError{StatusCode: response.StatusCode}
 		}
 		mediaType, mimeErr := responseMIME(response.Header.Get("Content-Type"), fetcher.policy.AllowedMIMEs)
+		if mimeErr != nil && fetcher.policy.AllowUnspecifiedMIME {
+			value := strings.TrimSpace(response.Header.Get("Content-Type"))
+			if canonical, _ := canonicalMIME(value); value == "" || canonical == "application/octet-stream" {
+				mediaType, mimeErr = "", nil
+			}
+		}
 		if mimeErr != nil {
 			_ = response.Body.Close()
 			closeClientIdleConnections(client)
@@ -338,16 +355,8 @@ func (fetcher *Fetcher) Open(ctx context.Context, rawURL string) (Result, error)
 }
 
 func parseURL(raw string, maxBytes int) (*url.URL, error) {
-	// Fragments are never sent over HTTP and accepting one makes the
-	// canonical URL differ between validation and the actual request.
-	if strings.Contains(raw, "#") {
-		return nil, ErrInvalidURL
-	}
-	parsed, err := url.ParseRequestURI(raw)
-	if err != nil || parsed == nil || parsed.Scheme == "" || parsed.Host == "" || parsed.Opaque != "" || parsed.User != nil || parsed.Fragment != "" {
-		return nil, ErrInvalidURL
-	}
-	if !strings.EqualFold(parsed.Scheme, "https") {
+	parsed, err := inputsource.ParseHTTPSURL(raw, maxBytes)
+	if err != nil {
 		return nil, ErrInvalidURL
 	}
 	parsed.Scheme = "https"
@@ -490,13 +499,18 @@ func canonicalMIME(value string) (string, error) {
 	if mediaType == "" || !strings.Contains(mediaType, "/") {
 		return "", errors.New("invalid media type")
 	}
+	if imageType, imageErr := inputsource.CanonicalImageMediaType(mediaType); imageErr == nil {
+		return imageType, nil
+	}
 	return mediaType, nil
 }
 
 func defaultMIMEs() map[string]struct{} {
-	return map[string]struct{}{
-		"image/png": {}, "image/jpeg": {}, "image/gif": {}, "image/webp": {}, "image/avif": {},
+	allowed := make(map[string]struct{})
+	for _, mediaType := range inputsource.SupportedImageMediaTypes() {
+		allowed[mediaType] = struct{}{}
 	}
+	return allowed
 }
 
 func isRedirect(status int) bool {

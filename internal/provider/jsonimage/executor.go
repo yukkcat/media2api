@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yukkcat/media2api/internal/artifactfetch"
 	"github.com/yukkcat/media2api/internal/channelpolicy"
 	"github.com/yukkcat/media2api/internal/egress"
 	"github.com/yukkcat/media2api/internal/media"
@@ -36,10 +35,7 @@ type Config struct {
 }
 
 type Executor struct {
-	config              Config
-	unknownImageFetcher interface {
-		Open(context.Context, string) (artifactfetch.Result, error)
-	}
+	config Config
 }
 
 func New(config Config) (*Executor, error) {
@@ -111,15 +107,7 @@ func New(config Config) (*Executor, error) {
 		config.HTTP = client
 	}
 	config.Headers = config.Headers.Clone()
-	e := &Executor{config: config}
-	if config.Vendor == Firefly {
-		fetcher, err := artifactfetch.New(artifactfetch.FetchPolicy{MaxBytes: config.MaxOutputBytes, Egress: config.Egress})
-		if err != nil {
-			return nil, err
-		}
-		e.unknownImageFetcher = fetcher
-	}
-	return e, nil
+	return &Executor{config: config}, nil
 }
 
 func (e *Executor) PlanSubmission(s provider.CapabilitySnapshot) provider.CapabilityDecision {

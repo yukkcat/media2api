@@ -193,6 +193,8 @@ SET status = 'FETCHING',
     attempt_count = preparation.attempt_count + 1,
     lease_owner = sqlc.arg(lease_owner),
     lease_expires_at = sqlc.arg(lease_expires_at),
+    last_error_code = NULL,
+    last_error_message = NULL,
     version = preparation.version + 1,
     updated_at = sqlc.arg(now)
 FROM candidate
@@ -209,6 +211,22 @@ RETURNING preparation.tenant_id, preparation.job_id, preparation.artifact_id,
     preparation.version, preparation.created_at, preparation.updated_at,
     preparation.completed_at;
 
+-- name: NextInputArtifactPreparationAttempt :one
+SELECT (CASE
+    WHEN preparation.status = 'FETCHING' THEN preparation.lease_expires_at
+    ELSE preparation.next_attempt_at
+END)::timestamptz AS retry_at
+FROM input_artifact_preparations AS preparation
+JOIN jobs AS job
+  ON job.tenant_id = preparation.tenant_id
+ AND job.id = preparation.job_id
+WHERE preparation.tenant_id = sqlc.arg(tenant_id)
+  AND preparation.job_id = sqlc.arg(job_id)
+  AND preparation.status IN ('PENDING', 'RETRY_WAIT', 'FETCHING')
+  AND job.status = 'PREPARING_INPUTS'
+ORDER BY retry_at NULLS FIRST, preparation.artifact_id
+LIMIT 1;
+
 -- name: CountIncompleteInputArtifactPreparations :one
 SELECT count(*)
 FROM input_artifact_preparations
@@ -216,20 +234,18 @@ WHERE tenant_id = sqlc.arg(tenant_id)
   AND job_id = sqlc.arg(job_id)
   AND status <> 'COMPLETED';
 
--- name: ListCompletedInputArtifactPreparations :many
-SELECT preparation.role, preparation.position, preparation.artifact_id,
+-- name: ListVerifiedJobInputArtifacts :many
+SELECT link.role, link.position, link.artifact_id,
        COALESCE(artifact.media_type, '') AS media_type
-FROM input_artifact_preparations AS preparation
+FROM job_input_artifacts AS link
 JOIN artifacts AS artifact
-  ON artifact.tenant_id = preparation.tenant_id
- AND artifact.id = preparation.artifact_id
- AND artifact.job_id = preparation.job_id
- AND artifact.kind = 'INPUT'
-WHERE preparation.tenant_id = sqlc.arg(tenant_id)
-  AND preparation.job_id = sqlc.arg(job_id)
-  AND preparation.status = 'COMPLETED'
+  ON artifact.tenant_id = link.tenant_id
+ AND artifact.id = link.artifact_id
+WHERE link.tenant_id = sqlc.arg(tenant_id)
+  AND link.job_id = sqlc.arg(job_id)
   AND artifact.content_status = 'AVAILABLE'
-ORDER BY preparation.role, preparation.position;
+  AND artifact.retention_status = 'RETAINED'
+ORDER BY link.role, link.position;
 
 -- name: LockPreparingJob :one
 SELECT id, tenant_id, status, version, scheduling_domain_id, next_action_at,

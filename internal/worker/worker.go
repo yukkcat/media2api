@@ -14,6 +14,7 @@ import (
 
 	"github.com/yukkcat/media2api/internal/clock"
 	"github.com/yukkcat/media2api/internal/execution"
+	"github.com/yukkcat/media2api/internal/inputprep"
 	"github.com/yukkcat/media2api/internal/provider"
 	"github.com/yukkcat/media2api/internal/scheduling"
 )
@@ -365,9 +366,15 @@ func (worker *Worker) processReservation(ctx context.Context, reservation schedu
 	}
 	defer releaseSlot(worker.actionSlots)
 
+	// Input preparation can replay its durable source after lease loss. Stop
+	// its I/O so the previous owner does not keep writing beside the next
+	// Worker. Provider actions keep their own bounded context: a completed
+	// provider stream may be the only remaining copy until staging finishes.
+	leaseContext, cancelLease := context.WithCancelCause(ctx)
+	defer cancelLease(nil)
 	renewContext, stopRenew := context.WithCancel(ctx)
 	renewDone := make(chan struct{})
-	go worker.renewLease(renewContext, guard, renewDone)
+	go worker.renewLease(renewContext, guard, renewDone, cancelLease)
 	defer func() {
 		stopRenew()
 		<-renewDone
@@ -386,7 +393,7 @@ func (worker *Worker) processReservation(ctx context.Context, reservation schedu
 			return worker.delay(ctx, guard, worker.clock.Now().UTC().Add(worker.config.RetryDelay))
 		}
 		defer worker.releaseInputPreparation()
-		actionContext, cancelAction := context.WithTimeout(ctx, worker.config.InputPreparationTimeout)
+		actionContext, cancelAction := context.WithTimeout(leaseContext, worker.config.InputPreparationTimeout)
 		defer cancelAction()
 		if err := worker.inputPreparation.PrepareInputs(actionContext, reservation); err != nil {
 			return worker.handleExecutionError(ctx, guard, err)
@@ -576,6 +583,16 @@ func (worker *Worker) handleExecutionError(ctx context.Context, guard *leaseGuar
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
+	if _, owned := guard.snapshot(); !owned {
+		return ErrLeaseLost
+	}
+	var preparationRetry *inputprep.RetryError
+	if errors.As(cause, &preparationRetry) {
+		if reservation, ok := guard.snapshot(); ok {
+			worker.logger.Debug("Worker Input preparation waiting for retry", "domain", worker.config.Domain, "job_id", reservation.Item.JobID, "action", reservation.Item.Action, "retry_at", preparationRetry.RetryAt)
+		}
+		return worker.delay(ctx, guard, preparationRetry.RetryAt)
+	}
 	// These errors mean another actor already advanced or superseded the
 	// durable work item.  They are expected convergence outcomes, not retryable
 	// execution failures: acknowledge the leased item and let the authoritative
@@ -649,7 +666,7 @@ func (worker *Worker) delay(ctx context.Context, guard *leaseGuard, availableAt 
 	return nil
 }
 
-func (worker *Worker) renewLease(ctx context.Context, guard *leaseGuard, done chan<- struct{}) {
+func (worker *Worker) renewLease(ctx context.Context, guard *leaseGuard, done chan<- struct{}, cancelAction context.CancelCauseFunc) {
 	defer close(done)
 	ticker := time.NewTicker(worker.config.LeaseRenewInterval)
 	defer ticker.Stop()
@@ -671,12 +688,14 @@ func (worker *Worker) renewLease(ctx context.Context, guard *leaseGuard, done ch
 			if err != nil {
 				if ctx.Err() == nil {
 					guard.markLost(err)
+					cancelAction(errors.Join(ErrLeaseLost, err))
 					worker.logger.Warn("Worker action lease renewal failed", "domain", worker.config.Domain, "job_id", lease.JobID, "error", err)
 				}
 				return
 			}
 			if err := guard.update(renewed); err != nil {
 				guard.markLost(err)
+				cancelAction(errors.Join(ErrLeaseLost, err))
 				worker.logger.Error("Worker received an invalid renewed action lease", "domain", worker.config.Domain, "job_id", lease.JobID, "error", err)
 				return
 			}

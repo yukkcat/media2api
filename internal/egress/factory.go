@@ -309,6 +309,10 @@ func (factory *Factory) PinnedClient(route Route, options ClientOptions, host st
 	if options.TLSClientConfig != nil {
 		transport.TLSClientConfig = options.TLSClientConfig.Clone()
 	}
+	if transport.TLSClientConfig == nil {
+		transport.TLSClientConfig = &tls.Config{}
+	}
+	transport.TLSClientConfig.NextProtos = []string{"http/1.1"}
 	if options.DialContext != nil {
 		transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 			targetHost, targetPort, splitErr := net.SplitHostPort(address)

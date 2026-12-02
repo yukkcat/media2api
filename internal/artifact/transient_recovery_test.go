@@ -59,7 +59,7 @@ func TestTransientCompletionRecoversAfterCommitFailureWithoutRepublishing(t *tes
 			restarted := newTestProcessor(t, repository, store, clock)
 			fetcher := &countingRemoteFetcher{}
 			restarted.remote = fetcher
-			result, err := restarted.Transfer(t.Context(), cloneExecutionPlan(repository.plan))
+			result, err := transferAtRecoveryBoundary(t, t.Context(), restarted, repository.handoffMemoryRepository, cloneExecutionPlan(repository.plan))
 			if err != nil {
 				t.Fatalf("recover acknowledged direct completion: %v", err)
 			}
@@ -105,7 +105,7 @@ func TestMixedTransientCompletionRecoversStagingEvidenceWithoutProvider(t *testi
 	restarted := newTestProcessor(t, repository, store, clock)
 	fetcher := &countingRemoteFetcher{}
 	restarted.remote = fetcher
-	result, err := restarted.Transfer(t.Context(), cloneExecutionPlan(repository.plan))
+	result, err := transferAtRecoveryBoundary(t, t.Context(), restarted, repository, cloneExecutionPlan(repository.plan))
 	if err != nil {
 		t.Fatalf("recover mixed completion: %v", err)
 	}

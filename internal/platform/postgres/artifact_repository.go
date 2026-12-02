@@ -547,10 +547,6 @@ func completionIdentityDiffers(stored execution.Plan, requested execution.Plan) 
 		stored.Attempt.ProviderIdempotencyKey != requested.Attempt.ProviderIdempotencyKey
 }
 
-func sameCompletionManifest(left, right artifactapp.CompletionManifest) bool {
-	return sameCompletionJSON(left, right)
-}
-
 func sameMediaResult(left, right media.Result) bool {
 	return sameCompletionJSON(left, right)
 }

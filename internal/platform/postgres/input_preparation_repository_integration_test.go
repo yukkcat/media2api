@@ -103,6 +103,87 @@ func TestPostgresInputPreparationQueuesOnlyAfterFinalInput(t *testing.T) {
 	assertInputPreparationJobState(t, fixture, jobID, job.StatusQueued, 2, 1)
 }
 
+func TestPostgresInputPreparationRetryCanBeReclaimed(t *testing.T) {
+	fixture := newIntegrationFixture(t)
+	repository := newInputPreparationIntegrationRepository(t, fixture)
+	created, err := fixture.module.CreateJob(
+		context.Background(),
+		fixture.client,
+		inputPreparationIntegrationCommand("idem-input-prep-reclaim-0001", 1),
+	)
+	if err != nil {
+		t.Fatalf("CreateJob() error = %v", err)
+	}
+	jobID := mustDatabaseID(t, created.Job.ID, idPrefixJob)
+	now := inputPreparationDatabaseNow(t, fixture)
+	preparation := claimInputPreparation(t, repository, fixture.tenantID, jobID, "worker-first-attempt", now)
+
+	nextAttemptAt := now.Add(time.Second)
+	if err := repository.MarkRetry(context.Background(), inputprep.RetryRequest{
+		Preparation:   preparation,
+		EventID:       ulid.Make().String(),
+		Code:          "input_download_failed",
+		Message:       "remote image download failed",
+		NextAttemptAt: nextAttemptAt,
+		Now:           now.Add(time.Millisecond),
+	}); err != nil {
+		t.Fatalf("MarkRetry() error = %v", err)
+	}
+
+	reclaimed, found, err := repository.ClaimForJob(context.Background(), inputprep.ClaimRequest{
+		TenantID:       fixture.tenantID,
+		JobID:          jobID,
+		LeaseOwner:     "worker-second-attempt",
+		LeaseExpiresAt: nextAttemptAt.Add(time.Minute),
+		Now:            nextAttemptAt,
+	})
+	if err != nil {
+		t.Fatalf("ClaimForJob() after retry error = %v", err)
+	}
+	if !found {
+		t.Fatal("ClaimForJob() after retry found no preparation")
+	}
+	if reclaimed.Status != inputprep.StatusFetching {
+		t.Fatalf("reclaimed status = %s, want %s", reclaimed.Status, inputprep.StatusFetching)
+	}
+	if reclaimed.LastErrorCode != "" || reclaimed.LastErrorMessage != "" {
+		t.Fatalf("reclaimed error fields = %q / %q, want empty", reclaimed.LastErrorCode, reclaimed.LastErrorMessage)
+	}
+}
+
+func TestPostgresIntakeSeparatesPreparedInputDestinationFromStaging(t *testing.T) {
+	fixture := newIntegrationFixture(t)
+	command := inputPreparationIntegrationCommand("idem-input-prep-paths-0001", 1)
+	created, err := fixture.module.CreateJob(context.Background(), fixture.client, command)
+	if err != nil {
+		t.Fatalf("CreateJob() error = %v", err)
+	}
+	jobID := mustDatabaseID(t, created.Job.ID, idPrefixJob)
+
+	var artifactID, objectKey string
+	err = fixture.pool.QueryRow(context.Background(), `
+SELECT artifact.id, artifact.object_key
+FROM artifacts AS artifact
+JOIN input_artifact_preparations AS preparation
+  ON preparation.tenant_id = artifact.tenant_id
+ AND preparation.job_id = artifact.job_id
+ AND preparation.artifact_id = artifact.id
+WHERE artifact.tenant_id = $1 AND artifact.job_id = $2
+`, fixture.tenantID, jobID).Scan(&artifactID, &objectKey)
+	if err != nil {
+		t.Fatalf("load prepared input artifact: %v", err)
+	}
+
+	wantObjectKey := fmt.Sprintf("tenants/%s/input-artifacts/%s", fixture.tenantID, artifactID)
+	if objectKey != wantObjectKey {
+		t.Fatalf("prepared input object key = %q, want %q", objectKey, wantObjectKey)
+	}
+	stagingKey := fmt.Sprintf("tenants/%s/input-preparation-staging/%s/%s", fixture.tenantID, jobID, artifactID)
+	if objectKey == stagingKey {
+		t.Fatalf("prepared input destination %q matches its staging key", objectKey)
+	}
+}
+
 func TestPostgresInputPreparationRebindsUnifiedAsyncImageContractWithoutDeclaredMime(t *testing.T) {
 	fixture := newIntegrationFixture(t)
 	repository := newInputPreparationIntegrationRepository(t, fixture)

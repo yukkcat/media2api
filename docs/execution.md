@@ -473,8 +473,12 @@ transient provider `OutputSource`. Its short PostgreSQL transaction locks the
 Job, compares the Attempt identity, stores the provider-URL-free Completion
 manifest and deterministic staging descriptors, reserves ordered output
 Artifact IDs, links them to the Attempt, advances Job and Attempt state, and
-writes the `TRANSFER` recovery Outbox intent. The handoff starts in `STAGING`;
-it contains no provider URL, authorization header, or transient stream.
+writes the `TRANSFER` recovery Outbox intent. That intent is available only
+after the source-acquisition deadline plus two bounded persistence windows,
+covering staging and evidence/cleanup. Callers without an action deadline use
+the Artifact Processor's configured source-acquisition timeout. The handoff
+starts in `STAGING`; it contains no provider URL, authorization header, or
+transient stream.
 
 For each output, the Processor then streams the source into the already
 reserved staging key. A single bounded read computes SHA-256 and size while the
@@ -489,10 +493,13 @@ IDs, staging keys, and final object keys; changed evidence fails closed.
 
 `TRANSFER` loads that document and the ordered Artifacts from PostgreSQL. It
 does not resolve a Channel or Credential and cannot call Submit, Poll, or any
-other provider operation. The same Worker may execute it immediately, but a
-replacement Worker can execute it after a crash using only PostgreSQL and the
-configured Object Store. Before changing an Artifact, the Processor verifies
-that its durable store identity matches the configured store.
+other provider operation. The original `Process` call may continue directly
+from staging into publication. A separately scheduled recovery `TRANSFER`
+waits until the persisted recovery boundary, even if a caller supplies a plan
+whose timestamp says it is due; the Processor checks the loaded handoff from
+PostgreSQL before reading staging objects. Before changing an Artifact, the
+Processor also verifies that its durable store identity matches the configured
+store.
 
 Each content transition uses a version compare-and-swap and writes one
 `artifact_events` row in the same short transaction:
@@ -537,15 +544,16 @@ carried production Jobs across this pre-release change. Before the first live
 rolling upgrade, schema evolution must use a dual reader or an explicit drain
 and migration procedure; mixed Worker versions are not claimed safe today.
 
-One recovery gap remains explicit. A crash after `BeginCompletionHandoff` commits
-but before an output is fully written can still lose a transient provider
-stream; the deterministic descriptor remains durable, but there may be no
-recoverable bytes. A crash after the staging write succeeds, before its evidence
-transaction commits, is recoverable by inspecting that same key. Once all
-evidence is recorded, `PlanTransfer` is restart-safe and never requires the
-provider source. Later crash-point and orphan-repair work must cover the
-pre-handoff provider window without authorizing another paid Submit. Availability
-loss remains preferable to a duplicate provider call.
+The durable recovery Outbox and planner both honor the handoff's recovery
+boundary. A replacement Worker returns `PlanWait` before that time, including
+when the Redis lease expires during a source read or staging write. Staging
+reads and detached persistence operations from the original Processor are
+bounded by the same absolute cutoff. Once due, recovery checks deterministic
+staging keys and recorded evidence; a crash before the bytes become durable can
+still leave a source unavailable. A `READY` handoff is also recovered at the
+same boundary, so this safety window can add latency after all evidence has
+arrived. Recovery never authorizes another paid Submit. Availability loss
+remains preferable to a duplicate provider call.
 
 ## Transaction boundaries
 

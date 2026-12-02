@@ -2,7 +2,6 @@ package jsonimage
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -12,16 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yukkcat/media2api/internal/artifactfetch"
 	"github.com/yukkcat/media2api/internal/media"
 	"github.com/yukkcat/media2api/internal/provider"
 	"github.com/yukkcat/media2api/internal/provider/httpx"
 )
-
-type creativeImageFetcher struct {
-	data  []byte
-	calls int
-}
 
 func TestRecraftEmptyStyleListUsesGenerationDefault(t *testing.T) {
 	r, err := Recraft.DecodeRequest(map[string]json.RawMessage{"prompt": rawValue("p"), "style_reference_urls": rawValue([]string{})}, nil)
@@ -37,50 +30,31 @@ func TestFireflyPreviewKeepsExplicitModelID(t *testing.T) {
 	}
 }
 
-func (f *creativeImageFetcher) Open(context.Context, string) (artifactfetch.Result, error) {
-	f.calls++
-	return artifactfetch.Result{Body: io.NopCloser(bytes.NewReader(f.data)), MediaType: "image/jpeg"}, nil
+func TestFireflySuffixlessResultPreservesUnknownRemoteSource(t *testing.T) {
+	e, err := New(Config{Vendor: Firefly})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Firefly.project(snapshot(t, Firefly, "OPENAI", 0).Capability())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const link = "https://output.example/opaque-id?signature=secret"
+	completion, err := e.decode(httpx.Exchange{Body: rawValue(map[string]any{"outputs": []any{map[string]any{"image": map[string]string{"url": link}}}})}, p, provider.ExecutionSnapshot{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := completion.Outputs[0]
+	if output.MediaType != "image/unknown" || output.URL != link || output.Kind != provider.OutputSourceRemoteURL || output.Inline != nil {
+		t.Fatalf("provider adapter must preserve opaque remote output for the durable artifact pipeline: %+v", output)
+	}
 }
 
-func TestFireflySuffixlessResultUsesActualBytes(t *testing.T) {
-	png := imageBytes(t, "png")
-	for _, sc := range []struct {
-		name   string
-		data   []byte
-		limit  int64
-		wantOK bool
-	}{
-		{"png", png, int64(len(png)), true},
-		{"oversized", png, int64(len(png) - 1), false},
-		{"not-image", []byte("not an image"), 1024, false},
-	} {
-		t.Run(sc.name, func(t *testing.T) {
-			e, _ := New(Config{Vendor: Firefly, MaxOutputBytes: sc.limit})
-			e.unknownImageFetcher = &creativeImageFetcher{data: sc.data}
-			p, err := Firefly.project(snapshot(t, Firefly, "OPENAI", 0).Capability())
-			if err != nil {
-				t.Fatal(err)
-			}
-			completion, err := e.decode(httpx.Exchange{Body: []byte(`{"outputs":[{"image":{"url":"https://output.example/opaque-id?signature=secret"}}]}`)}, p, provider.ExecutionSnapshot{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer closeFireflyCompletion(completion)
-			err = e.resolveFireflyOutputTypes(t.Context(), completion, provider.ExecutionSnapshot{})
-			if (err == nil) != sc.wantOK {
-				t.Fatal(err)
-			}
-			if sc.wantOK {
-				o := completion.Outputs[0]
-				if o.MediaType != "image/png" || o.URL != "" || o.Kind != provider.OutputSourceInline {
-					t.Fatal(o)
-				}
-				b, _ := io.ReadAll(o.Inline)
-				if !bytes.Equal(b, png) {
-					t.Fatal("bytes changed")
-				}
-			}
-		})
+func closeCreativeCompletion(completion *provider.Completion) {
+	for _, output := range completion.Outputs {
+		if output.Inline != nil {
+			_ = output.Inline.Close()
+		}
 	}
 }
 
@@ -96,17 +70,14 @@ func TestFireflyPollPreservesOpaqueURLWithoutReadingImage(t *testing.T) {
 	defer server.Close()
 	for _, tc := range []struct {
 		name, format string
-		wantReads    int
 	}{
-		{"return link", "NONE", 0}, {"local JPEG conversion needs bytes", "JPEG", 1},
+		{"return link", "NONE"}, {"local JPEG conversion", "JPEG"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, err := New(Config{Vendor: Firefly, BaseURL: server.URL})
 			if err != nil {
 				t.Fatal(err)
 			}
-			fetcher := &creativeImageFetcher{data: imageBytes(t, "png")}
-			e.unknownImageFetcher = fetcher
 			s := snapshot(t, Firefly, "OPENAI", 0)
 			s.DirectImageURL = true
 			s.ProcessingPolicy.Media.OutputFormat = tc.format
@@ -114,11 +85,10 @@ func TestFireflyPollPreservesOpaqueURLWithoutReadingImage(t *testing.T) {
 			if out.Disposition != provider.PollCompleted || len(out.Completion.Outputs) != 1 {
 				t.Fatalf("poll: %+v", out)
 			}
-			defer closeFireflyCompletion(out.Completion)
+			defer closeCreativeCompletion(out.Completion)
 			image := out.Completion.Outputs[0]
-			if fetcher.calls != tc.wantReads || (tc.wantReads == 0 && (image.URL != link || image.MediaType != "image/unknown")) ||
-				(tc.wantReads == 1 && (image.Inline == nil || image.MediaType != "image/png")) {
-				t.Fatalf("poll output = %+v, fetches = %d", image, fetcher.calls)
+			if image.URL != link || image.MediaType != "image/unknown" || image.Kind != provider.OutputSourceRemoteURL || image.Inline != nil {
+				t.Fatalf("poll output must defer fetching and conversion until the artifact handoff: %+v", image)
 			}
 		})
 	}
@@ -148,7 +118,7 @@ func TestJSONImageChoosesRequiredRepresentationWhenSupplierSendsBoth(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer closeFireflyCompletion(out)
+			defer closeCreativeCompletion(out)
 			item := out.Outputs[0]
 			if (item.URL == link) != tc.wantURL || (item.Inline == nil) != tc.wantURL {
 				t.Fatalf("unexpected output: %+v", item)

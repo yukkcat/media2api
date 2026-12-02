@@ -31,11 +31,11 @@ func TestProcessorFrozenTemporaryResultsRemainLocalAcrossRecovery(t *testing.T) 
 		t.Fatalf("temporary result reached cloud storage: stores=%v handoff=%+v", stores.selected, repository.handoff.Outputs)
 	}
 	restarted := newTestProcessorWithStoreName(t, repository, stores, clock, "local")
-	result, err := restarted.Transfer(context.Background(), cloneExecutionPlan(repository.plan))
+	result, err := transferAtRecoveryBoundary(t, context.Background(), restarted, repository, cloneExecutionPlan(repository.plan))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Plan.Action != execution.PlanFinalize || !repository.lastAvailable.ExpiresAt.Equal(now.Add(2*time.Hour)) {
+	if result.Plan.Action != execution.PlanFinalize || !repository.lastAvailable.ExpiresAt.Equal(clock.Now().Add(2*time.Hour)) {
 		t.Fatalf("recovered result lost its frozen lifetime: result=%+v expiry=%v", result.Plan, repository.lastAvailable.ExpiresAt)
 	}
 }

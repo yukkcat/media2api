@@ -15,7 +15,6 @@ import (
 
 	artifactapp "github.com/yukkcat/media2api/internal/artifact"
 	"github.com/yukkcat/media2api/internal/artifactcleanup"
-	"github.com/yukkcat/media2api/internal/artifactfetch"
 	"github.com/yukkcat/media2api/internal/artifactingress"
 	"github.com/yukkcat/media2api/internal/channelpolicy"
 	"github.com/yukkcat/media2api/internal/clienttemplatecatalog"
@@ -822,16 +821,7 @@ func (a *Application) buildWorker(
 	if err != nil {
 		return nil, err
 	}
-	inputFetcher, err := artifactfetch.New(artifactfetch.FetchPolicy{
-		MaxBytes: a.config.ArtifactMaxObjectBytes,
-		Egress:   a.outboundEgress(),
-		AllowedMIMEs: map[string]struct{}{
-			"image/png":  {},
-			"image/webp": {},
-			"image/jpeg": {},
-			"image/gif":  {},
-		},
-	})
+	inputFetcher, err := a.newRemoteImageReader(a.config.ArtifactMaxObjectBytes)
 	if err != nil {
 		return nil, fmt.Errorf("build Input Artifact fetcher: %w", err)
 	}
@@ -855,15 +845,16 @@ func (a *Application) buildWorker(
 	processor, err := artifactapp.NewProcessor(
 		artifactRepository,
 		objectStore,
-		providerOutputFetcher{fetcher: inputFetcher},
+		inputFetcher,
 		validator,
 		generator,
 		systemClock,
 		artifactapp.ProcessorConfig{
-			TransientOutputs:   a.progressStore,
-			StoreName:          storeName,
-			MaxObjectBytes:     a.config.ArtifactMaxObjectBytes,
-			PersistenceTimeout: a.effectiveUploadTimeout(),
+			TransientOutputs:         a.progressStore,
+			StoreName:                storeName,
+			MaxObjectBytes:           a.config.ArtifactMaxObjectBytes,
+			SourceAcquisitionTimeout: a.config.WorkerActionTimeout,
+			PersistenceTimeout:       a.effectiveUploadTimeout(),
 		},
 	)
 	if err != nil {
@@ -967,10 +958,7 @@ func (a *Application) buildAPI(pool *pgxpool.Pool, systemClock clock.Clock) (htt
 	if err != nil {
 		return nil, err
 	}
-	projectionFetcher, err := artifactfetch.New(artifactfetch.FetchPolicy{
-		MaxBytes: min(a.config.Base64ArtifactMaxBytes, a.config.ArtifactMaxObjectBytes),
-		Egress:   a.outboundEgress(),
-	})
+	projectionFetcher, err := a.newRemoteImageReader(min(a.config.Base64ArtifactMaxBytes, a.config.ArtifactMaxObjectBytes))
 	if err != nil {
 		return nil, err
 	}
@@ -1357,10 +1345,7 @@ func (a *Application) buildOperator(pool *pgxpool.Pool, providerHealthStore *red
 	}
 	var usageImageStore artifactapp.ObjectStore
 	var usageImageStoreName string
-	usageImageFetcher, err := artifactfetch.New(artifactfetch.FetchPolicy{
-		MaxBytes: a.config.ArtifactMaxObjectBytes,
-		Egress:   a.outboundEgress(),
-	})
+	usageImageFetcher, err := a.newRemoteImageReader(a.config.ArtifactMaxObjectBytes)
 	if err != nil {
 		return nil, fmt.Errorf("build Operator usage image fetcher: %w", err)
 	}

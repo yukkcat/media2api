@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yukkcat/media2api/internal/domain/job"
+	"github.com/yukkcat/media2api/internal/inputprep"
 	"github.com/yukkcat/media2api/internal/intake"
 	"github.com/yukkcat/media2api/internal/media"
 	postgresdb "github.com/yukkcat/media2api/internal/platform/postgres/postgresdb"
@@ -271,7 +272,7 @@ func (r *IntakeRepository) insertAcceptance(ctx context.Context, queries *postgr
 			TenantID:  encoded.tenantID,
 			JobID:     &jobID,
 			Store:     r.inputPreparationStoreName,
-			ObjectKey: fmt.Sprintf("tenants/%s/input-preparation-staging/%s/%s", encoded.tenantID, encoded.jobID, preparation.artifactID),
+			ObjectKey: inputprep.DestinationKey(encoded.tenantID, preparation.artifactID),
 			MediaType: mediaType,
 			ExpiresAt: timestamptz(artifactExpiresAt),
 			CreatedAt: createdAt,

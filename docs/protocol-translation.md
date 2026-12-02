@@ -27,7 +27,21 @@ Client Key 的协议策略决定调用方可以使用哪些入站协议。请求
 
 中间态保留的是可验证的图片语义，不是“所有协议字段的无损副本”。它让不同协议共享校验、任务执行、用量记录、重试和结果交付边界，同时把供应商专有字段留在版本化扩展或原始协议记录中。
 
-结果交付遵循下游协议能力、有效交付策略和渠道保存设置。“按需”模式下，同步请求的上下游都使用 URL 时直接返回上游 URL，都使用 Base64 时直接返回图片数据；这两种情况不会保存图片或上游链接。上下游交付方式不同时，URL 转 Base64 会下载并保存图片后返回 Base64，Base64 转 URL 会保存图片后返回平台链接。需要本地转换图片编码时也会保存转换后的图片。
+## 远程媒体的获取与生命周期
+
+`internal/inputsource` 统一 URL 输入和图片 MIME 的声明规则：只接受不含凭据或片段的 HTTPS 来源，保留签名 URL 的原始字符串，并把受支持的 PNG、JPEG、GIF、WebP MIME 参数及别名规范化。具体模型和目标协议仍可施加更窄的能力限制。OpenAI JSON 编辑中的 `image_url`、Gemini 普通 HTTPS `fileData.fileUri` 和 Unified Async URL 输入均进入同一个输入准备流程；Provider 凭据范围内的 `file_id` 或 Google Files 引用保留原生能力边界。
+
+`internal/app/remote_images.go` 是远程图片读取的组合根。输入准备、输出物化、Base64 投影和管理预览共享 `artifactfetch.Reader`，按用途设置字节预算。Reader 负责 HTTPS、SSRF 地址检查、DNS 解析结果固定、每次重定向重新检查，以及超时、响应长度和读取字节上限；固定地址的 TLS 连接使用与 HTTP 客户端一致的 HTTP/1.1 ALPN。Reader 不持有 Provider 凭据或执行计划，协议适配器只描述来源。
+
+HTTP MIME 缺失或为 `application/octet-stream` 时，组合根启用的 `AllowUnspecifiedMIME` 允许继续读取，由图片字节校验器确定真实格式。它不会放行明确声明为 HTML 或其他不支持类型的响应，也不会把未验证内容标记为可用图片。声明、HTTP 响应与图片字节存在格式冲突时，物化失败。
+
+URL 输入在接收时只登记持久化准备描述符，不执行网络下载。Worker 在 `PREPARING_INPUTS` 阶段下载、校验并发布 Input Artifact；最终对象键与可清理的 staging 键分开，只有全部输入可用后才产生 `EXECUTE`。默认准备预算为最多 5 次尝试、10 分钟，重试从 1 秒开始指数退避、上限 30 秒，并受 Artifact 更早的过期时间约束。不可重试错误或预算耗尽会持久化失败状态并终结 Job，不会无限停留在准备中。
+
+需要物化的 Provider 输出先登记持久化 completion handoff 和 Artifact 身份，再下载、校验、发布。Firefly 等未声明输出 MIME 的 Provider 只返回远程来源，`image/unknown` 仅表示尚未验证；统一 Artifact 链路根据实际字节写入真实 MIME 后才允许图片可用。恢复以已登记的 handoff 和 staging 证据为依据，不会因下载或存储失败重新发起生成请求。
+
+## 结果交付
+
+是否需要下载由交付格式、图片转换和保存策略决定，不能只看上下游是否使用同一协议。结果仍由原来的入站协议适配器投影。“按需”模式下，若同步请求仍有可用交付通道、图片 MIME 已明确且无需改变图片编码，上下游都使用 URL 时直接返回上游 URL，都使用 Base64 时直接返回图片数据；这两种情况不会保存图片或上游链接。上下游交付方式不同时，URL 转 Base64 会下载并保存图片后返回 Base64，Base64 转 URL 会保存图片后返回平台链接。需要本地转换图片编码或校验未知 MIME 时也会进入统一物化链路。
 
 异步任务需要后续取图，因此始终保存图片。“保存每张图片”模式下，无论交付方式是否一致都保存。实际保存的图片统一使用“图片保留时间”，0 表示不自动删除；平台链接有效期独立控制链接访问时间。直接返回的图片只供当前同步请求使用，不提供后续重新取图。
 
@@ -52,4 +66,6 @@ Client Key 的协议策略决定调用方可以使用哪些入站协议。请求
 - [架构总览](architecture.md)：入站适配、Provider 执行和 Artifact 边界。
 - [插件框架](plugins.md)：插件身份、发布版本和 Provider 能力约束。
 - `internal/intake/protocol_policy.go`：Client Key 的入站协议策略。
+- `internal/inputsource`、`internal/artifactfetch`、`internal/app/remote_images.go`：来源声明、统一读取契约和应用组合根。
+- `internal/inputprep`、`internal/artifact/processor_handoff.go`：输入准备与输出物化的持久化生命周期。
 - `internal/provider/reference_format.go`：目标 Provider 的素材引用传输选择。

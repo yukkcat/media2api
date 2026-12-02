@@ -56,7 +56,8 @@ func TestImageCompletionUsesEncodedIntentAndRetainsOmissions(t *testing.T) {
 					if _, err := processor.Process(context.Background(), plan, completion); err == nil {
 						t.Fatal("expected handoff evidence failure")
 					}
-					processed, err := newTestProcessor(t, handoffRepository, handoffStore, clock).Transfer(context.Background(), cloneExecutionPlan(handoffRepository.plan))
+					restarted := newTestProcessor(t, handoffRepository, handoffStore, clock)
+					processed, err := transferAtRecoveryBoundary(t, context.Background(), restarted, handoffRepository, cloneExecutionPlan(handoffRepository.plan))
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -68,7 +69,8 @@ func TestImageCompletionUsesEncodedIntentAndRetainsOmissions(t *testing.T) {
 							t.Fatal("expected publish failure")
 						}
 						clock := testkit.NewManualClock(time.Date(2026, 9, 27, 0, 0, 0, 0, time.UTC))
-						processed, err := newTestProcessor(t, repository, store, clock).Transfer(context.Background(), cloneExecutionPlan(repository.plan))
+						restarted := newTestProcessor(t, repository, store, clock)
+						processed, err := transferAtRecoveryBoundary(t, context.Background(), restarted, repository, cloneExecutionPlan(repository.plan))
 						if err != nil {
 							t.Fatal(err)
 						}
@@ -177,7 +179,8 @@ func TestCustomImageUnmappedCountCompletesAndRecovers(t *testing.T) {
 				if _, err := processor.Process(context.Background(), plan, completion); err == nil {
 					t.Fatal("expected handoff evidence failure")
 				}
-				processed, err := newTestProcessor(t, handoffRepository, handoffStore, clock).Transfer(context.Background(), cloneExecutionPlan(handoffRepository.plan))
+				restarted := newTestProcessor(t, handoffRepository, handoffStore, clock)
+				processed, err := transferAtRecoveryBoundary(t, context.Background(), restarted, handoffRepository, cloneExecutionPlan(handoffRepository.plan))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -188,7 +191,8 @@ func TestCustomImageUnmappedCountCompletesAndRecovers(t *testing.T) {
 					t.Fatal("expected publish failure")
 				}
 				clock := testkit.NewManualClock(time.Date(2026, 9, 27, 0, 0, 0, 0, time.UTC))
-				processed, err := newTestProcessor(t, repository, store, clock).Transfer(context.Background(), cloneExecutionPlan(repository.plan))
+				restarted := newTestProcessor(t, repository, store, clock)
+				processed, err := transferAtRecoveryBoundary(t, context.Background(), restarted, repository, cloneExecutionPlan(repository.plan))
 				if err != nil {
 					t.Fatal(err)
 				}

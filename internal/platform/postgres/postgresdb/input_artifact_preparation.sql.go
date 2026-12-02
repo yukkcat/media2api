@@ -37,6 +37,8 @@ SET status = 'FETCHING',
     attempt_count = preparation.attempt_count + 1,
     lease_owner = $1,
     lease_expires_at = $2,
+    last_error_code = NULL,
+    last_error_message = NULL,
     version = preparation.version + 1,
     updated_at = $3
 FROM candidate
@@ -283,43 +285,41 @@ func (q *Queries) InsertPreparedInputArtifact(ctx context.Context, arg InsertPre
 	return err
 }
 
-const listCompletedInputArtifactPreparations = `-- name: ListCompletedInputArtifactPreparations :many
-SELECT preparation.role, preparation.position, preparation.artifact_id,
+const listVerifiedJobInputArtifacts = `-- name: ListVerifiedJobInputArtifacts :many
+SELECT link.role, link.position, link.artifact_id,
        COALESCE(artifact.media_type, '') AS media_type
-FROM input_artifact_preparations AS preparation
+FROM job_input_artifacts AS link
 JOIN artifacts AS artifact
-  ON artifact.tenant_id = preparation.tenant_id
- AND artifact.id = preparation.artifact_id
- AND artifact.job_id = preparation.job_id
- AND artifact.kind = 'INPUT'
-WHERE preparation.tenant_id = $1
-  AND preparation.job_id = $2
-  AND preparation.status = 'COMPLETED'
+  ON artifact.tenant_id = link.tenant_id
+ AND artifact.id = link.artifact_id
+WHERE link.tenant_id = $1
+  AND link.job_id = $2
   AND artifact.content_status = 'AVAILABLE'
-ORDER BY preparation.role, preparation.position
+  AND artifact.retention_status = 'RETAINED'
+ORDER BY link.role, link.position
 `
 
-type ListCompletedInputArtifactPreparationsParams struct {
+type ListVerifiedJobInputArtifactsParams struct {
 	TenantID string `json:"tenant_id"`
 	JobID    string `json:"job_id"`
 }
 
-type ListCompletedInputArtifactPreparationsRow struct {
+type ListVerifiedJobInputArtifactsRow struct {
 	Role       string `json:"role"`
 	Position   int32  `json:"position"`
 	ArtifactID string `json:"artifact_id"`
 	MediaType  string `json:"media_type"`
 }
 
-func (q *Queries) ListCompletedInputArtifactPreparations(ctx context.Context, arg ListCompletedInputArtifactPreparationsParams) ([]ListCompletedInputArtifactPreparationsRow, error) {
-	rows, err := q.db.Query(ctx, listCompletedInputArtifactPreparations, arg.TenantID, arg.JobID)
+func (q *Queries) ListVerifiedJobInputArtifacts(ctx context.Context, arg ListVerifiedJobInputArtifactsParams) ([]ListVerifiedJobInputArtifactsRow, error) {
+	rows, err := q.db.Query(ctx, listVerifiedJobInputArtifacts, arg.TenantID, arg.JobID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListCompletedInputArtifactPreparationsRow{}
+	items := []ListVerifiedJobInputArtifactsRow{}
 	for rows.Next() {
-		var i ListCompletedInputArtifactPreparationsRow
+		var i ListVerifiedJobInputArtifactsRow
 		if err := rows.Scan(
 			&i.Role,
 			&i.Position,
@@ -649,6 +649,35 @@ func (q *Queries) MarkInputArtifactPreparationRetry(ctx context.Context, arg Mar
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const nextInputArtifactPreparationAttempt = `-- name: NextInputArtifactPreparationAttempt :one
+SELECT (CASE
+    WHEN preparation.status = 'FETCHING' THEN preparation.lease_expires_at
+    ELSE preparation.next_attempt_at
+END)::timestamptz AS retry_at
+FROM input_artifact_preparations AS preparation
+JOIN jobs AS job
+  ON job.tenant_id = preparation.tenant_id
+ AND job.id = preparation.job_id
+WHERE preparation.tenant_id = $1
+  AND preparation.job_id = $2
+  AND preparation.status IN ('PENDING', 'RETRY_WAIT', 'FETCHING')
+  AND job.status = 'PREPARING_INPUTS'
+ORDER BY retry_at NULLS FIRST, preparation.artifact_id
+LIMIT 1
+`
+
+type NextInputArtifactPreparationAttemptParams struct {
+	TenantID string `json:"tenant_id"`
+	JobID    string `json:"job_id"`
+}
+
+func (q *Queries) NextInputArtifactPreparationAttempt(ctx context.Context, arg NextInputArtifactPreparationAttemptParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, nextInputArtifactPreparationAttempt, arg.TenantID, arg.JobID)
+	var retry_at pgtype.Timestamptz
+	err := row.Scan(&retry_at)
+	return retry_at, err
 }
 
 const transitionPreparingJobQueued = `-- name: TransitionPreparingJobQueued :execrows

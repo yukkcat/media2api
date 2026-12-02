@@ -74,7 +74,7 @@ func TestOnDemandURLDeliveryRejectsUnsupportedImageSubtype(t *testing.T) {
 	m.Delivery = "FORCE_URL"
 	completion := provider.Completion{Outputs: []provider.OutputSource{{
 		Kind:      provider.OutputSourceRemoteURL,
-		MediaType: "image/unknown",
+		MediaType: "image/svg+xml",
 		URL:       "https://cdn.example.test/result",
 	}}}
 	_, err := processor.Process(context.Background(), plan, completion)

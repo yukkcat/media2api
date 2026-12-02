@@ -1,9 +1,12 @@
 package worker
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -13,6 +16,7 @@ import (
 	"github.com/yukkcat/media2api/internal/domain/attempt"
 	"github.com/yukkcat/media2api/internal/domain/job"
 	"github.com/yukkcat/media2api/internal/execution"
+	"github.com/yukkcat/media2api/internal/inputprep"
 	"github.com/yukkcat/media2api/internal/media"
 	"github.com/yukkcat/media2api/internal/provider"
 	providerfake "github.com/yukkcat/media2api/internal/provider/fake"
@@ -557,6 +561,57 @@ func TestRunOncePrepareInputsErrorDelays(t *testing.T) {
 	}
 }
 
+func TestRunOncePrepareInputsHonorsDurableRetrySchedule(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		retryAt time.Time
+		wantAt  time.Time
+	}{
+		{name: "future due time", retryAt: workerNow.Add(37 * time.Second), wantAt: workerNow.Add(37 * time.Second)},
+		{name: "pending unknown schedule", wantAt: workerNow.Add(20 * time.Millisecond)},
+		{name: "past due time", retryAt: workerNow.Add(-time.Second), wantAt: workerNow.Add(20 * time.Millisecond)},
+		{name: "minimum queue delay", retryAt: workerNow.Add(time.Millisecond), wantAt: workerNow.Add(20 * time.Millisecond)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			clock := testkit.NewManualClock(workerNow)
+			reservation := validReservation()
+			reservation.Item.Action = scheduling.ActionPrepareInputs
+			queue := newQueue(reservation)
+			engine := &fakeEngine{plan: validPlan(execution.PlanConsumed)}
+			preparation := &fakeInputPreparationEngine{err: fmt.Errorf("claim Input preparation: %w", &inputprep.RetryError{RetryAt: test.retryAt, Cause: inputprep.ErrMoreWork})}
+			worker := newTestWorkerWithPreparation(t, queue, engine, preparation, clock)
+			if _, err := worker.RunOnce(context.Background()); err != nil {
+				t.Fatalf("RunOnce() = %v", err)
+			}
+			if queue.ackCount() != 0 || queue.delayCount() != 1 || !queue.lastDelay().Equal(test.wantAt) || preparation.calls != 1 || engine.prepareCalls != 0 {
+				t.Fatalf("ack=%d delays=%d at=%s want=%s preparation=%d execution=%d", queue.ackCount(), queue.delayCount(), queue.lastDelay(), test.wantAt, preparation.calls, engine.prepareCalls)
+			}
+		})
+	}
+}
+
+func TestRunOncePreparationRetryDoesNotExposeSourceOrAcknowledge(t *testing.T) {
+	clock := testkit.NewManualClock(workerNow)
+	reservation := validReservation()
+	reservation.Item.Action = scheduling.ActionPrepareInputs
+	queue := newQueue(reservation)
+	retryAt := workerNow.Add(3 * time.Second)
+	cause := errors.Join(execution.ErrStateConflict, errors.New("download https://cdn.example/image?signature=private-source-secret"))
+	preparation := &fakeInputPreparationEngine{err: &inputprep.RetryError{RetryAt: retryAt, Cause: cause}}
+	worker := newTestWorkerWithPreparation(t, queue, &fakeEngine{}, preparation, clock)
+	var output bytes.Buffer
+	worker.logger = slog.New(slog.NewTextHandler(&output, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	if _, err := worker.RunOnce(context.Background()); err != nil {
+		t.Fatalf("RunOnce() = %v", err)
+	}
+	if queue.ackCount() != 0 || queue.delayCount() != 1 || !queue.lastDelay().Equal(retryAt) {
+		t.Fatalf("ack=%d delays=%d at=%s", queue.ackCount(), queue.delayCount(), queue.lastDelay())
+	}
+	if log := output.String(); strings.Contains(log, "private-source-secret") || strings.Contains(log, "cdn.example") || !strings.Contains(log, "retry_at=") {
+		t.Fatalf("unsafe or missing retry log: %s", log)
+	}
+}
+
 func TestRunOncePrepareInputsWithoutEngineDelays(t *testing.T) {
 	clock := testkit.NewManualClock(workerNow)
 	reservation := validReservation()
@@ -618,6 +673,48 @@ func TestRunOncePrepareInputsLeaseLossPreventsFinish(t *testing.T) {
 	}
 	if queue.ackCount() != 0 || queue.delayCount() != 0 {
 		t.Fatalf("lease loss finished work: ack:%d delay:%d", queue.ackCount(), queue.delayCount())
+	}
+}
+
+func TestLeaseLossCancelsInFlightInputPreparation(t *testing.T) {
+	reservation := validReservation()
+	reservation.Item.Action = scheduling.ActionPrepareInputs
+	queue := newQueue(reservation)
+	renewErr := errors.New("redis unavailable")
+	queue.renewErr = renewErr
+	canceled := make(chan error, 1)
+	preparation := &fakeInputPreparationEngine{prepare: func(ctx context.Context, _ scheduling.Reservation) error {
+		<-ctx.Done()
+		canceled <- context.Cause(ctx)
+		return ctx.Err()
+	}}
+	config := testWorkerConfig()
+	config.LeaseRenewInterval = 5 * time.Millisecond
+	worker, err := New(config, Dependencies{
+		Queue: queue, Permits: &fakePermits{}, Execution: &fakeEngine{}, InputPreparation: preparation,
+		Providers: provider.UnavailableResolver{}, Clock: testkit.NewManualClock(workerNow),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := worker.RunOnce(ctx); !errors.Is(err, ErrLeaseLost) {
+		t.Fatalf("RunOnce() error = %v, want lease loss", err)
+	}
+	select {
+	case cause := <-canceled:
+		if !errors.Is(cause, ErrLeaseLost) || !errors.Is(cause, renewErr) {
+			t.Fatalf("action cancellation cause = %v, want lease loss and renewal cause", cause)
+		}
+	default:
+		t.Fatal("input preparation returned without observing lease cancellation")
+	}
+	if queue.ackCount() != 0 || queue.delayCount() != 0 {
+		t.Fatalf("lease loss finished work: ack:%d delay:%d", queue.ackCount(), queue.delayCount())
+	}
+	if len(worker.actionSlots) != 0 || len(worker.inputPreparationSlots) != 0 {
+		t.Fatal("canceled action leaked concurrency slots")
 	}
 }
 

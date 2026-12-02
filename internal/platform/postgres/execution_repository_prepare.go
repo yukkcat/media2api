@@ -157,7 +157,11 @@ func (repository *ExecutionRepository) Prepare(ctx context.Context, request exec
 		return execution.Plan{}, err
 	}
 	if activeHandoff {
-		action = execution.PlanTransfer
+		if !attemptSnapshot.NextActionAt.IsZero() && request.Now.Before(attemptSnapshot.NextActionAt) {
+			action = execution.PlanWait
+		} else {
+			action = execution.PlanTransfer
+		}
 	} else if !attemptSnapshot.NextActionAt.IsZero() && request.Now.Before(attemptSnapshot.NextActionAt) {
 		action = execution.PlanWait
 	}

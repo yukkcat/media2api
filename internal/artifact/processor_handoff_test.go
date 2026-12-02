@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yukkcat/media2api/internal/artifactfetch"
 	"github.com/yukkcat/media2api/internal/domain/attempt"
 	"github.com/yukkcat/media2api/internal/domain/job"
 	"github.com/yukkcat/media2api/internal/execution"
@@ -53,6 +54,61 @@ func TestProcessorHandoffRecordsBeforeReadingProviderSource(t *testing.T) {
 	}
 }
 
+func TestProcessorHandoffRecoveryBoundaryIncludesPersistenceWindow(t *testing.T) {
+	repository := newHandoffMemoryRepository()
+	store := newHandoffObjectStore()
+	clock := testkit.NewManualClock(time.Date(2026, 8, 30, 13, 5, 0, 0, time.UTC))
+	processor := newTestProcessor(t, repository, store, clock)
+	plan := validCompletionPlan()
+	deadline := time.Now().UTC().Add(time.Minute).Truncate(time.Millisecond)
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+
+	if _, err := processor.Process(ctx, plan, inlineCompletion(processorTestPNG(t, 2, 3))); err != nil {
+		t.Fatalf("Process() error = %v", err)
+	}
+	repository.handoffMu.Lock()
+	request := repository.beginRequest
+	repository.handoffMu.Unlock()
+	want := deadline.Add(2 * processor.config.PersistenceTimeout)
+	if !request.RecoveryNotBefore.Equal(want) {
+		t.Fatalf("recovery cutoff = %s, want deadline plus two persistence windows %s", request.RecoveryNotBefore, want)
+	}
+}
+
+func TestProcessorTransferUsesPersistedRecoveryBoundary(t *testing.T) {
+	repository := newHandoffMemoryRepository()
+	repository.failRecord = true
+	store := newHandoffObjectStore()
+	clock := testkit.NewManualClock(time.Date(2026, 8, 30, 13, 7, 0, 0, time.UTC))
+	processor := newTestProcessor(t, repository, store, clock)
+	if _, err := processor.Process(context.Background(), validCompletionPlan(), inlineCompletion(processorTestPNG(t, 3, 2))); err == nil {
+		t.Fatal("Process() unexpectedly succeeded despite injected evidence failure")
+	}
+
+	boundary := repository.handoff.Plan.Attempt.NextActionAt
+	transferPlan := cloneExecutionPlan(repository.plan)
+	transferPlan.Attempt.NextActionAt = clock.Now().Add(-time.Second)
+	readsBefore := store.openCalls
+	if _, err := processor.Transfer(context.Background(), transferPlan); !errors.Is(err, ErrCompletionHandoffNotReady) {
+		t.Fatalf("early Transfer() error = %v, want ErrCompletionHandoffNotReady", err)
+	}
+	if store.openCalls != readsBefore || repository.commitCount != 0 {
+		t.Fatalf("early Transfer() side effects: staging reads %d -> %d, commits %d",
+			readsBefore, store.openCalls, repository.commitCount)
+	}
+
+	clock.Advance(boundary.Sub(clock.Now()))
+	transferPlan.Attempt.NextActionAt = clock.Now().Add(time.Hour)
+	result, err := processor.Transfer(context.Background(), transferPlan)
+	if err != nil {
+		t.Fatalf("Transfer() at persisted boundary error = %v", err)
+	}
+	if result.Plan.Action != execution.PlanFinalize || repository.commitCount != 1 {
+		t.Fatalf("Transfer() at boundary result = %+v, commits = %d", result, repository.commitCount)
+	}
+}
+
 func TestProcessorHandoffRecoversAfterEvidenceWriteFailureWithoutProvider(t *testing.T) {
 	repository := newHandoffMemoryRepository()
 	repository.failRecord = true
@@ -76,7 +132,7 @@ func TestProcessorHandoffRecoversAfterEvidenceWriteFailureWithoutProvider(t *tes
 	// A restarted Processor has no provider source at all. Transfer must use
 	// only the persisted handoff and Object Store evidence.
 	restarted := newTestProcessor(t, repository, store, clock)
-	result, err := restarted.Transfer(context.Background(), cloneExecutionPlan(repository.plan))
+	result, err := transferAtRecoveryBoundary(t, context.Background(), restarted, repository, cloneExecutionPlan(repository.plan))
 	if err != nil {
 		t.Fatalf("Transfer() recovery error = %v", err)
 	}
@@ -233,7 +289,7 @@ func TestProcessorHandoffPublishesLaterImagesAfterUploadFailure(t *testing.T) {
 	}
 	saved := repository.artifacts[1]
 	restarted := newTestProcessor(t, repository, store, clock)
-	result, err := restarted.Transfer(context.Background(), cloneExecutionPlan(repository.plan))
+	result, err := transferAtRecoveryBoundary(t, context.Background(), restarted, repository, cloneExecutionPlan(repository.plan))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +311,7 @@ func TestProcessorTransferRejectsStagingEvidenceDriftBeforeArtifactMutation(t *t
 	stagingKey := repository.handoff.Outputs[0].StagingObjectKey
 	store.replace(stagingKey, processorTestPNG(t, 7, 1))
 
-	_, err := processor.Transfer(context.Background(), cloneExecutionPlan(repository.plan))
+	_, err := transferAtRecoveryBoundary(t, context.Background(), processor, repository, cloneExecutionPlan(repository.plan))
 	if err == nil || !strings.Contains(err.Error(), "changed after persistence") {
 		t.Fatalf("Transfer() error = %v, want staging evidence drift", err)
 	}
@@ -275,7 +331,7 @@ func TestProcessorTransferReportsMissingStagingEvidence(t *testing.T) {
 	}
 	store.delete(repository.handoff.Outputs[0].StagingObjectKey)
 
-	_, err := processor.Transfer(context.Background(), cloneExecutionPlan(repository.plan))
+	_, err := transferAtRecoveryBoundary(t, context.Background(), processor, repository, cloneExecutionPlan(repository.plan))
 	if !errors.Is(err, ErrCompletionHandoffSourceUnavailable) {
 		t.Fatalf("Transfer() error = %v, want ErrCompletionHandoffSourceUnavailable", err)
 	}
@@ -291,7 +347,7 @@ func TestProcessorTransferUsesNoProviderFetcher(t *testing.T) {
 	}
 	fetcher := &countingRemoteFetcher{}
 	processor.remote = fetcher
-	if _, err := processor.Transfer(context.Background(), cloneExecutionPlan(repository.plan)); err != nil {
+	if _, err := transferAtRecoveryBoundary(t, context.Background(), processor, repository, cloneExecutionPlan(repository.plan)); err != nil {
 		t.Fatalf("Transfer() error = %v", err)
 	}
 	if fetcher.calls != 0 {
@@ -309,6 +365,7 @@ func TestProcessorConcurrentTransferKeepsOneArtifactIdentity(t *testing.T) {
 	}
 	transferPlan := cloneExecutionPlan(repository.plan)
 	artifactID := repository.artifacts[0].ID
+	advanceToRecoveryBoundary(t, processor, repository)
 	results := make(chan error, 2)
 	for range 2 {
 		go func() {
@@ -369,7 +426,7 @@ func TestProcessorTransferScansStagingObjectOnce(t *testing.T) {
 	// would turn an otherwise recoverable handoff into an error.
 	store.failOpenKey = repository.handoff.Outputs[0].StagingObjectKey
 	store.failOpenOn = 4 // initial missing probe, validation, recovery scan, then old second pass
-	if _, err := processor.Transfer(context.Background(), cloneExecutionPlan(repository.plan)); err != nil {
+	if _, err := transferAtRecoveryBoundary(t, context.Background(), processor, repository, cloneExecutionPlan(repository.plan)); err != nil {
 		t.Fatalf("Transfer() error = %v, want single-pass recovery (opens=%d byKey=%v)", err, store.openCalls, store.openByKey)
 	}
 }
@@ -393,9 +450,10 @@ func TestProcessorRejectsFinalObjectChecksumDrift(t *testing.T) {
 
 type handoffMemoryRepository struct {
 	*memoryRepository
-	handoffMu  sync.Mutex
-	handoff    *CompletionHandoff
-	failRecord bool
+	handoffMu    sync.Mutex
+	handoff      *CompletionHandoff
+	beginRequest BeginHandoffRequest
+	failRecord   bool
 }
 
 func newHandoffMemoryRepository() *handoffMemoryRepository {
@@ -419,8 +477,9 @@ func (repository *handoffMemoryRepository) BeginCompletionHandoff(_ context.Cont
 	}
 	repository.handoffMu.Lock()
 	defer repository.handoffMu.Unlock()
+	repository.beginRequest = request
 	if repository.handoff != nil {
-		if !sameCompletionManifest(repository.handoff.Manifest, request.Manifest) {
+		if !repository.handoff.Manifest.MatchesSource(request.Manifest) {
 			return CompletionHandoff{}, ErrCompletionAlreadyBegun
 		}
 		repository.mu.Lock()
@@ -444,7 +503,7 @@ func (repository *handoffMemoryRepository) BeginCompletionHandoff(_ context.Cont
 	plan.Job.UpdatedAt = now
 	plan.Attempt.Status = attempt.StatusCompletionPending
 	plan.Attempt.Version++
-	plan.Attempt.NextActionAt = now
+	plan.Attempt.NextActionAt = request.RecoveryNotBefore.UTC()
 	plan.Attempt.UpdatedAt = now
 	repository.plan = cloneExecutionPlan(plan)
 	repository.manifest = request.Manifest
@@ -514,6 +573,24 @@ func (repository *handoffMemoryRepository) RecordCompletionHandoffOutput(_ conte
 		if sameStagedOutput(*descriptor.Evidence, request.Evidence) {
 			return cloneMemoryHandoff(*repository.handoff), nil
 		}
+		return CompletionHandoff{}, ErrStateConflict
+	}
+	mediaType := repository.handoff.Manifest.OutputMediaTypes[request.Position]
+	if mediaType == UnresolvedImageMediaType {
+		if _, err := CanonicalImageMediaType(request.Evidence.Metadata.MediaType); err != nil {
+			return CompletionHandoff{}, err
+		}
+		repository.mu.Lock()
+		resolved := request.Evidence.Metadata.MediaType
+		repository.handoff.Manifest.OutputMediaTypes[request.Position] = resolved
+		repository.handoff.Artifacts[request.Position].MediaType = resolved
+		repository.artifacts[request.Position].MediaType = resolved
+		repository.artifacts[request.Position].Version++
+		repository.artifacts[request.Position].UpdatedAt = request.Now.UTC()
+		repository.handoff.Artifacts[request.Position] = repository.artifacts[request.Position]
+		repository.manifest = repository.handoff.Manifest.Clone()
+		repository.mu.Unlock()
+	} else if request.Evidence.Metadata.MediaType != mediaType {
 		return CompletionHandoff{}, ErrStateConflict
 	}
 	evidence := request.Evidence
@@ -609,10 +686,6 @@ func cloneMemoryHandoff(source CompletionHandoff) CompletionHandoff {
 	return clone
 }
 
-func sameCompletionManifest(left, right CompletionManifest) bool {
-	return reflect.DeepEqual(left, right)
-}
-
 func cloneMemoryHandoffOutputs(source []CompletionHandoffOutput) []CompletionHandoffOutput {
 	cloned := make([]CompletionHandoffOutput, len(source))
 	for position, output := range source {
@@ -635,6 +708,36 @@ func allHandoffEvidenceRecorded(outputs []CompletionHandoffOutput) bool {
 		}
 	}
 	return true
+}
+
+func transferAtRecoveryBoundary(
+	t *testing.T,
+	ctx context.Context,
+	processor *Processor,
+	repository *handoffMemoryRepository,
+	plan execution.Plan,
+) (execution.CompletionProcessingResult, error) {
+	t.Helper()
+	advanceToRecoveryBoundary(t, processor, repository)
+	return processor.Transfer(ctx, plan)
+}
+
+func advanceToRecoveryBoundary(t *testing.T, processor *Processor, repository *handoffMemoryRepository) {
+	t.Helper()
+	manualClock, ok := processor.clock.(*testkit.ManualClock)
+	if !ok {
+		t.Fatalf("Processor clock has type %T, want *testkit.ManualClock", processor.clock)
+	}
+	repository.handoffMu.Lock()
+	if repository.handoff == nil || repository.handoff.Plan.Attempt == nil {
+		repository.handoffMu.Unlock()
+		t.Fatal("completion handoff has no recovery boundary")
+	}
+	boundary := repository.handoff.Plan.Attempt.NextActionAt
+	repository.handoffMu.Unlock()
+	if wait := boundary.Sub(manualClock.Now()); wait > 0 {
+		manualClock.Advance(wait)
+	}
 }
 
 type handoffObjectStore struct {
@@ -697,11 +800,11 @@ type countingRemoteFetcher struct {
 	calls int
 }
 
-func (fetcher *countingRemoteFetcher) Open(context.Context, execution.Plan, string) (io.ReadCloser, error) {
+func (fetcher *countingRemoteFetcher) Open(context.Context, string) (artifactfetch.Result, error) {
 	fetcher.mu.Lock()
 	fetcher.calls++
 	fetcher.mu.Unlock()
-	return nil, errors.New("provider fetcher must not be called during Transfer")
+	return artifactfetch.Result{}, errors.New("provider fetcher must not be called during Transfer")
 }
 
 type handoffTrackingReader struct {

@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yukkcat/media2api/internal/artifactfetch"
 	"github.com/yukkcat/media2api/internal/channelpolicy"
-	"github.com/yukkcat/media2api/internal/execution"
 )
 
 type savingTestCDN struct {
@@ -24,12 +24,12 @@ type savingTestCDN struct {
 	downloads atomic.Int32
 }
 
-func (c *savingTestCDN) Open(_ context.Context, _ execution.Plan, s string) (io.ReadCloser, error) {
+func (c *savingTestCDN) Open(_ context.Context, s string) (artifactfetch.Result, error) {
 	if s != c.url {
-		return nil, fmt.Errorf("unknown test URL")
+		return artifactfetch.Result{}, fmt.Errorf("unknown test URL")
 	}
 	c.downloads.Add(1)
-	return io.NopCloser(bytes.NewReader(c.data)), nil
+	return artifactfetch.Result{Body: io.NopCloser(bytes.NewReader(c.data)), MediaType: "image/png", ContentLength: int64(len(c.data))}, nil
 }
 
 func TestImageSavingEndToEnd(t *testing.T) {

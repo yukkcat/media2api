@@ -84,6 +84,21 @@ WHERE artifact.tenant_id = sqlc.arg(tenant_id)
   )
 RETURNING artifact.*;
 
+-- name: ResolveReservedOutputArtifactMediaType :one
+UPDATE artifacts AS artifact
+SET media_type = sqlc.arg(media_type),
+    version = version + 1,
+    updated_at = sqlc.arg(updated_at)
+WHERE artifact.tenant_id = sqlc.arg(tenant_id)
+  AND artifact.job_id = sqlc.arg(job_id)
+  AND artifact.id = sqlc.arg(artifact_id)
+  AND artifact.version = sqlc.arg(expected_version)
+  AND artifact.media_type = 'image/unknown'
+  AND artifact.content_status = 'RESERVED'
+  AND artifact.kind = 'OUTPUT'
+  AND artifact.retention_status = 'RETAINED'
+RETURNING artifact.*;
+
 -- name: MarkArtifactVerifying :one
 UPDATE artifacts AS artifact
 SET content_status = 'VERIFYING',

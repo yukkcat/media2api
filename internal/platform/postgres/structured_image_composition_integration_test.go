@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/yukkcat/media2api/internal/artifact"
+	"github.com/yukkcat/media2api/internal/artifactfetch"
 	"github.com/yukkcat/media2api/internal/channelpolicy"
-	"github.com/yukkcat/media2api/internal/execution"
 	"github.com/yukkcat/media2api/internal/provider/jsonimage"
 )
 
@@ -33,20 +33,21 @@ func (structuredImageSigner) PresignGet(_ context.Context, key string, _ time.Du
 	return artifact.SignedURL{URL: "https://stored.example/" + key, ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
-func (f *structuredImageFetcher) Open(ctx context.Context, _ execution.Plan, location string) (io.ReadCloser, error) {
+func (f *structuredImageFetcher) Open(ctx context.Context, location string) (artifactfetch.Result, error) {
 	if location != f.url {
-		return nil, fmt.Errorf("unexpected mock output URL")
+		return artifactfetch.Result{}, fmt.Errorf("unexpected mock output URL")
 	}
 	r, err := http.NewRequestWithContext(ctx, "GET", location, nil)
 	if err != nil {
-		return nil, err
+		return artifactfetch.Result{}, err
 	}
-	response, err := f.client.Do(r)
+	// The artifact fetcher owns and closes the response body after reading it.
+	response, err := f.client.Do(r) //nolint:bodyclose
 	if err != nil {
-		return nil, err
+		return artifactfetch.Result{}, err
 	}
 	f.calls.Add(1)
-	return response.Body, nil
+	return artifactfetch.Result{Body: response.Body, MediaType: response.Header.Get("Content-Type"), ContentLength: response.ContentLength}, nil
 }
 
 // Check delivery and storage independently of whether the supplier uses polling.

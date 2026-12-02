@@ -265,14 +265,16 @@ the same session. Unified Async can reuse
 an existing `artifact_id`; OpenAI multipart edits and Gemini `inlineData` use
 the shared ingress internally but expose no `artifact_id` request field.
 A custom Client can map Artifact references only within its template contract.
-Unified Async URL sources instead become durable preparation descriptors. Job
+URL sources become durable preparation descriptors. Job
 acceptance writes a `PREPARING_INPUTS` Job and `PREPARE_INPUTS` scheduling
 intent without performing network I/O. The Worker materializes each URL into
 the same private Input Artifact model and publishes `EXECUTE` only after every
-input is available. The built-in OpenAI generation/edit and Gemini image
-client profiles currently expose no URL-input field; a future Adapter or custom
-template must call the same preparation seam rather than fetch inside request
-decoding.
+input is available. Unified Async URL inputs, OpenAI JSON edit `image_url`
+references (including masks), and ordinary HTTPS Gemini `fileData.fileUri`
+references use this seam. Provider-scoped OpenAI `file_id` and Google Files
+references retain their native protocol and credential boundaries. New Adapters
+and custom templates must use the preparation seam rather than fetch inside
+request decoding.
 
 A custom Client Protocol Template contains bounded declarative mappings from
 caller JSON into a Canonical Request and from accepted, pending, succeeded,
@@ -435,9 +437,10 @@ history, interleaved text/images, imageSize and native response semantics. Only
 the simple representable subset can cross to another provider protocol; native
 fields never disappear during routing. See the linked field matrix. Unified
 Async inline Base64 input is accepted only within the configured decoded-byte
-and process in-flight budgets. Unified Async HTTPS URL sources enter the durable
-`PREPARING_INPUTS` path and do not become `QUEUED` until every input is fetched,
-validated, and published as an Input Artifact.
+and process in-flight budgets. Fetchable HTTPS URL inputs from Unified Async,
+OpenAI JSON edits, and Gemini `fileData` enter the durable `PREPARING_INPUTS`
+path and do not become `QUEUED` until every input is fetched, validated, and
+published as an Input Artifact.
 
 ## Verified built-in composition tracers
 

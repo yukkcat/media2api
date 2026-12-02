@@ -461,6 +461,66 @@ func (q *Queries) MarkArtifactVerifying(ctx context.Context, arg MarkArtifactVer
 	return i, err
 }
 
+const resolveReservedOutputArtifactMediaType = `-- name: ResolveReservedOutputArtifactMediaType :one
+UPDATE artifacts AS artifact
+SET media_type = $1,
+    version = version + 1,
+    updated_at = $2
+WHERE artifact.tenant_id = $3
+  AND artifact.job_id = $4
+  AND artifact.id = $5
+  AND artifact.version = $6
+  AND artifact.media_type = 'image/unknown'
+  AND artifact.content_status = 'RESERVED'
+  AND artifact.kind = 'OUTPUT'
+  AND artifact.retention_status = 'RETAINED'
+RETURNING artifact.id, artifact.tenant_id, artifact.job_id, artifact.kind, artifact.content_status, artifact.retention_status, artifact.store, artifact.object_key, artifact.media_type, artifact.size_bytes, artifact.checksum_sha256, artifact.width, artifact.height, artifact.duration_millis, artifact.metadata, artifact.expires_at, artifact.created_at, artifact.updated_at, artifact.version, artifact.storage_profile_id
+`
+
+type ResolveReservedOutputArtifactMediaTypeParams struct {
+	MediaType       *string            `json:"media_type"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	TenantID        string             `json:"tenant_id"`
+	JobID           *string            `json:"job_id"`
+	ArtifactID      string             `json:"artifact_id"`
+	ExpectedVersion int64              `json:"expected_version"`
+}
+
+func (q *Queries) ResolveReservedOutputArtifactMediaType(ctx context.Context, arg ResolveReservedOutputArtifactMediaTypeParams) (Artifact, error) {
+	row := q.db.QueryRow(ctx, resolveReservedOutputArtifactMediaType,
+		arg.MediaType,
+		arg.UpdatedAt,
+		arg.TenantID,
+		arg.JobID,
+		arg.ArtifactID,
+		arg.ExpectedVersion,
+	)
+	var i Artifact
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.JobID,
+		&i.Kind,
+		&i.ContentStatus,
+		&i.RetentionStatus,
+		&i.Store,
+		&i.ObjectKey,
+		&i.MediaType,
+		&i.SizeBytes,
+		&i.ChecksumSha256,
+		&i.Width,
+		&i.Height,
+		&i.DurationMillis,
+		&i.Metadata,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Version,
+		&i.StorageProfileID,
+	)
+	return i, err
+}
+
 const startArtifactTransfer = `-- name: StartArtifactTransfer :one
 UPDATE artifacts AS artifact
 SET content_status = 'TRANSFERRING',

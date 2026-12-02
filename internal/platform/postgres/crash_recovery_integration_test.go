@@ -64,10 +64,10 @@ func TestPostgresArtifactAvailabilityCommitSurvivesWorkerRestart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New recovery Execution Module: %v", err)
 	}
-	recoveryPlan, err := recoveryModule.Prepare(context.Background(), latestExecutionWork(t, fixture))
-	if err != nil {
-		t.Fatalf("Prepare() after availability crash error = %v", err)
-	}
+	recoveryPlan := prepareCompletionRecovery(t, artifactIntegrationHarness{
+		fixture: fixture, repository: harness.repository, store: harness.store, processor: recoveryProcessor,
+		module: recoveryModule, clock: harness.clock,
+	}, fixture)
 	if recoveryPlan.Action != execution.PlanTransfer || recoveryPlan.Attempt == nil ||
 		recoveryPlan.Attempt.Status != attempt.StatusCompletionPending {
 		t.Fatalf("availability recovery plan = %+v, want TRANSFER", recoveryPlan)

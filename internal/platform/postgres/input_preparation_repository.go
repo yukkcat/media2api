@@ -89,8 +89,19 @@ func (repository *InputPreparationRepository) ClaimForJob(
 		TenantID: request.TenantID, JobID: request.JobID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
+		// No due row is not proof that the Job has no remaining work. A
+		// backoff or another Worker's active lease must retain the Work Item.
+		retryAt, retryErr := queries.NextInputArtifactPreparationAttempt(ctx, postgresdb.NextInputArtifactPreparationAttemptParams{
+			TenantID: request.TenantID, JobID: request.JobID,
+		})
+		if retryErr != nil && !errors.Is(retryErr, pgx.ErrNoRows) {
+			return inputprep.Preparation{}, false, translateInputPreparationDatabaseError("load pending Input preparation retry time", retryErr)
+		}
 		if err := tx.Commit(ctx); err != nil {
 			return inputprep.Preparation{}, false, translateInputPreparationDatabaseError("commit empty Input preparation claim", err)
+		}
+		if retryErr == nil {
+			return inputprep.Preparation{}, false, &inputprep.RetryError{RetryAt: retryAt.Time.UTC(), Cause: inputprep.ErrMoreWork}
 		}
 		return inputprep.Preparation{}, false, nil
 	}
@@ -347,8 +358,9 @@ func (repository *InputPreparationRepository) MarkFailed(
 		if rows != 1 {
 			return inputprep.ErrStateConflict
 		}
-	case artifact.ContentFailed, artifact.ContentQuarantined:
-		// Terminal Artifact evidence can be adopted by the Job failure.
+	case artifact.ContentAvailable, artifact.ContentFailed, artifact.ContentQuarantined:
+		// A preparation may expire after publication but before Complete.
+		// Preserve validated bytes while terminating the preparation and Job.
 	default:
 		return inputprep.ErrStateConflict
 	}
@@ -501,7 +513,7 @@ func (repository *InputPreparationRepository) rebindPreparedImageRequest(
 	if request.Kind != media.KindImage {
 		return nil
 	}
-	artifacts, err := queries.ListCompletedInputArtifactPreparations(ctx, postgresdb.ListCompletedInputArtifactPreparationsParams{
+	artifacts, err := queries.ListVerifiedJobInputArtifacts(ctx, postgresdb.ListVerifiedJobInputArtifactsParams{
 		TenantID: preparation.TenantID,
 		JobID:    preparation.JobID,
 	})
@@ -509,6 +521,13 @@ func (repository *InputPreparationRepository) rebindPreparedImageRequest(
 		return translateInputPreparationDatabaseError("read verified Input Artifact metadata", err)
 	}
 	metadata := make([]preparedImageMetadata, 0, len(artifacts))
+	expectedInputs := len(request.Inputs)
+	if request.Mask != nil {
+		expectedInputs++
+	}
+	if len(artifacts) != expectedInputs {
+		return fmt.Errorf("prepared image request lacks verified metadata for all linked Artifacts")
+	}
 	for _, prepared := range artifacts {
 		artifactID, err := publicID(prepared.ArtifactID, idPrefixArtifact)
 		if err != nil {
@@ -551,50 +570,14 @@ func rebindPreparedImageRequest(request *media.Request, protocol string, artifac
 	if request == nil || request.Kind != media.KindImage {
 		return nil
 	}
-	if len(artifacts) == 0 {
-		return fmt.Errorf("completed Input preparations have no verified Artifact metadata")
-	}
-	verifiedMediaTypes := make(map[string]string, len(artifacts))
+	verified := make([]media.VerifiedImageArtifact, 0, len(artifacts))
 	for _, prepared := range artifacts {
-		mediaType, err := artifact.CanonicalImageMediaType(prepared.mediaType)
-		if err != nil || mediaType != prepared.mediaType {
-			return fmt.Errorf("prepared Input Artifact %q has invalid verified media type", prepared.artifactID)
-		}
-		reference, err := preparedImageReference(request, prepared.role, prepared.position, prepared.artifactID)
-		if err != nil {
+		if _, err := preparedImageReference(request, prepared.role, prepared.position, prepared.artifactID); err != nil {
 			return err
 		}
-		if reference.MediaType != "" && reference.MediaType != "image/unknown" && reference.MediaType != mediaType {
-			return fmt.Errorf("prepared Input Artifact %q media type differs from the Canonical Request", prepared.artifactID)
-		}
-		reference.MediaType = mediaType
-		verifiedMediaTypes[prepared.artifactID] = mediaType
+		verified = append(verified, media.VerifiedImageArtifact{ArtifactID: prepared.artifactID, MediaType: prepared.mediaType})
 	}
-	if request.ImageContract != nil {
-		for index := range request.ImageContract.Assets {
-			asset := &request.ImageContract.Assets[index]
-			if asset.Source.Kind == "artifact" {
-				if mediaType := verifiedMediaTypes[asset.Source.ArtifactID]; mediaType != "" {
-					asset.MediaType = mediaType
-				}
-			}
-		}
-	}
-	if protocol == "OPENAI" || protocol == "GEMINI" || protocol == "UNIFIED_ASYNC" {
-		request.ImageContract = nil
-		request.ImageCodecRevision = ""
-		if err := request.BindImageContract(protocol); err != nil {
-			return fmt.Errorf("bind prepared image intermediate request: %w", err)
-		}
-		if protocol == "UNIFIED_ASYNC" && request.ImageContract == nil &&
-			(request.NativeRequest == nil || !request.NativeRequest.Stream) {
-			return fmt.Errorf("Unified Async image request could not be bound after input preparation")
-		}
-	}
-	if err := request.ValidatePayload(); err != nil {
-		return fmt.Errorf("validate prepared image Canonical Request: %w", err)
-	}
-	return nil
+	return request.BindPreparedImageArtifacts(protocol, verified)
 }
 
 func preparedImageReference(request *media.Request, role string, position int, artifactID string) (*media.ArtifactReference, error) {
@@ -878,8 +861,7 @@ func sameInputPreparationTime(left, right time.Time) bool {
 }
 
 func inputPreparationStagingKey(preparation inputprep.Preparation) string {
-	return fmt.Sprintf("tenants/%s/input-preparation-staging/%s/%s",
-		preparation.TenantID, preparation.JobID, preparation.ArtifactID)
+	return inputprep.StagingKey(preparation.TenantID, preparation.JobID, preparation.ArtifactID)
 }
 
 func commitInputPreparationTransaction(ctx context.Context, tx pgx.Tx, operation string) error {

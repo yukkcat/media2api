@@ -6,11 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"testing"
 	"time"
 
+	"github.com/yukkcat/media2api/internal/artifactfetch"
 	"github.com/yukkcat/media2api/internal/channelpolicy"
-	"github.com/yukkcat/media2api/internal/execution"
 	"github.com/yukkcat/media2api/internal/provider"
 	"github.com/yukkcat/media2api/internal/testkit"
 )
@@ -89,9 +90,9 @@ type imageFixtureFetcher struct {
 	calls   int
 }
 
-func (f *imageFixtureFetcher) Open(context.Context, execution.Plan, string) (io.ReadCloser, error) {
+func (f *imageFixtureFetcher) Open(context.Context, string) (artifactfetch.Result, error) {
 	f.calls++
-	return io.NopCloser(bytes.NewReader(f.content)), nil
+	return artifactfetch.Result{Body: io.NopCloser(bytes.NewReader(f.content)), MediaType: http.DetectContentType(f.content), ContentLength: int64(len(f.content))}, nil
 }
 
 func TestOnDemandProviderFormatDoesNotBypassURLMaterialization(t *testing.T) {

@@ -20,9 +20,7 @@ import (
 	"github.com/yukkcat/media2api/internal/media"
 )
 
-type ExternalUsageImageReader interface {
-	Open(context.Context, string) (artifactfetch.Result, error)
-}
+type ExternalUsageImageReader = artifactfetch.Reader
 
 type verifiedUsageImage struct {
 	reader    io.Reader

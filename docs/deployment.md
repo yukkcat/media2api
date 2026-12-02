@@ -65,7 +65,7 @@ docker compose pull
 docker compose up -d --wait
 ```
 
-当前 `latest` 指向 `v0.1.0-rc.1`；每次发布新版本都会更新。若要固定版本，在 `.env` 中设置 `MEDIA2API_IMAGE=ghcr.io/yukkcat/media2api:v0.1.0-rc.1`。
+当前 `latest` 指向 `v0.1.0-rc.2`；每次发布新版本都会更新。若要固定版本，在 `.env` 中设置 `MEDIA2API_IMAGE=ghcr.io/yukkcat/media2api:v0.1.0-rc.2`。
 
 打开 `http://服务器地址:8080/`，用 `.env` 中的 `MEDIA2API_OPERATOR_TOKEN` 登录。查看服务和日志：
 
@@ -132,8 +132,8 @@ bash deploy/install.sh update --port 8080
 
 ```bash
 bash deploy/install.sh update \
-  --ref v0.1.0-rc.1 \
-  --image ghcr.io/yukkcat/media2api:v0.1.0-rc.1
+  --ref v0.1.0-rc.2 \
+  --image ghcr.io/yukkcat/media2api:v0.1.0-rc.2
 ```
 
 从 `main` 源码构建：

@@ -11,6 +11,7 @@ import (
 	"github.com/yukkcat/media2api/internal/clock"
 	"github.com/yukkcat/media2api/internal/domain/job"
 	"github.com/yukkcat/media2api/internal/idgen"
+	"github.com/yukkcat/media2api/internal/inputsource"
 	"github.com/yukkcat/media2api/internal/media"
 )
 
@@ -121,41 +122,13 @@ func (m *Module) CreateJob(ctx context.Context, client AuthenticatedClient, comm
 }
 
 func bindResolvedImageArtifacts(request *media.Request, artifacts []ResolvedInputArtifact, protocol string) error {
-	if request == nil || request.Kind != media.KindImage {
-		return nil
-	}
-	mediaTypes := make(map[string]string, len(artifacts))
+	verified := make([]media.VerifiedImageArtifact, 0, len(artifacts))
 	for _, artifact := range artifacts {
 		if artifact.ArtifactID != "" && artifact.MediaType != "" {
-			mediaTypes[artifact.ArtifactID] = artifact.MediaType
+			verified = append(verified, media.VerifiedImageArtifact{ArtifactID: artifact.ArtifactID, MediaType: artifact.MediaType})
 		}
 	}
-	fill := func(reference *media.ArtifactReference) error {
-		if reference == nil {
-			return nil
-		}
-		resolved := mediaTypes[reference.ArtifactID]
-		if resolved == "" {
-			return nil
-		}
-		if reference.MediaType != "" && reference.MediaType != resolved {
-			return fmt.Errorf("input Artifact media type differs from verified metadata")
-		}
-		reference.MediaType = resolved
-		return nil
-	}
-	for index := range request.Inputs {
-		if err := fill(&request.Inputs[index]); err != nil {
-			return fmt.Errorf("input.artifacts.%d: %w", index, err)
-		}
-	}
-	if err := fill(request.Mask); err != nil {
-		return fmt.Errorf("input.mask: %w", err)
-	}
-	if err := request.BindImageContract(protocol); err != nil {
-		return err
-	}
-	return request.ValidatePayload()
+	return request.BindVerifiedImageArtifacts(protocol, verified)
 }
 
 func normalizeCommand(command CreateCommand) (CreateCommand, error) {
@@ -166,6 +139,9 @@ func normalizeCommand(command CreateCommand) (CreateCommand, error) {
 	if command.Webhook != nil {
 		webhook := *command.Webhook
 		normalized.Webhook = &webhook
+	}
+	if err := normalizeInputPreparationRequests(&normalized.CanonicalRequest, normalized.InputPreparations); err != nil {
+		return CreateCommand{}, &Fault{Kind: FaultBadRequest, Code: "invalid_input_preparations", Message: err.Error(), Param: "input.preparations", Cause: err}
 	}
 	if normalized.Delivery == "" {
 		normalized.Delivery = DeliveryArtifact
@@ -186,9 +162,6 @@ func normalizeCommand(command CreateCommand) (CreateCommand, error) {
 	}
 	if err := normalized.CanonicalRequest.ValidatePayload(); err != nil {
 		return CreateCommand{}, &Fault{Kind: FaultBadRequest, Code: "invalid_canonical_request", Message: err.Error(), Cause: err}
-	}
-	if err := validateInputPreparationRequests(normalized.CanonicalRequest, normalized.InputPreparations); err != nil {
-		return CreateCommand{}, &Fault{Kind: FaultBadRequest, Code: "invalid_input_preparations", Message: err.Error(), Param: "input.preparations", Cause: err}
 	}
 	if utf8.RuneCountInString(normalized.CanonicalRequest.Prompt) > 100_000 {
 		return CreateCommand{}, NewFault(FaultBadRequest, "invalid_prompt", "Prompt exceeds 100000 characters", "input.prompt")
@@ -217,6 +190,62 @@ func normalizeCommand(command CreateCommand) (CreateCommand, error) {
 		}
 	}
 	return normalized, nil
+}
+
+func normalizeInputPreparationRequests(request *media.Request, preparations []InputPreparationRequest) error {
+	if err := validateInputPreparationRequests(*request, preparations); err != nil {
+		return err
+	}
+	for index := range preparations {
+		preparation := &preparations[index]
+		source, err := inputsource.NormalizeURLImage(preparation.SourceURL, preparation.DeclaredMediaType)
+		if err != nil {
+			return fmt.Errorf("Input preparation %d: %w", index, err)
+		}
+		var reference *media.ArtifactReference
+		if preparation.Role == InputPreparationRoleMask {
+			reference = request.Mask
+		} else {
+			reference = &request.Inputs[preparation.Position]
+		}
+		mergeMediaType := func(value string) error {
+			if value == "" || value == "image/unknown" {
+				return nil
+			}
+			mediaType, err := inputsource.CanonicalImageMediaType(value)
+			if err != nil {
+				return err
+			}
+			if source.MediaType != "" && source.MediaType != mediaType {
+				return fmt.Errorf("media type differs from its input declaration")
+			}
+			source.MediaType = mediaType
+			return nil
+		}
+		if err := mergeMediaType(reference.MediaType); err != nil {
+			return fmt.Errorf("Input preparation %d reference media type: %w", index, err)
+		}
+		var contractAssets []int
+		if request.ImageContract != nil {
+			for assetIndex, asset := range request.ImageContract.Assets {
+				if asset.Source.Kind != "artifact" || asset.Source.ArtifactID != preparation.PlaceholderArtifactID {
+					continue
+				}
+				if err := mergeMediaType(asset.MediaType); err != nil {
+					return fmt.Errorf("Input preparation %d contract asset media type: %w", index, err)
+				}
+				contractAssets = append(contractAssets, assetIndex)
+			}
+		}
+		preparation.SourceURL, preparation.DeclaredMediaType = source.URL, source.MediaType
+		if source.MediaType != "" {
+			reference.MediaType = source.MediaType
+			for _, assetIndex := range contractAssets {
+				request.ImageContract.Assets[assetIndex].MediaType = source.MediaType
+			}
+		}
+	}
+	return nil
 }
 
 // validateInputPreparationRequests binds each URL descriptor to exactly one

@@ -4,12 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"mime"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/yukkcat/media2api/internal/domain/job"
+	"github.com/yukkcat/media2api/internal/inputsource"
 	"github.com/yukkcat/media2api/internal/media"
 )
 
@@ -94,24 +93,14 @@ func (request InputPreparationRequest) Validate() error {
 	if strings.TrimSpace(request.PlaceholderArtifactID) == "" {
 		return fmt.Errorf("Input preparation placeholder Artifact ID is required")
 	}
-	if strings.TrimSpace(request.SourceURL) == "" || len(request.SourceURL) > 8192 || strings.TrimSpace(request.SourceURL) != request.SourceURL {
-		return fmt.Errorf("Input preparation URL is invalid")
-	}
-	parsed, err := url.ParseRequestURI(request.SourceURL)
-	if err != nil || parsed == nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Host == "" || parsed.User != nil || parsed.Fragment != "" || parsed.Opaque != "" {
-		return fmt.Errorf("Input preparation URL must be an HTTPS URL without credentials or fragments")
+	if _, err := inputsource.NormalizeURLImage(request.SourceURL, request.DeclaredMediaType); err != nil {
+		return fmt.Errorf("Input preparation source: %w", err)
 	}
 	if request.Role != InputPreparationRoleInput && request.Role != InputPreparationRoleMask {
 		return fmt.Errorf("Input preparation role %q is invalid", request.Role)
 	}
 	if request.Position < 0 || request.Role == InputPreparationRoleMask && request.Position != 0 {
 		return fmt.Errorf("Input preparation position is invalid")
-	}
-	if mediaType := strings.TrimSpace(request.DeclaredMediaType); mediaType != "" {
-		canonical, _, mediaErr := mime.ParseMediaType(mediaType)
-		if mediaErr != nil || !strings.HasPrefix(strings.ToLower(canonical), "image/") {
-			return fmt.Errorf("Input preparation media type must be an image MIME")
-		}
 	}
 	return nil
 }

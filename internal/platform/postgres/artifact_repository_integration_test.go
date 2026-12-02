@@ -276,11 +276,7 @@ func TestPostgresCompletionTransferResumesAfterWorkerRestart(t *testing.T) {
 		t.Fatalf("failed transfer state = releases:%d held:%t submits:%d", releases, held, executor.SubmissionCount())
 	}
 
-	work := latestExecutionWork(t, fixture)
-	recoveryPlan, err := harness.module.Prepare(context.Background(), work)
-	if err != nil {
-		t.Fatalf("Prepare() recovery error = %v", err)
-	}
+	recoveryPlan := prepareCompletionRecovery(t, harness, fixture)
 	if recoveryPlan.Action != execution.PlanTransfer || recoveryPlan.Attempt.Status != attempt.StatusCompletionPending {
 		t.Fatalf("recovery plan = %+v", recoveryPlan)
 	}
@@ -298,6 +294,24 @@ func TestPostgresCompletionTransferResumesAfterWorkerRestart(t *testing.T) {
 	}
 	// A failed publication and its recovery add durable transition evidence.
 	assertArtifactCompletionFacts(t, fixture, plan.Attempt.ID, 2, 10)
+}
+
+func prepareCompletionRecovery(t *testing.T, harness artifactIntegrationHarness, fixture executionIntegrationFixture) execution.Plan {
+	t.Helper()
+	plan, err := harness.module.Prepare(t.Context(), latestExecutionWork(t, fixture))
+	if err != nil {
+		t.Fatalf("Prepare() recovery error = %v", err)
+	}
+	if plan.Action == execution.PlanWait && plan.Attempt != nil {
+		if wait := plan.Attempt.NextActionAt.Sub(harness.clock.Now()); wait > 0 {
+			harness.clock.Advance(wait)
+		}
+		plan, err = harness.module.Prepare(t.Context(), latestExecutionWork(t, fixture))
+		if err != nil {
+			t.Fatalf("Prepare() at recovery boundary error = %v", err)
+		}
+	}
+	return plan
 }
 
 func TestPostgresCompletionOutboxFailureRollsBackSuccessAndKeepsPermit(t *testing.T) {
@@ -339,9 +353,9 @@ func TestPostgresCompletionOutboxFailureRollsBackSuccessAndKeepsPermit(t *testin
 
 	// Recover from durable staging, just as a replacement Worker does. It must
 	// not need to reread the original one-shot provider response.
-	recoveryPlan, err := fixture.module.Prepare(context.Background(), latestExecutionWork(t, fixture))
-	if err != nil {
-		t.Fatalf("prepare durable Completion recovery: %v", err)
+	recoveryPlan := prepareCompletionRecovery(t, harness, fixture)
+	if recoveryPlan.Action != execution.PlanTransfer {
+		t.Fatalf("recovery plan = %+v, want TRANSFER", recoveryPlan)
 	}
 	normalProcessor := harness.newProcessor(t, harness.repository)
 	retried, err := normalProcessor.Transfer(context.Background(), recoveryPlan)

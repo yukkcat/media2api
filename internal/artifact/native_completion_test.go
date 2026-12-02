@@ -54,7 +54,8 @@ func TestNativeCompletionRecoveryRetainsEnvelopeAndAllowsVariableCount(t *testin
 	if _, err := processor.Process(context.Background(), plan, completion); err == nil {
 		t.Fatal("expected evidence write failure")
 	}
-	result, err := newTestProcessor(t, repository, store, clock).Transfer(context.Background(), cloneExecutionPlan(repository.plan))
+	restarted := newTestProcessor(t, repository, store, clock)
+	result, err := transferAtRecoveryBoundary(t, context.Background(), restarted, repository, cloneExecutionPlan(repository.plan))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,8 @@ func TestLargeNativeMetadataSurvivesCompletionRecovery(t *testing.T) {
 	if _, err := processor.Process(context.Background(), plan, completion); err == nil {
 		t.Fatal("expected evidence write failure")
 	}
-	result, err := newTestProcessor(t, repository, store, clock).Transfer(context.Background(), cloneExecutionPlan(repository.plan))
+	restarted := newTestProcessor(t, repository, store, clock)
+	result, err := transferAtRecoveryBoundary(t, context.Background(), restarted, repository, cloneExecutionPlan(repository.plan))
 	if err != nil {
 		t.Fatal(err)
 	}

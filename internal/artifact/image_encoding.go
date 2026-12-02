@@ -24,33 +24,40 @@ func outputMediaType(plan execution.Plan, original string) string {
 		if target := plan.Attempt.Route.ProcessingPolicy.Media.OutputMIME(); target != "" {
 			return target
 		}
+		if declared, err := outputDeclaration(media.KindImage, original); err == nil && declared != "" {
+			return declared
+		}
 	}
 	return original
 }
 
 // openProcessedSource runs only while consuming the original completion. The
-// handoff already names the final MIME; subsequent recovery reads staging and
-// never reopens a provider stream or repeats this encoding step.
-func (processor *Processor) openProcessedSource(ctx context.Context, plan execution.Plan, source provider.OutputSource) (io.ReadCloser, bool, error) {
-	reader, owned, err := processor.openSource(ctx, plan, source)
+// handoff already names the target encoding or an unresolved image reservation;
+// subsequent recovery validates staging and never repeats provider acquisition
+// or this encoding step.
+func (processor *Processor) openProcessedSource(ctx context.Context, plan execution.Plan, source provider.OutputSource) (openedOutputSource, error) {
+	opened, err := processor.openSource(ctx, plan.Job.Request.Kind, source)
 	if err != nil {
-		return nil, false, err
+		return openedOutputSource{}, err
 	}
 	target := outputMediaType(plan, "")
 	if target == "" {
-		return reader, owned, nil
+		return opened, nil
 	}
-	processed, err := processor.encodeImage(ctx, reader, source.MediaType, target)
-	if owned {
-		err = errors.Join(err, reader.Close())
+	processed, err := processor.encodeImage(ctx, opened.body, opened.mediaType, target)
+	if opened.verify != nil {
+		err = errors.Join(err, opened.verify())
+	}
+	if opened.owned {
+		err = errors.Join(err, opened.body.Close())
 	}
 	if err != nil {
 		if processed != nil {
 			_ = processed.Close()
 		}
-		return nil, false, err
+		return openedOutputSource{}, err
 	}
-	return processed, true, nil
+	return openedOutputSource{body: processed, owned: true, mediaType: target}, nil
 }
 
 func (processor *Processor) encodeImage(ctx context.Context, source io.Reader, declaredMIME, targetMIME string) (_ io.ReadCloser, err error) {

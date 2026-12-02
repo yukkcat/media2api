@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"time"
 
 	"github.com/yukkcat/media2api/internal/execution"
 	"github.com/yukkcat/media2api/internal/media"
@@ -20,6 +22,7 @@ func (processor *Processor) processWithHandoff(
 	plan execution.Plan,
 	manifest CompletionManifest,
 	managed []provider.OutputSource,
+	sourceDeadline time.Time,
 ) (execution.CompletionProcessingResult, error) {
 	identities, err := processor.newBeginIdentities(len(manifest.OutputMediaTypes))
 	if err != nil {
@@ -45,14 +48,24 @@ func (processor *Processor) processWithHandoff(
 			EventID:    identities.artifactEvents[position],
 		}
 	}
+	now := processor.clock.Now().UTC()
+	completionBoundary := sourceDeadline.UTC()
+	if completionBoundary.Before(now) {
+		completionBoundary = now
+	}
+	// Source staging and its evidence update are separate detached persistence
+	// operations. Reserve one bounded persistence window for each so a recovery
+	// Worker cannot begin while the original Worker can still publish evidence.
+	recoveryNotBefore := completionBoundary.Add(2 * processor.config.PersistenceTimeout)
 	request := BeginHandoffRequest{
-		Plan:           plan,
-		Manifest:       manifest,
-		Reservations:   reservations,
-		JobEventID:     identities.jobEvent,
-		AttemptEventID: identities.attemptEvent,
-		OutboxID:       identities.outbox,
-		Now:            processor.clock.Now().UTC(),
+		Plan:              plan,
+		Manifest:          manifest,
+		Reservations:      reservations,
+		JobEventID:        identities.jobEvent,
+		AttemptEventID:    identities.attemptEvent,
+		OutboxID:          identities.outbox,
+		Now:               now,
+		RecoveryNotBefore: recoveryNotBefore,
 	}
 	if err := request.Validate(); err != nil {
 		return execution.CompletionProcessingResult{}, fmt.Errorf("invalid Artifact completion handoff start: %w", err)
@@ -72,7 +85,7 @@ func (processor *Processor) processWithHandoff(
 	}
 	var outputErrors []error
 	for position, source := range managed {
-		updated, err := processor.ensureHandoffOutput(ctx, handoffs, plan, handoff, position, source, true)
+		updated, err := processor.ensureHandoffOutput(ctx, handoffs, plan, handoff, position, source, true, recoveryNotBefore)
 		if err != nil {
 			outputErrors = append(outputErrors, fmt.Errorf("process provider output %d: %w", position, err))
 			if !canContinueOutputs(err) {
@@ -108,7 +121,7 @@ func (processor *Processor) recoverHandoff(
 		return handoff, nil
 	}
 	for position := range handoff.Outputs {
-		updated, err := processor.ensureHandoffOutput(ctx, handoffs, handoff.Plan, handoff, position, provider.OutputSource{}, false)
+		updated, err := processor.ensureHandoffOutput(ctx, handoffs, handoff.Plan, handoff, position, provider.OutputSource{}, false, time.Time{})
 		if err != nil {
 			return CompletionHandoff{}, fmt.Errorf("recover provider output %d: %w", position, err)
 		}
@@ -128,6 +141,7 @@ func (processor *Processor) ensureHandoffOutput(
 	position int,
 	source provider.OutputSource,
 	allowSource bool,
+	persistenceDeadline time.Time,
 ) (CompletionHandoff, error) {
 	if position < 0 || position >= len(handoff.Outputs) {
 		return CompletionHandoff{}, ErrStateConflict
@@ -155,6 +169,10 @@ func (processor *Processor) ensureHandoffOutput(
 				return CompletionHandoff{}, fmt.Errorf("output %d staging object %q is unavailable: %w: %w", position,
 					descriptor.StagingObjectKey, ErrCompletionHandoffSourceUnavailable, execution.ErrCompletionTransferIrrecoverable)
 			}
+			if errors.Is(inspectErr, ErrInvalidStagedOutput) || errors.Is(inspectErr, ErrObjectEvidenceChanged) {
+				return CompletionHandoff{}, fmt.Errorf("output %d staging object %q is invalid: %w: %w", position,
+					descriptor.StagingObjectKey, ErrCompletionHandoffSourceUnavailable, execution.ErrCompletionTransferIrrecoverable)
+			}
 			return CompletionHandoff{}, inspectErr
 		}
 		if !sameStagedOutput(*descriptor.Evidence, staged) {
@@ -166,7 +184,11 @@ func (processor *Processor) ensureHandoffOutput(
 	staged, inspectErr := processor.inspectStagingObject(ctx, handoff.Plan.Job.Request.Kind,
 		handoff.Manifest.OutputMediaTypes[position], descriptor.StagingObjectKey, position)
 	if inspectErr == nil {
-		return processor.recordHandoffEvidence(ctx, handoffs, handoff, position, staged)
+		return processor.recordHandoffEvidence(ctx, handoffs, handoff, position, staged, persistenceDeadline)
+	}
+	if errors.Is(inspectErr, ErrInvalidStagedOutput) || errors.Is(inspectErr, ErrObjectEvidenceChanged) {
+		return CompletionHandoff{}, fmt.Errorf("output %d staging object %q is invalid: %w: %w", position,
+			descriptor.StagingObjectKey, ErrCompletionHandoffSourceUnavailable, execution.ErrCompletionTransferIrrecoverable)
 	}
 	if !isObjectNotFound(inspectErr) {
 		return CompletionHandoff{}, inspectErr
@@ -175,19 +197,31 @@ func (processor *Processor) ensureHandoffOutput(
 		return CompletionHandoff{}, fmt.Errorf("output %d staging object %q is unavailable: %w: %w", position,
 			descriptor.StagingObjectKey, ErrCompletionHandoffSourceUnavailable, execution.ErrCompletionTransferIrrecoverable)
 	}
-	reader, owned, err := processor.openProcessedSource(ctx, sourcePlan, source)
+	if err := ctx.Err(); err != nil {
+		return CompletionHandoff{}, &outputProcessingError{cause: err}
+	}
+	opened, err := processor.openProcessedSource(ctx, sourcePlan, source)
 	if err != nil {
 		return CompletionHandoff{}, &outputProcessingError{cause: fmt.Errorf("open provider source: %w", err)}
 	}
-	storageContext, storageCancel := processor.persistenceContext(ctx)
+	if err := ctx.Err(); err != nil {
+		if opened.owned {
+			_ = opened.body.Close()
+		}
+		return CompletionHandoff{}, &outputProcessingError{cause: err}
+	}
+	storageContext, storageCancel := processor.persistenceContextUntil(ctx, persistenceDeadline)
 	stored, putErr := processor.store.Put(storageContext, PutRequest{
 		Key:      descriptor.StagingObjectKey,
-		Body:     reader,
+		Body:     contextBoundReader{ctx: ctx, reader: opened.body},
 		MaxBytes: processor.config.MaxObjectBytes,
 	})
 	storageCancel()
-	if owned {
-		putErr = errors.Join(putErr, reader.Close())
+	if putErr == nil && opened.verify != nil {
+		putErr = opened.verify()
+	}
+	if opened.owned {
+		putErr = errors.Join(putErr, opened.body.Close())
 	}
 	if putErr != nil {
 		return CompletionHandoff{}, &outputProcessingError{cause: fmt.Errorf("stage provider output: %w", putErr)}
@@ -196,9 +230,8 @@ func (processor *Processor) ensureHandoffOutput(
 		return CompletionHandoff{}, fmt.Errorf("Object Store returned a different staging key")
 	}
 	metadata, validationErr := processor.validateStored(ctx, handoff.Plan.Job.Request.Kind,
-		handoff.Manifest.OutputMediaTypes[position], stored)
+		opened.mediaType, stored)
 	if validationErr != nil {
-		_ = processor.store.Delete(context.WithoutCancel(ctx), stored.Key)
 		return CompletionHandoff{}, &outputProcessingError{cause: fmt.Errorf("validate staged provider output: %w", validationErr)}
 	}
 	evidence := StagedOutput{
@@ -209,7 +242,7 @@ func (processor *Processor) ensureHandoffOutput(
 		ChecksumSHA256: stored.ChecksumSHA256,
 		Metadata:       metadata,
 	}
-	return processor.recordHandoffEvidence(ctx, handoffs, handoff, position, evidence)
+	return processor.recordHandoffEvidence(ctx, handoffs, handoff, position, evidence, persistenceDeadline)
 }
 
 // inspectStagingObject computes evidence and validates the media in one
@@ -241,6 +274,7 @@ func (processor *Processor) recordHandoffEvidence(
 	handoff CompletionHandoff,
 	position int,
 	evidence StagedOutput,
+	persistenceDeadline time.Time,
 ) (CompletionHandoff, error) {
 	evidence.Position = position
 	for retry := 0; retry < 2; retry++ {
@@ -251,7 +285,7 @@ func (processor *Processor) recordHandoffEvidence(
 			ExpectedVersion: handoff.Version,
 			Now:             processor.clock.Now().UTC(),
 		}
-		persistContext, cancel := processor.persistenceContext(ctx)
+		persistContext, cancel := processor.persistenceContextUntil(ctx, persistenceDeadline)
 		updated, err := handoffs.RecordCompletionHandoffOutput(persistContext, request)
 		cancel()
 		if err == nil {
@@ -260,7 +294,7 @@ func (processor *Processor) recordHandoffEvidence(
 		if !errors.Is(err, ErrStateConflict) {
 			return CompletionHandoff{}, err
 		}
-		persistContext, cancel = processor.persistenceContext(ctx)
+		persistContext, cancel = processor.persistenceContextUntil(ctx, persistenceDeadline)
 		loaded, loadErr := handoffs.LoadCompletionHandoff(persistContext, handoff.Plan)
 		cancel()
 		if loadErr != nil {
@@ -278,6 +312,18 @@ func (processor *Processor) recordHandoffEvidence(
 		handoff = loaded
 	}
 	return CompletionHandoff{}, ErrStateConflict
+}
+
+type contextBoundReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (reader contextBoundReader) Read(buffer []byte) (int, error) {
+	if err := reader.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return reader.reader.Read(buffer)
 }
 
 func isObjectNotFound(err error) bool {

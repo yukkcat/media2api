@@ -10,12 +10,12 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
-	"mime"
 	"net/http"
 	"strings"
 
 	_ "golang.org/x/image/webp"
 
+	"github.com/yukkcat/media2api/internal/inputsource"
 	"github.com/yukkcat/media2api/internal/media"
 )
 
@@ -121,20 +121,5 @@ func (validator *ImageValidator) Validate(
 }
 
 func CanonicalImageMediaType(value string) (string, error) {
-	mediaType, _, err := mime.ParseMediaType(value)
-	if err != nil {
-		return "", fmt.Errorf("parse image media type: %w", err)
-	}
-	switch strings.ToLower(mediaType) {
-	case "image/png":
-		return "image/png", nil
-	case "image/jpeg", "image/jpg":
-		return "image/jpeg", nil
-	case "image/gif":
-		return "image/gif", nil
-	case "image/webp":
-		return "image/webp", nil
-	default:
-		return "", fmt.Errorf("image media type %q is not supported", mediaType)
-	}
+	return inputsource.CanonicalImageMediaType(value)
 }

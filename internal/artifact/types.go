@@ -1,9 +1,12 @@
 package artifact
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -18,7 +21,9 @@ var (
 	ErrStateConflict                      = errors.New("Artifact state changed concurrently")
 	ErrCompletionAlreadyBegun             = errors.New("Artifact completion was already begun with different evidence")
 	ErrCompletionHandoffIncomplete        = errors.New("Artifact completion handoff is incomplete")
+	ErrCompletionHandoffNotReady          = errors.New("Artifact completion handoff is not ready for recovery")
 	ErrCompletionHandoffSourceUnavailable = errors.New("Artifact completion handoff has no recoverable staging source")
+	ErrInvalidStagedOutput                = errors.New("staged output content is invalid")
 )
 
 type ContentStatus = domainartifact.ContentStatus
@@ -90,6 +95,11 @@ func (snapshot Snapshot) Validate() error {
 		(snapshot.Width < 1 || snapshot.Height < 1) {
 		return fmt.Errorf("available image Artifact requires positive dimensions")
 	}
+	if snapshot.MediaType == UnresolvedImageMediaType && (snapshot.Status != ContentReserved ||
+		snapshot.SizeBytes != 0 || snapshot.ChecksumSHA256 != ([32]byte{}) ||
+		snapshot.Width != 0 || snapshot.Height != 0 || snapshot.DurationMillis != 0) {
+		return fmt.Errorf("unresolved image MIME is only valid for an unmaterialized Artifact reservation")
+	}
 	if snapshot.CreatedAt.IsZero() || snapshot.UpdatedAt.Before(snapshot.CreatedAt) {
 		return fmt.Errorf("Artifact timestamps are invalid")
 	}
@@ -121,6 +131,38 @@ func (manifest CompletionManifest) Clone() CompletionManifest {
 	clone.NativeResponse = manifest.NativeResponse.Clone()
 	clone.ImageTarget = media.CloneImageTargetEvidence(manifest.ImageTarget)
 	return clone
+}
+
+// MatchesSource compares a repeated provider completion with its durable
+// handoff. An initially unknown image MIME may already have been resolved from
+// verified bytes; known but different declarations never match.
+func (manifest CompletionManifest) MatchesSource(source CompletionManifest) bool {
+	if len(manifest.OutputMediaTypes) != len(source.OutputMediaTypes) {
+		return false
+	}
+	comparable := source.Clone()
+	for position, declared := range comparable.OutputMediaTypes {
+		if declared == UnresolvedImageMediaType && manifest.OutputMediaTypes[position] != UnresolvedImageMediaType {
+			if _, err := CanonicalImageMediaType(manifest.OutputMediaTypes[position]); err != nil {
+				return false
+			}
+			comparable.OutputMediaTypes[position] = manifest.OutputMediaTypes[position]
+		}
+	}
+	decode := func(value CompletionManifest) (any, error) {
+		payload, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		decoder := json.NewDecoder(bytes.NewReader(payload))
+		decoder.UseNumber()
+		var document any
+		err = decoder.Decode(&document)
+		return document, err
+	}
+	left, leftErr := decode(manifest)
+	right, rightErr := decode(comparable)
+	return leftErr == nil && rightErr == nil && reflect.DeepEqual(left, right)
 }
 
 // StagedOutput is the durable hand-off between a transient provider response
@@ -222,6 +264,10 @@ func (handoff CompletionHandoff) Validate() error {
 		return fmt.Errorf("completion handoff output and Artifact counts differ")
 	}
 	for position, output := range handoff.Outputs {
+		if handoff.Manifest.OutputMediaTypes[position] == UnresolvedImageMediaType &&
+			(handoff.Plan.Job.Request.Kind != media.KindImage || handoff.Status != CompletionHandoffStaging || output.Evidence != nil) {
+			return fmt.Errorf("unresolved output MIME requires an unverified image staging handoff")
+		}
 		if err := output.Validate(handoff.Plan.Job.Request.Kind, handoff.Manifest.OutputMediaTypes[position]); err != nil {
 			return fmt.Errorf("completion handoff output %d: %w", position, err)
 		}
@@ -299,6 +345,11 @@ func (output StagedOutput) Validate(kind media.Kind) error {
 	if err := output.Metadata.Validate(kind); err != nil {
 		return fmt.Errorf("staged output metadata: %w", err)
 	}
+	if kind == media.KindImage {
+		if _, err := CanonicalImageMediaType(output.Metadata.MediaType); err != nil {
+			return fmt.Errorf("staged output requires a verified image MIME: %w", err)
+		}
+	}
 	return nil
 }
 
@@ -362,13 +413,14 @@ func (reservation Reservation) Validate() error {
 // provider output stream is consumed. Artifact reservations are created in
 // the same PostgreSQL transaction as the Attempt/Job state transition.
 type BeginHandoffRequest struct {
-	Plan           execution.Plan
-	Manifest       CompletionManifest
-	Reservations   []Reservation
-	JobEventID     string
-	AttemptEventID string
-	OutboxID       string
-	Now            time.Time
+	Plan              execution.Plan
+	Manifest          CompletionManifest
+	Reservations      []Reservation
+	JobEventID        string
+	AttemptEventID    string
+	OutboxID          string
+	Now               time.Time
+	RecoveryNotBefore time.Time
 }
 
 func (request BeginHandoffRequest) Validate() error {
@@ -402,8 +454,8 @@ func (request BeginHandoffRequest) Validate() error {
 			return fmt.Errorf("%s must be a canonical ULID", name)
 		}
 	}
-	if request.Now.IsZero() {
-		return fmt.Errorf("Artifact completion handoff time is required")
+	if request.Now.IsZero() || request.RecoveryNotBefore.IsZero() || request.RecoveryNotBefore.Before(request.Now) {
+		return fmt.Errorf("Artifact completion handoff time and valid recovery boundary are required")
 	}
 	return nil
 }

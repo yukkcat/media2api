@@ -143,9 +143,9 @@ func TestPostgresLocalImagesTransferRecoveryAndCancellation(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			recovery, err := harness.module.Prepare(t.Context(), latestExecutionWork(t, fixture))
-			if err != nil || recovery.Action != execution.PlanTransfer || recovery.Attempt.ID != plan.Attempt.ID {
-				t.Fatalf("transfer recovery: %+v %v", recovery, err)
+			recovery := prepareCompletionRecovery(t, harness, fixture)
+			if recovery.Action != execution.PlanTransfer || recovery.Attempt.ID != plan.Attempt.ID {
+				t.Fatalf("transfer recovery: %+v", recovery)
 			}
 			recovered, err := harness.module.Transfer(t.Context(), recovery, permits)
 			if err != nil || executor.SubmissionCount() != 1 || recovered.Plan.Attempt.Status != attempt.StatusSucceeded {

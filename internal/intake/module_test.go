@@ -499,6 +499,100 @@ func TestCreateJobRejectsUnboundInputPreparation(t *testing.T) {
 	assertFault(t, err, intake.FaultBadRequest, "invalid_input_preparations")
 }
 
+func TestCreateJobNormalizesRemoteImageMIMEBeforeAcceptance(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name      string
+		declared  string
+		reference string
+		want      string
+	}{
+		{name: "alias declaration", declared: "image/jpg", want: "image/jpeg"},
+		{name: "uppercase parameters", declared: "IMAGE/JPEG; charset=binary", reference: "image/jpg", want: "image/jpeg"},
+		{name: "reference declaration", reference: "image/jpg", want: "image/jpeg"},
+		{name: "GIF supported", declared: "image/gif", want: "image/gif"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			module, repository, client := newFixture(t)
+			command := validCommand("remote-source-normalization", "edit image")
+			command.CanonicalRequest.Operation = media.OperationEdit
+			command.CanonicalRequest.Inputs = []media.ArtifactReference{{ArtifactID: "pending_image", MediaType: test.reference}}
+			const source = "https://cdn.example.test/image?signature=a%2Fb%2BC"
+			command.InputPreparations = []intake.InputPreparationRequest{{PlaceholderArtifactID: "pending_image", SourceURL: source, DeclaredMediaType: test.declared, Role: intake.InputPreparationRoleInput}}
+			result, err := module.CreateJob(context.Background(), client, command)
+			if err != nil {
+				t.Fatalf("CreateJob() = %v", err)
+			}
+			reference := result.Job.CanonicalRequest.Inputs[0]
+			stored, found := repository.GetInputArtifact(client.TenantID, reference.ArtifactID)
+			if !found || reference.MediaType != test.want || stored.DeclaredMediaType != test.want || stored.SourceURL != source {
+				t.Fatalf("reference=%+v stored=%+v found=%t", reference, stored, found)
+			}
+			if command.InputPreparations[0].DeclaredMediaType != test.declared || command.CanonicalRequest.Inputs[0].MediaType != test.reference {
+				t.Fatal("normalization mutated the caller's request")
+			}
+		})
+	}
+}
+
+func TestCreateJobRejectsUnsupportedRemoteImageBeforePersistence(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name      string
+		declared  string
+		reference string
+		source    string
+	}{
+		{name: "AVIF", declared: "image/avif"},
+		{name: "SVG", declared: "image/svg+xml"},
+		{name: "unsupported reference", reference: "image/avif"},
+		{name: "conflicting MIME", declared: "image/png", reference: "image/jpeg"},
+		{name: "invalid HTTPS URL", source: "http://cdn.example.test/image"},
+		{name: "invalid port", source: "https://cdn.example.test:65536/image"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			module, repository, client := newFixture(t)
+			command := validCommand("remote-source-reject", "edit image")
+			command.CanonicalRequest.Operation = media.OperationEdit
+			command.CanonicalRequest.Inputs = []media.ArtifactReference{{ArtifactID: "pending_image", MediaType: test.reference}}
+			source := test.source
+			if source == "" {
+				source = "https://cdn.example.test/image"
+			}
+			command.InputPreparations = []intake.InputPreparationRequest{{PlaceholderArtifactID: "pending_image", SourceURL: source, DeclaredMediaType: test.declared, Role: intake.InputPreparationRoleInput}}
+			_, err := module.CreateJob(context.Background(), client, command)
+			assertFault(t, err, intake.FaultBadRequest, "invalid_input_preparations")
+			assertStats(t, repository.Stats(), memory.Stats{})
+		})
+	}
+}
+
+func TestCreateJobNormalizesRemoteMIMEInExistingImageContract(t *testing.T) {
+	t.Parallel()
+	module, repository, client := newFixture(t)
+	command := validCommand("existing-contract-source-normalization", "edit remote image")
+	command.ClientProtocol = intake.ClientProtocolIdentity{Protocol: "UNIFIED_ASYNC", AdapterRevision: "unified-async/v1"}
+	command.CanonicalRequest.Operation = media.OperationEdit
+	command.CanonicalRequest.Inputs = []media.ArtifactReference{{ArtifactID: "pending_image", MediaType: "image/jpg"}}
+	if err := command.CanonicalRequest.BindImageContract("UNIFIED_ASYNC"); err != nil || command.CanonicalRequest.ImageContract == nil {
+		t.Fatalf("BindImageContract() = %v contract=%+v", err, command.CanonicalRequest.ImageContract)
+	}
+	command.InputPreparations = []intake.InputPreparationRequest{{PlaceholderArtifactID: "pending_image", SourceURL: "https://cdn.example.test/image", DeclaredMediaType: "IMAGE/JPEG; charset=binary", Role: intake.InputPreparationRoleInput}}
+	result, err := module.CreateJob(context.Background(), client, command)
+	if err != nil {
+		t.Fatalf("CreateJob() = %v", err)
+	}
+	asset := result.Job.CanonicalRequest.ImageContract.Assets[0]
+	reference := result.Job.CanonicalRequest.Inputs[0]
+	stored, found := repository.GetInputArtifact(client.TenantID, reference.ArtifactID)
+	if !found || asset.MediaType != "image/jpeg" || reference.MediaType != asset.MediaType || stored.DeclaredMediaType != asset.MediaType || asset.Source.ArtifactID != reference.ArtifactID {
+		t.Fatalf("asset=%+v reference=%+v stored=%+v", asset, reference, stored)
+	}
+	if command.CanonicalRequest.ImageContract.Assets[0].MediaType != "image/jpg" || command.CanonicalRequest.ImageContract.Assets[0].Source.ArtifactID != "pending_image" {
+		t.Fatal("normalization mutated the caller's image contract")
+	}
+}
+
 func newFixture(t *testing.T) (*intake.Module, *memory.Adapter, intake.AuthenticatedClient) {
 	t.Helper()
 	client := intake.AuthenticatedClient{

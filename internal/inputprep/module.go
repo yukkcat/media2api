@@ -1,11 +1,13 @@
 package inputprep
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -23,7 +25,18 @@ import (
 const (
 	defaultMaxObjectBytes     int64 = 64 << 20
 	defaultRetryDelay               = time.Second
+	defaultMaxAttempts              = 5
+	defaultMaxElapsed               = 10 * time.Minute
+	defaultMaxRetryDelay            = 30 * time.Second
 	defaultPersistenceTimeout       = 5 * time.Second
+)
+
+var (
+	errPreparationDeadline       = errors.New("Input preparation time budget exhausted")
+	errPermanentSource           = errors.New("Input source cannot be fetched")
+	errDeclaredMediaTypeMismatch = errors.New("remote media type does not match the declared type")
+	errResponseMediaTypeMismatch = errors.New("remote media type does not match the image bytes")
+	errStagingCleanupFailed      = errors.New("invalid Input staging object could not be removed")
 )
 
 // Config bounds one preparation operation. A preparation intentionally does
@@ -33,6 +46,9 @@ type Config struct {
 	StoreName          string
 	MaxObjectBytes     int64
 	RetryDelay         time.Duration
+	MaxAttempts        int
+	MaxElapsed         time.Duration
+	MaxRetryDelay      time.Duration
 	PersistenceTimeout time.Duration
 }
 
@@ -46,6 +62,15 @@ func (config Config) withDefaults() Config {
 	if config.RetryDelay == 0 {
 		config.RetryDelay = defaultRetryDelay
 	}
+	if config.MaxAttempts == 0 {
+		config.MaxAttempts = defaultMaxAttempts
+	}
+	if config.MaxElapsed == 0 {
+		config.MaxElapsed = defaultMaxElapsed
+	}
+	if config.MaxRetryDelay == 0 {
+		config.MaxRetryDelay = defaultMaxRetryDelay
+	}
 	if config.PersistenceTimeout == 0 {
 		config.PersistenceTimeout = defaultPersistenceTimeout
 	}
@@ -54,7 +79,8 @@ func (config Config) withDefaults() Config {
 
 func (config Config) Validate() error {
 	if strings.TrimSpace(config.StoreName) == "" || config.MaxObjectBytes < 1 ||
-		config.RetryDelay < time.Millisecond || config.PersistenceTimeout < time.Millisecond {
+		config.RetryDelay < time.Millisecond || config.MaxAttempts < 1 || config.MaxElapsed < time.Millisecond ||
+		config.MaxRetryDelay < config.RetryDelay || config.PersistenceTimeout < time.Millisecond {
 		return fmt.Errorf("Input preparation configuration is invalid")
 	}
 	return nil
@@ -132,6 +158,12 @@ func (module *Module) PrepareInputs(ctx context.Context, reservation scheduling.
 
 func (module *Module) process(ctx context.Context, preparation Preparation) error {
 	current := preparation
+	if code, cause := module.terminalBudget(ctx, current); cause != nil {
+		return module.permanent(ctx, current, code, cause)
+	}
+	deadline, _ := module.deadline(current)
+	ctx, cancel := context.WithTimeoutCause(ctx, deadline.Sub(module.clock.Now().UTC()), errPreparationDeadline)
+	defer cancel()
 	if current.Store != module.config.StoreName {
 		return module.retry(ctx, current, "input_store_mismatch", errors.New("Input preparation store is not configured on this Worker"))
 	}
@@ -162,9 +194,12 @@ func (module *Module) process(ctx context.Context, preparation Preparation) erro
 		return module.complete(ctx, current)
 	}
 
-	stagingKey := module.stagingKey(current)
+	stagingKey := StagingKey(current.TenantID, current.JobID, current.ArtifactID)
 	stored, haveStored, inspectErr := module.inspectObject(ctx, stagingKey)
 	if inspectErr != nil && !isNotFound(inspectErr) {
+		if isPermanentFetchOrStoreError(inspectErr) {
+			return module.permanent(ctx, current, failureCode(inspectErr), inspectErr)
+		}
 		return module.retry(ctx, current, "input_staging_unavailable", inspectErr)
 	}
 	if !haveStored {
@@ -197,7 +232,7 @@ func (module *Module) process(ctx context.Context, preparation Preparation) erro
 		}
 	} else if current.ArtifactStatus == artifact.ContentVerifying {
 		if current.SizeBytes != stored.SizeBytes || current.ChecksumSHA256 != stored.ChecksumSHA256 {
-			return module.retry(ctx, current, "input_staging_integrity", artifact.ErrObjectConflict)
+			return module.permanent(ctx, current, "input_staging_integrity", artifact.ErrObjectConflict)
 		}
 	} else if current.ArtifactStatus == artifact.ContentTransferring {
 		// A previous attempt may have written the staging object but crashed
@@ -235,7 +270,7 @@ func (module *Module) verifyPublishComplete(ctx context.Context, preparation Pre
 	metadata, validationErr := module.validator.Validate(ctx, media.KindImage, declared, reader, stored.SizeBytes)
 	closeErr := reader.Close()
 	if err := ctx.Err(); err != nil {
-		return err
+		return module.retry(ctx, preparation, "input_validation_unavailable", err)
 	}
 	if validationErr != nil {
 		return module.permanent(ctx, preparation, "invalid_image", validationErr)
@@ -246,7 +281,7 @@ func (module *Module) verifyPublishComplete(ctx context.Context, preparation Pre
 	if metadata.MediaType != "" && preparation.DeclaredMediaType != "" && metadata.MediaType != preparation.DeclaredMediaType {
 		return module.permanent(ctx, preparation, "invalid_image", errors.New("verified media type does not match declaration"))
 	}
-	storageContext, storageCancel := module.persistenceContext(ctx)
+	storageContext, storageCancel := context.WithTimeout(ctx, module.config.PersistenceTimeout)
 	_, publishErr := module.store.Publish(storageContext, stored, preparation.ObjectKey)
 	storageCancel()
 	if publishErr != nil {
@@ -254,6 +289,9 @@ func (module *Module) verifyPublishComplete(ctx context.Context, preparation Pre
 			return module.permanent(ctx, preparation, "input_publish_conflict", publishErr)
 		}
 		return module.retry(ctx, preparation, "input_publish_unavailable", publishErr)
+	}
+	if err := ctx.Err(); err != nil {
+		return module.retry(ctx, preparation, "input_publish_unavailable", err)
 	}
 	eventID, err := module.newEventID()
 	if err != nil {
@@ -290,35 +328,71 @@ func (module *Module) fetchAndStore(ctx context.Context, preparation Preparation
 	}
 	result, err := module.fetcher.Open(ctx, preparation.SourceURL)
 	if err != nil {
+		if !artifactfetch.IsRetryable(err) {
+			return artifact.StoredObject{}, errors.Join(errPermanentSource, err)
+		}
 		return artifact.StoredObject{}, err
 	}
 	if result.Body == nil {
-		return artifact.StoredObject{}, errors.New("remote media fetch returned an empty body")
+		return artifact.StoredObject{}, artifactfetch.ErrEmptyResponse
 	}
 	defer func() { _ = result.Body.Close() }()
-	mediaType, mediaErr := artifact.CanonicalImageMediaType(result.MediaType)
-	if mediaErr != nil {
-		return artifact.StoredObject{}, fmt.Errorf("remote media type is unsupported: %w", mediaErr)
-	}
-	if preparation.DeclaredMediaType != "" {
-		declared, declaredErr := artifact.CanonicalImageMediaType(preparation.DeclaredMediaType)
-		if declaredErr != nil || declared != mediaType {
-			return artifact.StoredObject{}, errors.New("remote media type does not match the declared type")
-		}
-	}
-	storageContext, storageCancel := module.persistenceContext(ctx)
-	stored, err := module.store.Put(storageContext, artifact.PutRequest{Key: stagingKey, Body: result.Body, MaxBytes: module.config.MaxObjectBytes})
-	storageCancel()
+	boundedBody, err := result.BoundedBody(module.config.MaxObjectBytes)
 	if err != nil {
 		return artifact.StoredObject{}, err
 	}
-	if result.ContentLength > 0 && stored.SizeBytes != result.ContentLength {
-		return artifact.StoredObject{}, artifactfetch.ErrContentLength
+	mediaType := ""
+	if result.MediaType != "" {
+		var mediaErr error
+		mediaType, mediaErr = artifact.CanonicalImageMediaType(result.MediaType)
+		if mediaErr != nil {
+			return artifact.StoredObject{}, errors.Join(artifactfetch.ErrUnsupportedMIME, mediaErr)
+		}
 	}
-	// Keep the canonical response media type in the preparation snapshot via
-	// the Artifact transition; the validator re-checks the actual bytes below.
-	_ = mediaType
+	if preparation.DeclaredMediaType != "" && mediaType != "" {
+		declared, declaredErr := artifact.CanonicalImageMediaType(preparation.DeclaredMediaType)
+		if declaredErr != nil || declared != mediaType {
+			return artifact.StoredObject{}, errDeclaredMediaTypeMismatch
+		}
+	}
+	body := bufio.NewReader(boundedBody)
+	if mediaType != "" {
+		// Bind explicit HTTP evidence to the bytes before the staging object
+		// becomes visible. A resumed staged transfer can then be validated
+		// without refetching the source or losing the original HTTP assertion.
+		header, peekErr := body.Peek(512)
+		if peekErr != nil && !errors.Is(peekErr, io.EOF) {
+			return artifact.StoredObject{}, peekErr
+		}
+		detected, detectErr := artifact.CanonicalImageMediaType(http.DetectContentType(header))
+		if detectErr != nil || detected != mediaType {
+			return artifact.StoredObject{}, errResponseMediaTypeMismatch
+		}
+	}
+	stored, err := module.store.Put(ctx, artifact.PutRequest{Key: stagingKey, Body: body, MaxBytes: module.config.MaxObjectBytes})
+	if err != nil {
+		return artifact.StoredObject{}, err
+	}
+	if bodyErr := boundedBody.VerifyComplete(); bodyErr != nil {
+		return artifact.StoredObject{}, module.discardRejectedStaging(ctx, stagingKey, bodyErr)
+	}
+	if result.ContentLength >= 0 && stored.SizeBytes != result.ContentLength {
+		return artifact.StoredObject{}, module.discardRejectedStaging(ctx, stagingKey, artifactfetch.ErrContentLength)
+	}
 	return stored, nil
+}
+
+func (module *Module) discardRejectedStaging(ctx context.Context, stagingKey string, cause error) error {
+	cleanupContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), module.config.PersistenceTimeout)
+	cleanupErr := module.store.Delete(cleanupContext, stagingKey)
+	cancel()
+	if cleanupErr != nil {
+		// If an invalid object cannot be removed, fail the durable preparation
+		// rather than allowing a later transfer lease to mistake those bytes
+		// for a crash-recovered successful Put.
+		return errors.Join(errStagingCleanupFailed, cause, cleanupErr)
+	}
+	return cause
 }
 
 func (module *Module) inspectObject(ctx context.Context, key string) (artifact.StoredObject, bool, error) {
@@ -345,6 +419,9 @@ func (module *Module) inspectObject(ctx context.Context, key string) (artifact.S
 }
 
 func (module *Module) complete(ctx context.Context, preparation Preparation) error {
+	if code, cause := module.terminalBudget(ctx, preparation); cause != nil {
+		return module.permanent(ctx, preparation, code, cause)
+	}
 	eventID, err := module.newEventID()
 	if err != nil {
 		return err
@@ -362,14 +439,26 @@ func (module *Module) complete(ctx context.Context, preparation Preparation) err
 		return err
 	}
 	if state.MorePending {
-		return fmt.Errorf("%w: Job still has pending Input Artifacts", ErrMoreWork)
+		return &RetryError{Cause: fmt.Errorf("%w: Job still has pending Input Artifacts", ErrMoreWork)}
 	}
 	return nil
 }
 
 func (module *Module) retry(ctx context.Context, preparation Preparation, code string, cause error) error {
+	if budgetCode, budgetErr := module.terminalBudget(ctx, preparation); budgetErr != nil {
+		return module.permanent(ctx, preparation, budgetCode, errors.Join(cause, budgetErr))
+	}
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if preparation.AttemptCount >= module.config.MaxAttempts {
+		return module.permanent(ctx, preparation, "input_preparation_attempts_exhausted", cause)
+	}
+	now := module.clock.Now().UTC()
+	nextAttemptAt := now.Add(module.retryDelay(preparation.AttemptCount))
+	deadline, deadlineCode := module.deadline(preparation)
+	if !nextAttemptAt.Before(deadline) {
+		return module.permanent(ctx, preparation, deadlineCode, errors.Join(cause, errPreparationDeadline))
 	}
 	eventID, err := module.newEventID()
 	if err != nil {
@@ -380,8 +469,8 @@ func (module *Module) retry(ctx context.Context, preparation Preparation, code s
 		EventID:       eventID,
 		Code:          code,
 		Message:       "Input Artifact preparation is temporarily unavailable",
-		NextAttemptAt: module.clock.Now().UTC().Add(module.config.RetryDelay),
-		Now:           module.clock.Now().UTC(),
+		NextAttemptAt: nextAttemptAt,
+		Now:           now,
 	}
 	persist, cancel := module.persistenceContext(ctx)
 	persistErr := module.repository.MarkRetry(persist, request)
@@ -389,7 +478,7 @@ func (module *Module) retry(ctx context.Context, preparation Preparation, code s
 	if persistErr != nil {
 		return errors.Join(cause, persistErr)
 	}
-	return cause
+	return &RetryError{RetryAt: nextAttemptAt, Cause: cause}
 }
 
 func (module *Module) permanent(ctx context.Context, preparation Preparation, code string, cause error) error {
@@ -401,7 +490,7 @@ func (module *Module) permanent(ctx context.Context, preparation Preparation, co
 		Preparation: preparation,
 		EventID:     eventID,
 		Code:        code,
-		Message:     "Input Artifact could not be materialized",
+		Message:     failureMessage(code),
 		Now:         module.clock.Now().UTC(),
 	}
 	persist, cancel := module.persistenceContext(ctx)
@@ -442,8 +531,35 @@ func (module *Module) newRawID(prefix string) (string, error) {
 	return raw, nil
 }
 
-func (module *Module) stagingKey(preparation Preparation) string {
-	return fmt.Sprintf("tenants/%s/input-preparation-staging/%s/%s", preparation.TenantID, preparation.JobID, preparation.ArtifactID)
+func (module *Module) deadline(preparation Preparation) (time.Time, string) {
+	deadline := preparation.CreatedAt.Add(module.config.MaxElapsed)
+	code := "input_preparation_deadline_exceeded"
+	if !preparation.ArtifactExpiresAt.IsZero() && !preparation.ArtifactExpiresAt.After(deadline) {
+		return preparation.ArtifactExpiresAt, "input_artifact_expired"
+	}
+	return deadline, code
+}
+
+func (module *Module) terminalBudget(ctx context.Context, preparation Preparation) (string, error) {
+	deadline, code := module.deadline(preparation)
+	if !deadline.After(module.clock.Now().UTC()) || errors.Is(context.Cause(ctx), errPreparationDeadline) {
+		return code, errPreparationDeadline
+	}
+	if preparation.AttemptCount > module.config.MaxAttempts {
+		return "input_preparation_attempts_exhausted", errors.New("Input preparation attempt budget exhausted")
+	}
+	return "", nil
+}
+
+func (module *Module) retryDelay(attempt int) time.Duration {
+	delay := module.config.RetryDelay
+	for index := 1; index < attempt && delay < module.config.MaxRetryDelay; index++ {
+		if delay > module.config.MaxRetryDelay/2 {
+			return module.config.MaxRetryDelay
+		}
+		delay *= 2
+	}
+	return delay
 }
 
 func isNotFound(err error) bool {
@@ -458,19 +574,15 @@ func isPermanentFetchOrStoreError(err error) bool {
 		return false
 	}
 	switch {
-	case errors.Is(err, artifactfetch.ErrInvalidURL),
-		errors.Is(err, artifactfetch.ErrBlockedAddress),
-		errors.Is(err, artifactfetch.ErrTooManyRedirects),
-		errors.Is(err, artifactfetch.ErrUnsupportedMIME),
-		errors.Is(err, artifactfetch.ErrResponseTooLarge),
-		errors.Is(err, artifactfetch.ErrContentLength),
-		errors.Is(err, artifactfetch.ErrContentEncoding),
-		errors.Is(err, artifactfetch.ErrEmptyResponse),
+	case errors.Is(err, errPermanentSource),
+		errors.Is(err, errDeclaredMediaTypeMismatch),
+		errors.Is(err, errResponseMediaTypeMismatch),
+		errors.Is(err, errStagingCleanupFailed),
 		errors.Is(err, artifact.ErrObjectTooLarge),
 		errors.Is(err, artifact.ErrObjectConflict):
 		return true
 	default:
-		return false
+		return !artifactfetch.IsRetryable(err)
 	}
 }
 
@@ -480,12 +592,29 @@ func failureCode(err error) string {
 		return "invalid_source_url"
 	case errors.Is(err, artifactfetch.ErrUnsupportedMIME):
 		return "unsupported_media_type"
+	case errors.Is(err, errDeclaredMediaTypeMismatch), errors.Is(err, errResponseMediaTypeMismatch):
+		return "invalid_image"
 	case errors.Is(err, artifactfetch.ErrResponseTooLarge), errors.Is(err, artifact.ErrObjectTooLarge):
 		return "input_too_large"
 	case errors.Is(err, artifact.ErrObjectConflict):
 		return "input_staging_conflict"
+	case errors.Is(err, errStagingCleanupFailed):
+		return "input_staging_integrity"
 	default:
 		return "invalid_input_artifact"
+	}
+}
+
+func failureMessage(code string) string {
+	switch code {
+	case "input_preparation_attempts_exhausted":
+		return "Input Artifact preparation exhausted its retry limit"
+	case "input_preparation_deadline_exceeded":
+		return "Input Artifact preparation exceeded its time limit"
+	case "input_artifact_expired":
+		return "Input Artifact expired before preparation completed"
+	default:
+		return "Input Artifact could not be materialized"
 	}
 }
 

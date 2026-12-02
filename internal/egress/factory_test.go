@@ -2,12 +2,15 @@ package egress
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -128,5 +131,53 @@ func TestPinnedClientRequiresDirectRoute(t *testing.T) {
 	_, err := factory.PinnedClient(Route{ProxyURL: proxy}, ClientOptions{}, "upstream.example", 443, []netip.Addr{netip.MustParseAddr("8.8.8.8")})
 	if err == nil {
 		t.Fatal("pinned client accepted a proxy route")
+	}
+}
+
+func TestPinnedClientUsesHTTP11WhenTLSConfigOffersHTTP2(t *testing.T) {
+	negotiatedProtocols := make(chan string, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		negotiatedProtocols <- request.TLS.NegotiatedProtocol
+		writer.WriteHeader(http.StatusNoContent)
+	}))
+	server.EnableHTTP2 = true
+	server.TLS = &tls.Config{NextProtos: []string{"h2", "http/1.1"}}
+	server.StartTLS()
+	defer server.Close()
+
+	_, portText, err := net.SplitHostPort(server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dialedAddress string
+	factory := NewFactory(Selector{})
+	tlsConfig := server.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	tlsConfig.NextProtos = []string{"h2", "http/1.1"}
+	client, err := factory.PinnedClient(Route{}, ClientOptions{
+		TLSClientConfig: tlsConfig,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			dialedAddress = address
+			return (&net.Dialer{}).DialContext(ctx, network, address)
+		},
+	}, "example.com", port, []netip.Addr{netip.MustParseAddr("127.0.0.1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	response, err := client.Get("https://example.com:" + portText)
+	if err != nil {
+		t.Fatalf("pinned request failed: %v", err)
+	}
+	_ = response.Body.Close()
+	negotiatedProtocol := <-negotiatedProtocols
+	if response.ProtoMajor != 1 || negotiatedProtocol != "http/1.1" {
+		t.Fatalf("protocol=%q, HTTP major=%d; want HTTP/1.1", negotiatedProtocol, response.ProtoMajor)
+	}
+	if want := net.JoinHostPort("127.0.0.1", portText); dialedAddress != want {
+		t.Fatalf("dialed address=%q, want pinned address %q", dialedAddress, want)
 	}
 }

@@ -122,12 +122,15 @@ func TestDirectInlineRequiresValidBoundedImage(t *testing.T) {
 				completion.Outputs[0].Inline = io.NopCloser(io.MultiReader(bytes.NewReader(payload), failedOutputReader{io.ErrUnexpectedEOF}))
 			}
 			_, err := processor.Process(t.Context(), plan, completion)
-			if err == nil || len(publisher.outputs) != 0 || len(store.objects) != 0 || len(repo.artifacts) != 1 || repo.handoff == nil {
+			if err == nil || len(publisher.outputs) != 0 || len(repo.artifacts) != 1 || repo.handoff == nil {
 				t.Fatalf("invalid direct image accepted: err=%v published=%d", err, len(publisher.outputs))
+			}
+			if invalid != "malformed" && len(store.objects) != 0 {
+				t.Fatalf("rejected source left %d staging objects", len(store.objects))
 			}
 			transfer := cloneExecutionPlan(repo.plan)
 			transfer.Action = execution.PlanTransfer
-			_, err = processor.Transfer(t.Context(), transfer)
+			_, err = transferAtRecoveryBoundary(t, t.Context(), processor, repo, transfer)
 			if !errors.Is(err, execution.ErrCompletionTransferIrrecoverable) {
 				t.Fatalf("invalid provider output must have a durable terminal failure: %v", err)
 			}

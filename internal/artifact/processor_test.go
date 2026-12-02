@@ -260,7 +260,7 @@ func TestProcessorResumesTransferAfterRestartWithoutProviderSource(t *testing.T)
 
 	restartClock := testkit.NewManualClock(time.Date(2026, 8, 30, 12, 5, 0, 0, time.UTC))
 	restarted := newTestProcessor(t, repository, store, restartClock)
-	result, err := restarted.Transfer(context.Background(), cloneExecutionPlan(repository.plan))
+	result, err := transferAtRecoveryBoundary(t, context.Background(), restarted, repository, cloneExecutionPlan(repository.plan))
 	if err != nil {
 		t.Fatalf("Transfer() after restart error = %v", err)
 	}
@@ -294,7 +294,7 @@ func TestProcessorTransferRejectsObjectStoreDriftBeforeArtifactMutation(t *testi
 	restartClock := testkit.NewManualClock(time.Date(2026, 8, 30, 12, 5, 0, 0, time.UTC))
 	restarted := newTestProcessorWithStoreName(t, repository, store, restartClock, "replacement")
 
-	_, err := restarted.Transfer(context.Background(), cloneExecutionPlan(repository.plan))
+	_, err := transferAtRecoveryBoundary(t, context.Background(), restarted, repository, cloneExecutionPlan(repository.plan))
 	if err == nil || !strings.Contains(err.Error(), "belongs to Object Store") {
 		t.Fatalf("Transfer() error = %v, want Object Store mismatch", err)
 	}
