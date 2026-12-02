@@ -99,7 +99,7 @@ func TestPostgresUnresolvedRemoteOutputLifecycle(t *testing.T) {
 				assertHandoffRecoveryBoundary(t, fixture, repository.begin.RecoveryNotBefore)
 				waitingPlan, err := harness.module.Prepare(t.Context(), latestExecutionWork(t, fixture))
 				if err != nil || waitingPlan.Action != execution.PlanWait || waitingPlan.Attempt == nil ||
-					!waitingPlan.Attempt.NextActionAt.Equal(repository.begin.RecoveryNotBefore) {
+					!waitingPlan.Attempt.NextActionAt.Equal(postgresTimestamp(repository.begin.RecoveryNotBefore)) {
 					t.Fatalf("Prepare() before recovery boundary = %+v, %v", waitingPlan, err)
 				}
 				if wait := repository.begin.RecoveryNotBefore.Sub(harness.clock.Now()); wait > 0 {
@@ -164,9 +164,14 @@ func assertHandoffRecoveryBoundary(t *testing.T, fixture executionIntegrationFix
 	).Scan(&jobBoundary, &attemptBoundary, &outboxBoundary); err != nil {
 		t.Fatal(err)
 	}
-	if !jobBoundary.Equal(expected) || !attemptBoundary.Equal(expected) || !outboxBoundary.Equal(expected) {
+	want := postgresTimestamp(expected)
+	if !jobBoundary.Equal(want) || !attemptBoundary.Equal(want) || !outboxBoundary.Equal(want) {
 		t.Fatalf("handoff recovery boundary job=%s attempt=%s outbox=%s, want %s", jobBoundary, attemptBoundary, outboxBoundary, expected)
 	}
+}
+
+func postgresTimestamp(value time.Time) time.Time {
+	return value.UTC().Truncate(time.Microsecond)
 }
 
 type unresolvedOutputRepository struct {
