@@ -1672,6 +1672,8 @@ SELECT
         END
     END::text AS response_format,
     delivery.mode::text AS delivery_mode,
+    delivery.upstream_format::text AS upstream_delivery_format,
+    delivery.storage_profile_name::text AS storage_profile_name,
     COALESCE(latest.channel_id, '')::text AS channel_id,
     channel.name AS channel_name,
     COALESCE(latest.protocol, '')::text AS provider_protocol,
@@ -1682,7 +1684,7 @@ JOIN client_keys AS client
 LEFT JOIN public_models AS model
   ON model.tenant_id = job.tenant_id AND model.id = job.public_model_id
 LEFT JOIN LATERAL (
-    SELECT attempt.channel_id, attempt.protocol, attempt.upstream_model_id,
+    SELECT attempt.id, attempt.channel_id, attempt.protocol, attempt.upstream_model_id,
            attempt.processing_policy_snapshot #>> '{media,delivery}' AS resolved_delivery,
            attempt.completion AS completion
     FROM attempts AS attempt
@@ -1691,17 +1693,25 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) AS latest ON TRUE
 CROSS JOIN LATERAL (
-    SELECT CASE
-        WHEN job.status <> 'SUCCEEDED' THEN ''
-        ELSE (
-            SELECT CASE
+    SELECT
+        resolved.mode,
+        CASE
+            WHEN job.status <> 'SUCCEEDED' THEN ''
+            WHEN resolved.mode = 'UPSTREAM_URL' THEN 'URL'
+            WHEN resolved.mode = 'BASE64_DIRECT' THEN 'BASE64'
+            WHEN resolved.provider_has_inline THEN 'BASE64'
+            WHEN resolved.provider_has_body THEN 'URL'
+            WHEN latest.protocol IN ('GEMINI', 'IMAGEN') THEN 'BASE64'
+            ELSE ''
+        END AS upstream_format,
+        resolved.storage_profile_name
+    FROM (
+        SELECT
+            CASE
+                WHEN job.status <> 'SUCCEEDED' THEN ''
                 WHEN fmt.val = 'BASE64' OR (
                     fmt.val = 'AUTO' AND (
-                        job.client_protocol IN ('GEMINI', 'IMAGEN') OR EXISTS (
-                            SELECT 1 FROM operator_usage_http_exchanges AS ex
-                            WHERE ex.tenant_id = job.tenant_id AND ex.job_id = job.id
-                              AND strpos(ex.response_body, '[image data omitted]') > 0
-                        )
+                        job.client_protocol IN ('GEMINI', 'IMAGEN') OR storage_facts.client_has_inline
                     )
                 ) THEN
                     CASE WHEN storage_facts.has_object OR storage_facts.has_local THEN 'BASE64_STORED' ELSE 'BASE64_DIRECT' END
@@ -1718,39 +1728,68 @@ CROSS JOIN LATERAL (
                         WHEN storage_facts.has_local THEN 'LOCAL_URL'
                         ELSE 'UPSTREAM_URL'
                     END
-            END
-            FROM (
-                SELECT CASE latest.resolved_delivery
-                    WHEN 'FORCE_URL' THEN 'URL'
-                    WHEN 'FORCE_BASE64' THEN 'BASE64'
-                    ELSE CASE job.delivery
-                        WHEN 'url' THEN 'URL'
-                        WHEN 'base64' THEN 'BASE64'
-                        WHEN 'auto' THEN 'AUTO'
-                        ELSE 'ARTIFACT'
-                    END
-                END AS val
-            ) AS fmt, (
-                SELECT
-                    EXISTS (
-                        SELECT 1 FROM artifacts AS a
-                        WHERE a.tenant_id = job.tenant_id AND a.job_id = job.id
-                          AND a.kind = 'OUTPUT' AND a.content_status = 'AVAILABLE'
-                          AND a.store IS NOT NULL AND a.store <> 'local'
-                    ) AS has_object,
-                    EXISTS (
-                        SELECT 1 FROM artifacts AS a
-                        WHERE a.tenant_id = job.tenant_id AND a.job_id = job.id
-                          AND a.kind = 'OUTPUT' AND a.content_status = 'AVAILABLE'
-                          AND a.store = 'local'
-                    ) AS has_local,
-                    EXISTS (
-                        SELECT 1 FROM public_image_links AS l
-                        WHERE l.tenant_id = job.tenant_id AND l.job_id = job.id
-                    ) AS has_external_link
-            ) AS storage_facts
-        )
-    END AS mode
+            END AS mode,
+            storage_facts.provider_has_inline,
+            storage_facts.provider_has_body,
+            storage_facts.storage_profile_name
+        FROM (
+            SELECT CASE latest.resolved_delivery
+                WHEN 'FORCE_URL' THEN 'URL'
+                WHEN 'FORCE_BASE64' THEN 'BASE64'
+                ELSE CASE job.delivery
+                    WHEN 'url' THEN 'URL'
+                    WHEN 'base64' THEN 'BASE64'
+                    WHEN 'auto' THEN 'AUTO'
+                    ELSE 'ARTIFACT'
+                END
+            END AS val
+        ) AS fmt, (
+            SELECT
+                EXISTS (
+                    SELECT 1 FROM operator_usage_http_exchanges AS ex
+                    WHERE ex.tenant_id = job.tenant_id AND ex.job_id = job.id
+                      AND strpos(ex.response_body, '[image data omitted]') > 0
+                ) AS client_has_inline,
+                EXISTS (
+                    SELECT 1 FROM operator_usage_provider_http_exchanges AS ex
+                    WHERE ex.tenant_id = job.tenant_id AND ex.job_id = job.id
+                      AND (latest.id IS NULL OR ex.attempt_id = latest.id)
+                      AND strpos(ex.response_body, '[image data omitted]') > 0
+                ) AS provider_has_inline,
+                EXISTS (
+                    SELECT 1 FROM operator_usage_provider_http_exchanges AS ex
+                    WHERE ex.tenant_id = job.tenant_id AND ex.job_id = job.id
+                      AND (latest.id IS NULL OR ex.attempt_id = latest.id)
+                      AND ex.response_status BETWEEN 200 AND 299
+                      AND ex.response_body <> ''
+                ) AS provider_has_body,
+                EXISTS (
+                    SELECT 1 FROM artifacts AS a
+                    WHERE a.tenant_id = job.tenant_id AND a.job_id = job.id
+                      AND a.kind = 'OUTPUT' AND a.content_status = 'AVAILABLE'
+                      AND a.store IS NOT NULL AND a.store <> 'local'
+                ) AS has_object,
+                EXISTS (
+                    SELECT 1 FROM artifacts AS a
+                    WHERE a.tenant_id = job.tenant_id AND a.job_id = job.id
+                      AND a.kind = 'OUTPUT' AND a.content_status = 'AVAILABLE'
+                      AND a.store = 'local'
+                ) AS has_local,
+                EXISTS (
+                    SELECT 1 FROM public_image_links AS l
+                    WHERE l.tenant_id = job.tenant_id AND l.job_id = job.id
+                ) AS has_external_link,
+                COALESCE((
+                    SELECT p.name
+                    FROM artifacts AS a
+                    JOIN object_store_profiles AS p ON p.id = a.storage_profile_id
+                    WHERE a.tenant_id = job.tenant_id AND a.job_id = job.id
+                      AND a.kind = 'OUTPUT' AND a.content_status = 'AVAILABLE'
+                    ORDER BY a.id DESC
+                    LIMIT 1
+                ), '') AS storage_profile_name
+        ) AS storage_facts
+    ) AS resolved
 ) AS delivery
 LEFT JOIN channels AS channel
   ON channel.tenant_id = job.tenant_id AND channel.id = latest.channel_id
@@ -1794,7 +1833,7 @@ WHERE job.tenant_id = $1
 ORDER BY job.id DESC
 LIMIT $16
 )
-SELECT page.id, page.tenant_id, page.client_key_id, page.client_key_prefix, page.public_model_id, page.request_id, page.client_protocol, page.media_kind, page.operation, page.status, page.created_at, page.updated_at, page.terminal_at, page.expected_outputs, page.client_status_code, page.upstream_status_code, page.input_tokens, page.output_tokens, page.response_format, page.delivery_mode, page.channel_id, page.channel_name, page.provider_protocol, page.upstream_model_id, counts.artifact_count::integer AS artifact_count,
+SELECT page.id, page.tenant_id, page.client_key_id, page.client_key_prefix, page.public_model_id, page.request_id, page.client_protocol, page.media_kind, page.operation, page.status, page.created_at, page.updated_at, page.terminal_at, page.expected_outputs, page.client_status_code, page.upstream_status_code, page.input_tokens, page.output_tokens, page.response_format, page.delivery_mode, page.upstream_delivery_format, page.storage_profile_name, page.channel_id, page.channel_name, page.provider_protocol, page.upstream_model_id, counts.artifact_count::integer AS artifact_count,
     CASE WHEN page.status <> 'SUCCEEDED' THEN 0
          ELSE GREATEST(
              counts.artifact_count,
@@ -1854,32 +1893,34 @@ type ListOperatorUsageLogsParams struct {
 }
 
 type ListOperatorUsageLogsRow struct {
-	ID                 string             `json:"id"`
-	TenantID           string             `json:"tenant_id"`
-	ClientKeyID        string             `json:"client_key_id"`
-	ClientKeyPrefix    string             `json:"client_key_prefix"`
-	PublicModelID      string             `json:"public_model_id"`
-	RequestID          string             `json:"request_id"`
-	ClientProtocol     string             `json:"client_protocol"`
-	MediaKind          string             `json:"media_kind"`
-	Operation          string             `json:"operation"`
-	Status             string             `json:"status"`
-	CreatedAt          pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
-	TerminalAt         pgtype.Timestamptz `json:"terminal_at"`
-	ExpectedOutputs    int32              `json:"expected_outputs"`
-	ClientStatusCode   int32              `json:"client_status_code"`
-	UpstreamStatusCode int32              `json:"upstream_status_code"`
-	InputTokens        string             `json:"input_tokens"`
-	OutputTokens       string             `json:"output_tokens"`
-	ResponseFormat     string             `json:"response_format"`
-	DeliveryMode       string             `json:"delivery_mode"`
-	ChannelID          string             `json:"channel_id"`
-	ChannelName        *string            `json:"channel_name"`
-	ProviderProtocol   string             `json:"provider_protocol"`
-	UpstreamModelID    string             `json:"upstream_model_id"`
-	ArtifactCount      int32              `json:"artifact_count"`
-	DeliveredOutputs   int32              `json:"delivered_outputs"`
+	ID                     string             `json:"id"`
+	TenantID               string             `json:"tenant_id"`
+	ClientKeyID            string             `json:"client_key_id"`
+	ClientKeyPrefix        string             `json:"client_key_prefix"`
+	PublicModelID          string             `json:"public_model_id"`
+	RequestID              string             `json:"request_id"`
+	ClientProtocol         string             `json:"client_protocol"`
+	MediaKind              string             `json:"media_kind"`
+	Operation              string             `json:"operation"`
+	Status                 string             `json:"status"`
+	CreatedAt              pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt              pgtype.Timestamptz `json:"updated_at"`
+	TerminalAt             pgtype.Timestamptz `json:"terminal_at"`
+	ExpectedOutputs        int32              `json:"expected_outputs"`
+	ClientStatusCode       int32              `json:"client_status_code"`
+	UpstreamStatusCode     int32              `json:"upstream_status_code"`
+	InputTokens            string             `json:"input_tokens"`
+	OutputTokens           string             `json:"output_tokens"`
+	ResponseFormat         string             `json:"response_format"`
+	DeliveryMode           string             `json:"delivery_mode"`
+	UpstreamDeliveryFormat string             `json:"upstream_delivery_format"`
+	StorageProfileName     string             `json:"storage_profile_name"`
+	ChannelID              string             `json:"channel_id"`
+	ChannelName            *string            `json:"channel_name"`
+	ProviderProtocol       string             `json:"provider_protocol"`
+	UpstreamModelID        string             `json:"upstream_model_id"`
+	ArtifactCount          int32              `json:"artifact_count"`
+	DeliveredOutputs       int32              `json:"delivered_outputs"`
 }
 
 // One row per accepted Job for the Operator usage log. Attempt and Artifact
@@ -1931,6 +1972,8 @@ func (q *Queries) ListOperatorUsageLogs(ctx context.Context, arg ListOperatorUsa
 			&i.OutputTokens,
 			&i.ResponseFormat,
 			&i.DeliveryMode,
+			&i.UpstreamDeliveryFormat,
+			&i.StorageProfileName,
 			&i.ChannelID,
 			&i.ChannelName,
 			&i.ProviderProtocol,

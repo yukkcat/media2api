@@ -11,7 +11,10 @@ import (
 
 const maxUsageContractBody = 65536
 
-var usageEncodedBytes = regexp.MustCompile(`[A-Za-z0-9+/]{128,}={0,2}`)
+var (
+	usageEncodedBytes = regexp.MustCompile(`[A-Za-z0-9+/]{128,}={0,2}`)
+	usageContractURL  = regexp.MustCompile(`(?i)\bhttps?://[^\s<>"']+`)
+)
 
 // The typed projection only admits core image fields. Extension values and
 // opaque provider references are deliberately hidden: their schemas can carry
@@ -78,7 +81,8 @@ func redactUsageContract(value any) any {
 			item[key] = redactUsageContract(child)
 		}
 	case string:
-		return usageEncodedBytes.ReplaceAllString(safeUsageText(item, imagecontract.MaxDocumentBytes), "[redacted]")
+		redacted := usageContractURL.ReplaceAllString(safeUsageText(item, imagecontract.MaxDocumentBytes), "[redacted]")
+		return usageEncodedBytes.ReplaceAllString(redacted, "[redacted]")
 	}
 	return value
 }

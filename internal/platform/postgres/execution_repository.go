@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/yukkcat/media2api/internal/channelpolicy"
@@ -378,6 +379,11 @@ func (repository *ExecutionRepository) CommitCompletionTransferFailure(
 	code, message := execution.CompletionTransferFailureCode, execution.CompletionTransferFailureMessage
 	if commit.OutputContractMismatch {
 		code, message = execution.ImageOutputContractFailureCode, execution.ImageOutputContractFailureMessage
+	} else if detail := strings.TrimSpace(commit.Diagnostic); detail != "" {
+		message = execution.CompletionTransferFailureMessage + ": " + detail
+		if len(message) > 1024 {
+			message = message[:1024]
+		}
 	}
 	failure, err := json.Marshal(failureDocument{
 		Class: provider.FailureInternal, Code: code,

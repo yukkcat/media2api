@@ -48,12 +48,14 @@
 .m2-update-release li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .m2-update-release code { border-radius: 4px; color: var(--m2-ink); background: var(--m2-surface-sunken); padding: 1px 4px; font: 0.92em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .m2-update-notes-empty { margin: 0; color: var(--m2-muted); font-size: 12px; }
-.m2-update-install { display: grid; flex: 0 0 auto; gap: 10px; max-height: 30%; overflow-y: auto; margin-top: 12px; border-top: 1px solid var(--m2-border); padding-top: 12px; }
-.m2-update-status-note { margin: 0; color: var(--m2-muted); font-size: 11px; line-height: 1.6; }
-.m2-update-progress { display: grid; gap: 4px; border-radius: 8px; background: var(--m2-surface-sunken); padding: 12px; }
+.m2-update-install { display: grid; flex: 0 0 auto; gap: 8px; margin-bottom: 10px; }
+.m2-update-version-card .m2-update-install { margin-bottom: 0; border-top: 1px solid var(--m2-border); padding-top: 10px; }
+.m2-update-status-note { margin: 0; color: var(--m2-muted); font-size: 11px; line-height: 1.55; }
+.m2-update-progress { display: grid; gap: 3px; border: 1px solid var(--m2-border); border-radius: 8px; background: var(--m2-surface); padding: 10px 12px; }
+.m2-update-progress.is-failed { border-color: color-mix(in srgb, var(--m2-danger, #b42318) 28%, var(--m2-border)); background: color-mix(in srgb, var(--m2-danger, #b42318) 5%, var(--m2-surface)); }
 .m2-update-progress > strong { color: var(--m2-ink); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.m2-update-progress > strong > span { font-weight: 500; }
-.m2-update-progress p { margin: 0; color: var(--m2-muted); font-size: 11px; line-height: 1.6; }
+.m2-update-progress > strong > span { color: var(--m2-muted); font-weight: 500; }
+.m2-update-progress p { margin: 0; color: var(--m2-muted); font-size: 11px; line-height: 1.55; }
 .m2-update-progress.is-failed > strong { color: var(--m2-danger, #b42318); }
 .m2-update-progress.is-succeeded > strong { color: var(--m2-success, #18794e); }
 @media (max-width: 480px) {

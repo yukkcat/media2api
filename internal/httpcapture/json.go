@@ -23,12 +23,14 @@ const (
 )
 
 var (
-	capturedBytes = atomic.Int64{}
-	sensitiveKey  = regexp.MustCompile("(?i)(^|[_-])(authorization|api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|secret|credential|signature|password)([_-]|$)|^(token|key)$")
-	mediaKey      = regexp.MustCompile("(?i)(b64_json|base64|inline.?data|binary.?data|image.?bytes|image.?data|bytes.?base64)")
-	urlInText     = regexp.MustCompile("(?i)https?://[^\\s\\\"'<>]+")
-	bearerInText  = regexp.MustCompile(`(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*`)
-	secretInText  = regexp.MustCompile("(?i)\\b(?:api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|authorization|secret|password)[\\\"']?\\s*[=:]\\s*(?:\\\"[^\\\"]*\\\"|'[^']*'|[^\\s,;}]+)")
+	capturedBytes     = atomic.Int64{}
+	sensitiveKey      = regexp.MustCompile("(?i)(^|[_-])(authorization|api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|secret|credential|signature|password)([_-]|$)|^(token|key)$")
+	sensitiveQueryKey = regexp.MustCompile("(?i)(^|[_.-])(authorization|api[_-]?key|apikey|auth[_-]?token|access[_-]?token|refresh[_-]?token|id[_-]?token|security[_-]?token|client[_-]?secret|secret|credential|credentials|signature|sig|password|token|key|x-amz-signature|x-amz-credential|x-amz-security-token|x-goog-signature|x-goog-credential|ossaccesskeyid|q-signature|q-ak|sp|sv|se|st|sr)([_.-]|$)")
+	mediaKey          = regexp.MustCompile("(?i)(b64_json|base64|inline.?data|binary.?data|image.?bytes|image.?data|bytes.?base64)")
+	urlInText         = regexp.MustCompile("(?i)https?://[^\\s\\\"'<>]+")
+	bearerInText      = regexp.MustCompile(`(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*`)
+	skTokenInText     = regexp.MustCompile(`\bsk-[A-Za-z0-9_-]+`)
+	secretInText      = regexp.MustCompile("(?i)\\b(?:api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|authorization|secret|password)[\\\"']?\\s*[=:]\\s*(?:\\\"[^\\\"]*\\\"|'[^']*'|[^\\[\\s,;&}][^\\s,;&}]*)")
 )
 
 func Reserve(amount int64) bool {
@@ -105,8 +107,15 @@ func JSONBodyWithLimit(raw []byte, tooLarge bool, contentType string, maxBodyByt
 	if !errors.Is(decoder.Decode(&trailing), io.EOF) {
 		return "", "invalid_json"
 	}
-	encoded, err := json.MarshalIndent(redact(value), "", "  ")
-	if err != nil || len(encoded) > MaxJSONBytes {
+	var buffer bytes.Buffer
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(redact(value)); err != nil {
+		return "", "too_large"
+	}
+	encoded := bytes.TrimSuffix(buffer.Bytes(), []byte("\n"))
+	if len(encoded) > MaxJSONBytes {
 		return "", "too_large"
 	}
 	return string(encoded), "complete"
@@ -168,21 +177,85 @@ func redactString(value string) string {
 	if looksEncodedMedia(value) {
 		return "[encoded data omitted]"
 	}
+	value = SanitizeURLsInText(value)
 	value = bearerInText.ReplaceAllString(value, "Bearer [redacted]")
 	value = secretInText.ReplaceAllString(value, "[redacted]")
-	value = urlInText.ReplaceAllStringFunc(value, redactURL)
-	if redacted := redactURL(value); redacted != value {
-		value = redacted
-	}
+	value = skTokenInText.ReplaceAllString(value, "[redacted]")
 	return boundedText(value, 4096)
 }
 
-func redactURL(value string) string {
-	parsed, err := url.Parse(value)
-	if err != nil || !parsed.IsAbs() || parsed.Host == "" {
+// SanitizeURLsInText preserves HTTP(S) origins and paths in text while
+// stripping userinfo, fragments, embedded sk-* secrets, and sensitive query values.
+func SanitizeURLsInText(value string) string {
+	out := urlInText.ReplaceAllStringFunc(value, func(match string) string {
+		trimmed := strings.TrimRight(match, "),;.]}")
+		suffix := match[len(trimmed):]
+		return SanitizeURL(trimmed) + suffix
+	})
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(out)), "http://") ||
+		strings.HasPrefix(strings.ToLower(strings.TrimSpace(out)), "https://") {
+		if !strings.ContainsAny(out, " \t\r\n") {
+			out = SanitizeURL(out)
+		}
+	}
+	return out
+}
+
+// SanitizeURL keeps scheme, host, and path readable for operator diagnostics
+// while redacting credentials, fragments, embedded tokens, and secret query parameters.
+func SanitizeURL(value string) string {
+	lower := strings.ToLower(value)
+	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
 		return value
 	}
-	return "[redacted]"
+	parsed, err := url.Parse(value)
+	if err != nil || !parsed.IsAbs() || parsed.Host == "" {
+		return "[redacted]"
+	}
+	parsed.User = nil
+	parsed.Fragment = ""
+	parsed.RawFragment = ""
+	unescapedPath, pathErr := url.PathUnescape(parsed.EscapedPath())
+	if pathErr != nil {
+		parsed.Path = "/[redacted]"
+		parsed.RawPath = ""
+	} else if skTokenInText.MatchString(unescapedPath) || skTokenInText.MatchString(parsed.Path) {
+		parsed.Path = skTokenInText.ReplaceAllString(unescapedPath, "[redacted]")
+		parsed.RawPath = ""
+	}
+	if parsed.RawQuery != "" {
+		parts := strings.Split(parsed.RawQuery, "&")
+		clean := make([]string, 0, len(parts))
+		for _, part := range parts {
+			if part == "" {
+				continue
+			}
+			rawKey, rawVal, hasEq := strings.Cut(part, "=")
+			if !hasEq {
+				clean = append(clean, "[redacted]")
+				continue
+			}
+			decodedKey, keyErr := url.QueryUnescape(rawKey)
+			decodedVal, valErr := url.QueryUnescape(rawVal)
+			if keyErr != nil {
+				clean = append(clean, "param=[redacted]")
+				continue
+			}
+			escapedKey := url.QueryEscape(decodedKey)
+			if valErr != nil || sensitiveQueryKey.MatchString(decodedKey) || SensitiveJSONKey(decodedKey) ||
+				skTokenInText.MatchString(decodedVal) || bearerInText.MatchString(decodedVal) {
+				clean = append(clean, escapedKey+"=[redacted]")
+				continue
+			}
+			clean = append(clean, escapedKey+"="+url.QueryEscape(decodedVal))
+		}
+		parsed.RawQuery = strings.Join(clean, "&")
+	}
+	parsed.ForceQuery = false
+	sanitized := parsed.String()
+	sanitized = strings.ReplaceAll(sanitized, "%5Bredacted%5D", "[redacted]")
+	sanitized = strings.ReplaceAll(sanitized, "%5bredacted%5d", "[redacted]")
+	return sanitized
 }
 
 func looksEncodedMedia(value string) bool {

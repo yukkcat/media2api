@@ -2809,6 +2809,13 @@ export interface components {
              * @enum {string}
              */
             delivery_mode?: "UPSTREAM_URL" | "LOCAL_URL" | "OBJECT_URL" | "BASE64_DIRECT" | "BASE64_STORED" | "ARTIFACT";
+            /**
+             * @description Actual image delivery format returned by the upstream provider for a succeeded Job.
+             * @enum {string}
+             */
+            upstream_delivery_format?: "URL" | "BASE64";
+            /** @description Display name of the cloud storage profile used for managed outputs when stored in an object store profile. */
+            storage_profile_name?: string;
             /** @description HTTP status returned to the client on the latest recorded request for this Job. */
             client_status_code?: number | null;
             /** @description HTTP status returned by the latest recorded provider request for this Job. */

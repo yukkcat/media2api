@@ -3,13 +3,16 @@ export { formatDuration } from '@/shared/domain/formatting'
 export { protocolDisplayName as protocolLabel } from './protocol-display'
 
 export type UsageDeliveryMode = 'UPSTREAM_URL' | 'LOCAL_URL' | 'OBJECT_URL' | 'BASE64_DIRECT' | 'BASE64_STORED' | 'ARTIFACT'
+export type UsageUpstreamFormat = 'URL' | 'BASE64'
+export type UsageDurationTone = 'fast' | 'medium' | 'slow' | 'neutral'
 
 export type UsageJob = {
   id: string; tenant_id: string; request_id: string; client_key_id: string; client_key_prefix: string
   downstream_protocol: string; upstream_protocol?: string; model: string; upstream_model?: string
   channel_id?: string; channel_name?: string; media_kind: string; operation: string; status: string
   created_at: string; updated_at: string; completed_at?: string; duration_ms?: number
-  expected_outputs: number; output_count: number; delivered_outputs?: number; delivery_mode?: UsageDeliveryMode; artifacts?: UsageArtifact[]
+  expected_outputs: number; output_count: number; delivered_outputs?: number; delivery_mode?: UsageDeliveryMode
+  upstream_delivery_format?: UsageUpstreamFormat; storage_profile_name?: string; artifacts?: UsageArtifact[]
   client_status_code?: number; upstream_status_code?: number
   input_tokens?: string; output_tokens?: string; response_format?: string
 }
@@ -155,11 +158,19 @@ function readUsageProviderExchanges(value: unknown): UsageProviderExchange[] {
 }
 
 const validDeliveryModes = new Set<UsageDeliveryMode>(['UPSTREAM_URL', 'LOCAL_URL', 'OBJECT_URL', 'BASE64_DIRECT', 'BASE64_STORED', 'ARTIFACT'])
+const validUpstreamFormats = new Set<UsageUpstreamFormat>(['URL', 'BASE64'])
 
 function optionalDeliveryMode(item: Record<string, unknown>): UsageDeliveryMode | undefined {
   if (item.delivery_mode === undefined || item.delivery_mode === '') return undefined
   const value = text(item.delivery_mode) as UsageDeliveryMode
   if (!validDeliveryModes.has(value)) throw new Error('invalid delivery_mode')
+  return value
+}
+
+function optionalUpstreamFormat(item: Record<string, unknown>): UsageUpstreamFormat | undefined {
+  if (item.upstream_delivery_format === undefined || item.upstream_delivery_format === '') return undefined
+  const value = text(item.upstream_delivery_format) as UsageUpstreamFormat
+  if (!validUpstreamFormats.has(value)) throw new Error('invalid upstream_delivery_format')
   return value
 }
 
@@ -182,6 +193,8 @@ export function readUsageJob(value: unknown, tenant: string): UsageJob {
       expected_outputs: integer(item.expected_outputs), output_count: integer(item.artifact_count),
       delivered_outputs: item.delivered_outputs === undefined ? undefined : integer(item.delivered_outputs),
       delivery_mode: optionalDeliveryMode(item),
+      upstream_delivery_format: optionalUpstreamFormat(item),
+      storage_profile_name: optionalText(item, 'storage_profile_name'),
       client_status_code: optionalStatusCode(item, 'client_status_code'), upstream_status_code: optionalStatusCode(item, 'upstream_status_code'),
       input_tokens: optionalTokenCount(item, 'input_tokens'), output_tokens: optionalTokenCount(item, 'output_tokens'),
       response_format: optionalText(item, 'response_format'),
@@ -227,8 +240,25 @@ export function readUsageFilterPage(value: unknown, tenant: string, resource: 'c
 }
 
 export function formatUsageDate(value?: string): string { if (!value) return '—'; const stamp = new Date(value); return Number.isNaN(stamp.valueOf()) ? '—' : stamp.toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }) }
-export function statusDetailLabel(status: string): string { return ({ CREATED: '已接收', PREPARING_INPUTS: '准备输入', QUEUED: '排队中', RUNNING: '处理中', PROVIDER_PENDING: '上游处理中', STORING_ARTIFACTS: '保存结果', FINALIZING: '收尾中', RETRY_WAIT: '等待重试', RECONCILING: '校对中', CANCEL_REQUESTED: '取消中', SUCCEEDED: '成功', FAILED: '失败', CANCELED: '用户取消', REVIEW_REQUIRED: '等待确认上游结果' } as Record<string, string>)[status] ?? status }
+export function statusDetailLabel(status: string, createdAt?: string, nowMs = Date.now()): string {
+  if (status === 'QUEUED') {
+    const created = createdAt ? Date.parse(createdAt) : NaN
+    if (Number.isFinite(created) && nowMs - created >= 3000) return '排队等待'
+    return '调度中'
+  }
+  return ({ CREATED: '已接收', PREPARING_INPUTS: '准备输入', RUNNING: '处理中', PROVIDER_PENDING: '上游处理中', STORING_ARTIFACTS: '保存结果', FINALIZING: '收尾中', RETRY_WAIT: '等待重试', RECONCILING: '校对中', CANCEL_REQUESTED: '取消中', SUCCEEDED: '成功', FAILED: '失败', CANCELED: '用户取消', REVIEW_REQUIRED: '等待确认上游结果' } as Record<string, string>)[status] ?? status
+}
 export function operationLabel(operation: string): string { return ({ GENERATE: '文生图', EDIT: '图片编辑', VARIATION: '图片变体', UPSCALE: '放大' } as Record<string, string>)[operation.toUpperCase()] ?? operation }
+
+// Matches New API UsageLogsColumnDefs.jsx renderUseTime(seconds):
+// < 101s -> green ('fast'), < 300s -> orange/yellow ('medium'), >= 300s -> red ('slow').
+export function usageDurationTone(durationMs?: number): UsageDurationTone {
+  if (durationMs === undefined || !Number.isFinite(durationMs) || durationMs < 0) return 'neutral'
+  const seconds = Math.floor(durationMs / 1000)
+  if (seconds < 101) return 'fast'
+  if (seconds < 300) return 'medium'
+  return 'slow'
+}
 
 export function failureClassLabel(value?: string): string {
   if (!value) return '未记录'
@@ -251,18 +281,13 @@ export type UsageDeliveryBadge = {
   mode: UsageDeliveryMode
   shortLabel: string
   label: string
-  tone: 'upstream' | 'local' | 'object' | 'base64'
+  tone: 'upstream' | 'local' | 'object' | 'base64' | 'converted'
+  converted: boolean
+  stageSubtitle: string
   detail: string
 }
 
-const deliveryBadgeMeta: Record<UsageDeliveryMode, Omit<UsageDeliveryBadge, 'mode'>> = {
-  UPSTREAM_URL: { shortLabel: '上游 URL', label: '上游 URL（直通）', tone: 'upstream', detail: '直接返回上游图片链接，平台未落盘保存图片' },
-  LOCAL_URL: { shortLabel: '本地 URL', label: '本地 URL（平台托管）', tone: 'local', detail: '图片保存在平台本地存储并通过平台链接交付' },
-  OBJECT_URL: { shortLabel: '对象存储 URL', label: '对象存储 URL（平台托管）', tone: 'object', detail: '图片保存在对象存储并通过托管链接交付' },
-  BASE64_DIRECT: { shortLabel: 'Base64 直通', label: 'Base64（内联直通）', tone: 'base64', detail: '图片以 Base64 内联返回，平台未额外落盘保存' },
-  BASE64_STORED: { shortLabel: 'Base64 已存', label: 'Base64（已保存副本）', tone: 'base64', detail: '图片以 Base64 内联返回，且平台存储保留了输出副本' },
-  ARTIFACT: { shortLabel: '异步原生', label: '异步任务产物', tone: 'local', detail: '通过异步任务产物接口按需读取 URL 或 Base64' },
-}
+type DeliveryInput = Pick<UsageJob, 'status' | 'delivery_mode' | 'upstream_delivery_format' | 'storage_profile_name' | 'response_format' | 'downstream_protocol' | 'artifacts'>
 
 export function inferUsageDeliveryMode(item: Pick<UsageJob, 'status' | 'delivery_mode' | 'response_format' | 'downstream_protocol' | 'artifacts'>): UsageDeliveryMode | undefined {
   if (item.delivery_mode) return item.delivery_mode
@@ -286,8 +311,131 @@ export function inferUsageDeliveryMode(item: Pick<UsageJob, 'status' | 'delivery
   return 'UPSTREAM_URL'
 }
 
-export function resolveUsageDelivery(item: Pick<UsageJob, 'status' | 'delivery_mode' | 'response_format' | 'downstream_protocol' | 'artifacts'>): UsageDeliveryBadge | null {
+export function resolveUsageDelivery(item: DeliveryInput): UsageDeliveryBadge | null {
   const mode = inferUsageDeliveryMode(item)
   if (!mode) return null
-  return { mode, ...deliveryBadgeMeta[mode] }
+  const available = (item.artifacts ?? []).filter(a => a.content_status === 'AVAILABLE')
+  const hasObject = mode === 'OBJECT_URL' || available.some(a => a.storage_location === 'OBJECT')
+  const profileName = item.storage_profile_name?.trim() || ''
+  const storageName = profileName || (hasObject ? '对象存储' : '本地')
+  const objectUrlTarget = profileName ? (/url$/i.test(profileName) ? profileName : `${profileName} URL`) : '对象存储 URL'
+  const upstream = item.upstream_delivery_format
+
+  switch (mode) {
+    case 'UPSTREAM_URL':
+      return {
+        mode,
+        shortLabel: 'URL 直通',
+        label: 'URL 直通（上游链接）',
+        tone: 'upstream',
+        converted: false,
+        stageSubtitle: '响应转换（URL 直通无落盘）',
+        detail: '上下游均为 URL，直接返回上游图片链接，平台未落盘保存',
+      }
+    case 'BASE64_DIRECT':
+      return {
+        mode,
+        shortLabel: 'Base64 直通',
+        label: 'Base64 直通（未落盘）',
+        tone: 'base64',
+        converted: false,
+        stageSubtitle: '响应转换（Base64 直通无落盘）',
+        detail: '上下游均为 Base64，直接内联返回，平台未额外落盘保存',
+      }
+    case 'BASE64_STORED':
+      if (upstream === 'URL') {
+        return {
+          mode,
+          shortLabel: `URL → Base64 (${storageName})`,
+          label: `URL → Base64（${storageName}转存）`,
+          tone: 'converted',
+          converted: true,
+          stageSubtitle: `拉取上游 URL 落盘并转 Base64（${storageName}）`,
+          detail: `上下游交付格式不一致：上游返回 URL，平台拉取保存至${storageName}后转为 Base64 返回客户端`,
+        }
+      }
+      return {
+        mode,
+        shortLabel: `Base64 (已存${storageName})`,
+        label: `Base64（已保存至${storageName}）`,
+        tone: 'base64',
+        converted: false,
+        stageSubtitle: `${storageName}落盘与响应封装`,
+        detail: `图片以 Base64 内联返回，同时按存储策略在${storageName}保留副本`,
+      }
+    case 'LOCAL_URL':
+      if (upstream === 'BASE64') {
+        return {
+          mode,
+          shortLabel: 'Base64 → 本地 URL',
+          label: 'Base64 → 本地 URL（按需转换）',
+          tone: 'converted',
+          converted: true,
+          stageSubtitle: 'Base64 本地落盘并生成访问链接',
+          detail: '上下游交付格式不一致：上游返回 Base64，平台落盘保存至本地并生成 URL 返回客户端',
+        }
+      }
+      if (upstream === 'URL') {
+        return {
+          mode,
+          shortLabel: 'URL → 本地 URL',
+          label: 'URL → 本地 URL（平台转存）',
+          tone: 'local',
+          converted: false,
+          stageSubtitle: '拉取上游图片转存本地并生成链接',
+          detail: '上游返回 URL，按平台策略转存至本地存储并通过平台链接交付',
+        }
+      }
+      return {
+        mode,
+        shortLabel: '本地 URL',
+        label: '本地 URL（平台托管）',
+        tone: 'local',
+        converted: false,
+        stageSubtitle: '本地落盘与响应转换',
+        detail: '图片保存在平台本地存储并通过平台链接交付',
+      }
+    case 'OBJECT_URL':
+      if (upstream === 'BASE64') {
+        return {
+          mode,
+          shortLabel: `Base64 → ${objectUrlTarget}`,
+          label: `Base64 → ${objectUrlTarget}（按需转换）`,
+          tone: 'converted',
+          converted: true,
+          stageSubtitle: `Base64 上传 ${storageName} 并生成链接`,
+          detail: `上下游交付格式不一致：上游返回 Base64，平台上传至 ${storageName} 并生成托管链接返回客户端`,
+        }
+      }
+      if (upstream === 'URL') {
+        return {
+          mode,
+          shortLabel: `URL → ${objectUrlTarget}`,
+          label: `URL → ${objectUrlTarget}（平台转存）`,
+          tone: 'object',
+          converted: false,
+          stageSubtitle: `拉取上游图片上传 ${storageName} 并生成链接`,
+          detail: `上游返回 URL，按平台策略转存至 ${storageName} 并通过托管链接交付`,
+        }
+      }
+      return {
+        mode,
+        shortLabel: objectUrlTarget,
+        label: `${objectUrlTarget}（平台托管）`,
+        tone: 'object',
+        converted: false,
+        stageSubtitle: `${storageName}上传与响应转换`,
+        detail: `图片保存在 ${storageName} 并通过托管链接交付`,
+      }
+    case 'ARTIFACT':
+      return {
+        mode,
+        shortLabel: '异步原生',
+        label: '异步任务产物',
+        tone: 'local',
+        converted: false,
+        stageSubtitle: '产物归档与响应封装',
+        detail: '通过异步任务产物接口按需读取 URL 或 Base64',
+      }
+  }
 }

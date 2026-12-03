@@ -98,10 +98,26 @@ function UpdatePanel({ status, loading, refreshing, error, onRefresh, install }:
   const currentAheadOfRelease = status?.status === 'CURRENT' && !!latestVersion && !installedLatest
   const statusTone = status?.status === 'CURRENT' ? 'is-current' : status?.status === 'UPDATE_AVAILABLE' ? 'is-update' : status?.status === 'CHECK_FAILED' ? 'is-failed' : 'is-development'
 
+  const activeTask = taskActive(install.task)
+  const hasInstallBanner = !!(install.task && (activeTask || install.task.phase === 'FAILED')) || install.checkingOutcome || install.reconnecting || !!install.error
+  const installBanner = hasInstallBanner ? <div className="m2-update-install">
+    {install.task && (activeTask || install.task.phase === 'FAILED') && <div className={`m2-update-progress is-${install.task.phase.toLowerCase()}`} role="status" aria-live="polite">
+      <strong>{taskLabels[install.task.phase]}{install.task.target_version && <span> / {install.task.target_version}</span>}</strong>
+      {activeTask && <p>{install.reconnecting ? '服务连接暂时中断，正在自动重连…' : '更新由服务器继续执行，可以关闭弹窗或刷新页面查看进度。'}</p>}
+      {install.task.phase === 'FAILED' && <p>{taskErrorMessage(install.task.error_code)}</p>}
+    </div>}
+    {install.checkingOutcome && <p className="m2-update-status-note" role="status">更新请求的结果暂未确认，正在读取服务器状态，请勿重复提交。</p>}
+    {install.reconnecting && !activeTask && <p className="m2-update-status-note" role="status">暂时无法连接更新服务，正在自动重试…</p>}
+    {install.error && <ErrorState compact message={install.error} onRetry={install.refresh} />}
+  </div> : null
+
   return <div className="m2-update-panel">
     <div className="m2-update-fixed">
-      {loading ? <LoadingState label="正在检查更新…" /> : error && !status ? <ErrorState message={error} onRetry={onRefresh} /> : status ? <>
-        <div className={`m2-update-version-card${status.update_available ? ' is-update' : ''}${currentAheadOfRelease ? ' is-ahead' : ''}`}>
+      {loading ? <LoadingState label="正在检查更新…" /> : error && !status ? <>
+        {installBanner}
+        <ErrorState message={error} onRetry={onRefresh} />
+      </> : status ? <>
+        <div className={`m2-update-version-card${status.update_available ? ' is-update' : ''}${currentAheadOfRelease ? ' is-ahead' : ''}${activeTask ? ' is-installing' : ''}`}>
           <div className="m2-update-version-primary">
             <div className="m2-update-version-value">
               <span>当前版本</span>
@@ -124,16 +140,17 @@ function UpdatePanel({ status, loading, refreshing, error, onRefresh, install }:
               {status.update_available && install.task?.supported && !install.busy && <small>下载并校验新版本，通过兼容性检查后自动重启。</small>}
             </div>
             <div className="m2-update-summary-actions">
-              <Button type="button" variant="quiet" size="sm" onClick={onRefresh} disabled={refreshing}><RefreshCw size={14} className={refreshing ? 'm2-spin' : undefined} />{refreshing ? '检查中…' : '检查更新'}</Button>
+              <Button type="button" variant="quiet" size="sm" onClick={onRefresh} disabled={refreshing || activeTask}><RefreshCw size={14} className={refreshing ? 'm2-spin' : undefined} />{refreshing ? '检查中…' : '检查更新'}</Button>
               {status.update_available && <Button type="button" variant="primary" size="sm" disabled={installedLatest || !install.task?.supported || install.busy || !!install.error || install.reconnecting} onClick={() => setConfirmVersion(status.latest_version || null)}>
                 {install.busy ? <RefreshCw size={14} className="m2-spin" /> : <Download size={14} />}{install.busy ? '更新中…' : '一键更新'}
               </Button>}
             </div>
           </div>
-          <p className="m2-update-stage-note"><CircleAlert size={13} aria-hidden="true" /><span>测试阶段提示：版本升级可能包含不兼容的数据模型变更，更新前请备份重要数据。</span></p>
+          {installBanner}
+          {!activeTask && <p className="m2-update-stage-note"><CircleAlert size={13} aria-hidden="true" /><span>测试阶段提示：版本升级可能包含不兼容的数据模型变更，更新前请备份重要数据。</span></p>}
         </div>
         {error && <ErrorState compact message={error} onRetry={onRefresh} />}
-      </> : null}
+      </> : installBanner}
     </div>
     {status && <div className="m2-update-notes" aria-label="版本更新日志" tabIndex={0}>
         {parseReleaseNotes(status.release_notes).map(entry => <section className="m2-update-release" key={`${entry.version}-${entry.date}`}>
@@ -142,16 +159,6 @@ function UpdatePanel({ status, loading, refreshing, error, onRefresh, install }:
         </section>)}
         {!status.release_notes && <p className="m2-update-notes-empty">暂无更新日志。</p>}
       </div>}
-    {(install.task && (taskActive(install.task) || install.task.phase === 'FAILED') || install.checkingOutcome || install.reconnecting || install.error) && <div className="m2-update-install">
-      {install.task && (taskActive(install.task) || install.task.phase === 'FAILED') && <div className={`m2-update-progress is-${install.task.phase.toLowerCase()}`} role="status" aria-live="polite">
-        <strong>{taskLabels[install.task.phase]}{install.task.target_version && <span> · {install.task.target_version}</span>}</strong>
-        {taskActive(install.task) && <p>{install.reconnecting ? '服务连接暂时中断，正在自动重连…' : '更新由服务器继续执行，可以关闭弹窗或刷新页面查看进度。'}</p>}
-        {install.task.phase === 'FAILED' && <p>{taskErrorMessage(install.task.error_code)}</p>}
-      </div>}
-      {install.checkingOutcome && <p className="m2-update-status-note" role="status">更新请求的结果暂未确认，正在读取服务器状态，请勿重复提交。</p>}
-      {install.reconnecting && !taskActive(install.task) && <p className="m2-update-status-note" role="status">暂时无法连接更新服务，正在自动重试…</p>}
-      {install.error && <ErrorState compact message={install.error} onRetry={install.refresh} />}
-    </div>}
     <ConfirmDialog open={confirmVersion !== null} title={`更新到 ${confirmVersion ?? ''}？`} description="请先备份重要数据。更新将下载并校验文件、检查数据库兼容性，然后重启服务；重启期间会短暂中断请求。" confirmLabel="已备份，开始更新" onClose={() => setConfirmVersion(null)} onConfirm={() => { const target = confirmVersion; setConfirmVersion(null); if (target) void install.start(target) }} />
   </div>
 }

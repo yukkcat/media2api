@@ -23,7 +23,11 @@ func failedImageResponseBody(body, state string) (string, string) {
 	if err := decoder.Decode(&value); err != nil {
 		return "", "invalid_json"
 	}
-	result, err := json.Marshal(redactFailedImageBody(value))
+	redacted := redactFailedImageBody(value)
+	result, err := json.MarshalIndent(redacted, "", "  ")
+	if err != nil || len(result) > httpcapture.MaxJSONBytes {
+		result, err = json.Marshal(redacted)
+	}
 	if err != nil || len(result) > httpcapture.MaxJSONBytes {
 		return "", "too_large"
 	}

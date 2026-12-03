@@ -160,6 +160,11 @@ func toUsageLogPage(source controlplane.Page[controlplane.UsageLog]) generated.U
 			value := generated.UsageLogDeliveryMode(item.DeliveryMode)
 			deliveryMode = &value
 		}
+		var upstreamDeliveryFormat *generated.UsageLogUpstreamDeliveryFormat
+		if item.UpstreamDeliveryFormat != "" {
+			value := generated.UsageLogUpstreamDeliveryFormat(item.UpstreamDeliveryFormat)
+			upstreamDeliveryFormat = &value
+		}
 		data = append(data, generated.UsageLog{
 			Id: item.ID, TenantId: item.TenantID, ClientKeyId: item.ClientKeyID,
 			ClientKeyPrefix: item.ClientKeyPrefix, PublicModelId: item.PublicModelID,
@@ -168,6 +173,7 @@ func toUsageLogPage(source controlplane.Page[controlplane.UsageLog]) generated.U
 			Status: item.Status, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt,
 			TerminalAt: item.TerminalAt, ExpectedOutputs: item.ExpectedOutputs,
 			ArtifactCount: item.ArtifactCount, DeliveredOutputs: item.DeliveredOutputs, DeliveryMode: deliveryMode,
+			UpstreamDeliveryFormat: upstreamDeliveryFormat, StorageProfileName: optionalString(item.StorageProfileName),
 			ClientStatusCode:   item.ClientStatusCode,
 			UpstreamStatusCode: item.UpstreamStatusCode, InputTokens: item.InputTokens,
 			OutputTokens: item.OutputTokens, ResponseFormat: optionalString(item.ResponseFormat), ChannelId: item.ChannelID,

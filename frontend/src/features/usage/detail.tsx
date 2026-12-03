@@ -8,11 +8,12 @@ import { DetailWorkspace } from '@/shared/components/detail-workspace'
 import { HttpResponseDocument } from '@/shared/components/http-response-document'
 import { HttpRequestDocument } from '@/shared/components/http-request-document'
 import { ProviderHTTPExchangeDocument } from '@/shared/components/provider-http-exchange-document'
+import { DirectExternalImagePreview } from '@/shared/components/undelivered-image-preview'
 import { ProtocolIcon } from '@/shared/components/protocol-icon'
 import { ProtocolStageDocument } from '@/shared/components/protocol-stage-document'
 import { RecordedImageDocument } from '@/shared/components/recorded-image-document'
 import { conversionNodes, ProtocolTraceNavigation, type ConversionNodeId, type ConversionNodeState } from '@/shared/components/protocol-conversion-flow'
-import { failureClassLabel, formatDuration, formatUsageDate, operationLabel, protocolLabel, providerLiabilityLabel, resolveUsageDelivery, retryScopeLabel, statusLabel, statusDetailLabel, type UsageAttempt, type UsageDeliveryBadge, type UsageDetail, type UsageExchange } from '@/shared/domain/usage'
+import { failureClassLabel, formatDuration, formatUsageDate, operationLabel, protocolLabel, providerLiabilityLabel, resolveUsageDelivery, retryScopeLabel, statusLabel, statusDetailLabel, usageDurationTone, type UsageAttempt, type UsageDeliveryBadge, type UsageDetail, type UsageExchange } from '@/shared/domain/usage'
 import { isTerminalAttempt, isTerminalUsage, timelineSpan, type TimelineSpan } from './timeline'
 import './detail.css'
 
@@ -99,13 +100,7 @@ function computeStageSlices(detail: UsageDetail, delivery: UsageDeliveryBadge | 
   const active = !isTerminalUsage(job.status)
   const startMs = Date.parse(job.created_at)
   const endMs = job.completed_at ? Date.parse(job.completed_at) : active ? now : undefined
-  const finalizeHint = delivery?.mode === 'LOCAL_URL' || delivery?.mode === 'BASE64_STORED'
-    ? '本地落盘与响应转换'
-    : delivery?.mode === 'OBJECT_URL'
-      ? '对象存储上传与响应转换'
-      : delivery?.mode === 'UPSTREAM_URL' || delivery?.mode === 'BASE64_DIRECT'
-        ? '响应转换（直通无落盘）'
-        : '产物归档与响应封装'
+  const finalizeHint = delivery?.stageSubtitle ?? '产物归档与响应封装'
 
   if (!Number.isFinite(startMs) || endMs === undefined || endMs < startMs) {
     return [
@@ -122,7 +117,7 @@ function computeStageSlices(detail: UsageDetail, delivery: UsageDeliveryBadge | 
       {
         key: 'ingress',
         title: '1. 接入与转换',
-        subtitle: failed ? '在进入上游渠道前终止' : statusDetailLabel(job.status),
+        subtitle: failed ? '在进入上游渠道前终止' : statusDetailLabel(job.status, job.created_at, now),
         ms: totalMs,
         percent: 100,
         state: failed ? 'error' : 'active',
@@ -137,8 +132,15 @@ function computeStageSlices(detail: UsageDetail, delivery: UsageDeliveryBadge | 
   const firstStart = Math.max(startMs, Math.min(endMs, Number.isFinite(Date.parse(firstStartRaw)) ? Date.parse(firstStartRaw) : startMs))
   const last = sorted[sorted.length - 1]
   const lastTerminal = last.terminal_at && Number.isFinite(Date.parse(last.terminal_at)) ? Date.parse(last.terminal_at) : undefined
-  const upstreamRunning = active && (job.status === 'PROVIDER_PENDING' || job.status === 'RETRY_WAIT' || job.status === 'RUNNING' || lastTerminal === undefined)
-  const upstreamEnd = upstreamRunning ? endMs : Math.max(firstStart, Math.min(endMs, lastTerminal ?? endMs))
+  const lastProviderExchange = detail.provider_exchanges?.filter(ex => ex.attempt_id === last.id && ex.response_status !== undefined).at(-1)
+  const providerResponseMs = lastProviderExchange && Number.isFinite(Date.parse(lastProviderExchange.created_at))
+    ? Date.parse(lastProviderExchange.created_at)
+    : undefined
+  const upstreamRunning = active && (job.status === 'PROVIDER_PENDING' || job.status === 'RETRY_WAIT' || job.status === 'RUNNING' || (lastTerminal === undefined && providerResponseMs === undefined))
+  const rawUpstreamEnd = providerResponseMs !== undefined && providerResponseMs >= firstStart && (lastTerminal === undefined || providerResponseMs <= lastTerminal)
+    ? providerResponseMs
+    : (lastTerminal ?? endMs)
+  const upstreamEnd = upstreamRunning ? endMs : Math.max(firstStart, Math.min(endMs, rawUpstreamEnd))
 
   const ingressMs = Math.max(0, firstStart - startMs)
   const upstreamMs = Math.max(0, upstreamEnd - firstStart)
@@ -183,10 +185,14 @@ function computeStageSlices(detail: UsageDetail, delivery: UsageDeliveryBadge | 
 
 function UsageStageTiming({ detail, delivery, total, now }: { detail: UsageDetail; delivery: UsageDeliveryBadge | null; total: TimelineSpan; now: number }) {
   const slices = useMemo(() => computeStageSlices(detail, delivery, now), [detail, delivery, now])
+  const totalTone = usageDurationTone(total.state === 'missing' || total.state === 'invalid' ? undefined : total.duration)
   return <section className="m2-usage-overview-card m2-usage-stage-card" aria-label="阶段耗时拆解">
     <div className="m2-usage-section-heading">
       <h3>阶段耗时</h3>
-      <strong className="m2-usage-total-duration">{total.state === 'running' ? `已运行 ${spanLabel(total)}` : `总耗时 ${spanLabel(total)}`}</strong>
+      <span className="m2-usage-stage-total-wrap">
+        <span>{total.state === 'running' ? '已运行' : '总耗时'}</span>
+        <strong className={`m2-usage-total-duration is-${totalTone}`}>{spanLabel(total)}</strong>
+      </span>
     </div>
     <div className="m2-usage-stage-bar" aria-hidden="true">
       {slices.map(slice => slice.percent > 0 && (
@@ -285,7 +291,10 @@ function UsageOverview({ detail, total, now, artifacts, onSelectSection, onCopy 
       </div>
       <div className="m2-usage-kpi-item">
         <span>Token 用量</span>
-        <strong>{hasTokens ? `入 ${formatTokens(job.input_tokens)} / 出 ${formatTokens(job.output_tokens)}` : '未提供'}</strong>
+        {hasTokens ? <strong className="m2-usage-kpi-tokens" title={`输入 Token ${formatTokens(job.input_tokens)} / 输出 Token ${formatTokens(job.output_tokens)}`}>
+          <span className="is-in"><i aria-hidden="true">↑</i>{formatTokens(job.input_tokens)}</span>
+          <span className="is-out"><i aria-hidden="true">↓</i>{formatTokens(job.output_tokens)}</span>
+        </strong> : <strong>未提供</strong>}
         <small>渠道调用 {detail.attempts.length} 次</small>
       </div>
     </section>
@@ -315,9 +324,7 @@ function UsageOverview({ detail, total, now, artifacts, onSelectSection, onCopy 
       </div>
       {detail.artifacts.length > 0
         ? artifacts
-        : <div className="m2-usage-direct-delivery-bar">
-            <span>图片已按 <strong>{delivery?.label ?? '直通模式'}</strong> 直接返回客户端，平台未落盘保存副本</span>
-          </div>}
+        : <DirectExternalImagePreview exchanges={detail.exchanges} providerExchanges={detail.provider_exchanges} deliveryLabel={delivery?.label ?? '直通模式'} />}
     </section>}
 
     <UsageAttempts detail={detail} now={now} />
@@ -415,7 +422,7 @@ export function UsageDetailContent({ detail, artifacts, refreshing, onRefresh, o
   const node = current in conversionNodes ? current as ConversionNodeId : undefined
   const title = current === 'overview' ? '概览' : node ? conversionNodes[node].title : '概览'
   const badge = job.status === 'SUCCEEDED' ? 'online' : isTerminalUsage(job.status) ? 'error' : 'warning'
-  const stageDetail = active ? statusDetailLabel(job.status) : ''
+  const stageDetail = active ? statusDetailLabel(job.status, job.created_at, now) : ''
   const states: Partial<Record<ConversionNodeId, ConversionNodeState>> = {
     client_request: { state: 'ready', label: 'JSON' },
     image_request: { state: detail.image_request ? 'ready' : 'unavailable', label: detail.image_request ? 'JSON' : '未记录' },

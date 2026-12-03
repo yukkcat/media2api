@@ -641,7 +641,7 @@ func (module *Module) processCompletion(
 	}
 	processed, err := module.completion.Process(ctx, plan, completion)
 	if err != nil {
-		if errors.Is(err, ErrImageOutputContract) {
+		if errors.Is(err, ErrCompletionTransferIrrecoverable) && processed.Plan.Job.ID != "" {
 			failed, failureErr := module.closeFailedTransfer(ctx, processed.Plan, permits, permitRequest, err)
 			if failureErr != nil {
 				return nil, failureErr
@@ -683,7 +683,12 @@ func (module *Module) Transfer(
 	}
 	processed, err := processor.Transfer(ctx, plan)
 	if err != nil {
-		if errors.Is(err, ErrCompletionTransferIrrecoverable) {
+		transferDeadlineExceeded := !errors.Is(err, ErrStateConflict) &&
+			!errors.Is(err, ErrWorkSuperseded) &&
+			!strings.Contains(err.Error(), "can be recovered after") &&
+			plan.Attempt != nil && !plan.Attempt.NextActionAt.IsZero() &&
+			module.clock.Now().UTC().After(plan.Attempt.NextActionAt.Add(3*module.config.PersistenceTimeout))
+		if errors.Is(err, ErrCompletionTransferIrrecoverable) || transferDeadlineExceeded {
 			return module.closeFailedTransfer(ctx, plan, permits, permitRequest, err)
 		}
 		return CompletionProcessingResult{}, err
@@ -706,6 +711,7 @@ func (module *Module) closeFailedTransfer(ctx context.Context, plan Plan, permit
 	failed, commitErr := repository.CommitCompletionTransferFailure(ctx, CompletionTransferFailureCommit{
 		Plan:                   plan,
 		OutputContractMismatch: errors.Is(cause, ErrImageOutputContract),
+		Diagnostic:             transferFailureDiagnostic(cause),
 		JobEventID:             identities.jobEvent,
 		AttemptEventID:         identities.attemptEvent,
 		OutboxID:               identities.outbox,
@@ -726,6 +732,22 @@ func (module *Module) closeFailedTransfer(ctx context.Context, plan Plan, permit
 		}
 	}
 	return CompletionProcessingResult{Plan: failed.Plan, ReleasePermits: failed.ReleasePermits}, nil
+}
+
+func transferFailureDiagnostic(cause error) string {
+	if cause == nil || errors.Is(cause, ErrImageOutputContract) {
+		return ""
+	}
+	text := strings.TrimSpace(cause.Error())
+	prefix := ErrCompletionTransferIrrecoverable.Error() + ": "
+	text = strings.TrimPrefix(text, prefix)
+	if text == "" || text == ErrCompletionTransferIrrecoverable.Error() {
+		return ""
+	}
+	if len(text) > 512 {
+		text = text[:512]
+	}
+	return text
 }
 
 func (module *Module) finishCompletion(

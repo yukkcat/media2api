@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readUsageDetail, readUsageFilterPage, readUsageJob, readUsagePage } from '../src/features/usage/data'
-import { resolveUsageDelivery } from '../src/shared/domain/usage'
+import { resolveUsageDelivery, usageDurationTone } from '../src/shared/domain/usage'
 
 const tenant = 'ten_01ARZ3NDEKTSV4RRFFQ69G5FAV'
 const job = { id: 'job_01ARZ3NDEKTSV4RRFFQ69G5FAW', tenant_id: tenant, request_id: 'req_01ARZ3NDEKTSV4RRFFQ69G5FAX', client_key_id: 'ck_01ARZ3NDEKTSV4RRFFQ69G5FAY', client_key_prefix: 'm2a_test', client_protocol: 'OPENAI', public_model_id: 'image-edit', media_kind: 'image', operation: 'edit', status: 'FAILED', created_at: '2026-09-01T00:00:00Z', updated_at: '2026-09-01T00:00:02Z', terminal_at: '2026-09-01T00:00:02Z', expected_outputs: 1, artifact_count: 0 }
@@ -121,20 +121,33 @@ describe('usage log response boundary', () => {
     expect(readUsageFilterPage({ object: 'list', data: [{ id: job.client_key_id, tenant_id: tenant, key_prefix: 'test', secret: 'PRIVATE' }] }, tenant, 'client-keys').data[0].label).toContain('test••••')
     expect(() => readUsageFilterPage({ object: 'list', data: [{ id: job.client_key_id, tenant_id: 'wrong', key_prefix: 'test' }] }, tenant, 'client-keys')).toThrow('不完整')
   })
-  it('distinguishes upstream URL, local URL, object URL, and Base64 delivery modes', () => {
+  it('distinguishes passthrough, cross-format conversion, and storage profile delivery labels', () => {
     const succeeded = { ...job, status: 'SUCCEEDED', delivered_outputs: 1 }
-    const upstreamURL = readUsageJob({ ...succeeded, delivery_mode: 'UPSTREAM_URL', response_format: 'URL' }, tenant)
+    const upstreamURL = readUsageJob({ ...succeeded, delivery_mode: 'UPSTREAM_URL', upstream_delivery_format: 'URL', response_format: 'URL' }, tenant)
     expect(upstreamURL.delivered_outputs).toBe(1)
-    expect(resolveUsageDelivery(upstreamURL)?.shortLabel).toBe('上游 URL')
+    expect(resolveUsageDelivery(upstreamURL)?.shortLabel).toBe('URL 直通')
 
-    const localURL = readUsageJob({ ...succeeded, delivery_mode: 'LOCAL_URL', response_format: 'URL' }, tenant)
-    expect(resolveUsageDelivery(localURL)?.shortLabel).toBe('本地 URL')
+    const localConverted = readUsageJob({ ...succeeded, delivery_mode: 'LOCAL_URL', upstream_delivery_format: 'BASE64', response_format: 'URL' }, tenant)
+    expect(resolveUsageDelivery(localConverted)?.shortLabel).toBe('Base64 → 本地 URL')
+    expect(resolveUsageDelivery(localConverted)?.converted).toBe(true)
 
-    const base64Direct = readUsageJob({ ...succeeded, delivery_mode: 'BASE64_DIRECT', response_format: 'BASE64' }, tenant)
+    const r2Converted = readUsageJob({ ...succeeded, delivery_mode: 'OBJECT_URL', upstream_delivery_format: 'BASE64', storage_profile_name: 'R2', response_format: 'URL' }, tenant)
+    expect(resolveUsageDelivery(r2Converted)?.shortLabel).toBe('Base64 → R2 URL')
+
+    const base64Direct = readUsageJob({ ...succeeded, delivery_mode: 'BASE64_DIRECT', upstream_delivery_format: 'BASE64', response_format: 'BASE64' }, tenant)
     expect(resolveUsageDelivery(base64Direct)?.shortLabel).toBe('Base64 直通')
 
-    const base64Stored = readUsageJob({ ...succeeded, delivery_mode: 'BASE64_STORED', response_format: 'BASE64' }, tenant)
-    expect(resolveUsageDelivery(base64Stored)?.shortLabel).toBe('Base64 已存')
+    const urlToBase64 = readUsageJob({ ...succeeded, delivery_mode: 'BASE64_STORED', upstream_delivery_format: 'URL', response_format: 'BASE64' }, tenant)
+    expect(resolveUsageDelivery(urlToBase64)?.shortLabel).toBe('URL → Base64 (本地)')
+    expect(resolveUsageDelivery(urlToBase64)?.converted).toBe(true)
+
+    const base64StoredR2 = readUsageJob({ ...succeeded, delivery_mode: 'BASE64_STORED', upstream_delivery_format: 'BASE64', storage_profile_name: 'R2', response_format: 'BASE64' }, tenant)
+    expect(resolveUsageDelivery(base64StoredR2)?.shortLabel).toBe('Base64 (已存R2)')
+
+    expect(usageDurationTone(37_300)).toBe('fast')
+    expect(usageDurationTone(100_900)).toBe('fast')
+    expect(usageDurationTone(101_000)).toBe('medium')
+    expect(usageDurationTone(300_000)).toBe('slow')
 
     const failedJob = readUsageJob(job, tenant)
     expect(resolveUsageDelivery(failedJob)).toBeNull()

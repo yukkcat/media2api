@@ -3839,6 +3839,8 @@ components:
         artifact_count: {type: integer, minimum: 0, description: Includes available managed outputs and external image links retained for the job.}
         delivered_outputs: {type: integer, minimum: 0, description: Total outputs delivered by a succeeded Job, including unpersisted passthrough URL or Base64 outputs.}
         delivery_mode: {type: string, enum: [UPSTREAM_URL, LOCAL_URL, OBJECT_URL, BASE64_DIRECT, BASE64_STORED, ARTIFACT], description: Actual downstream delivery and storage mode for a succeeded Job.}
+        upstream_delivery_format: {type: string, enum: [URL, BASE64], description: Actual image delivery format returned by the upstream provider for a succeeded Job.}
+        storage_profile_name: {type: string, description: Display name of the cloud storage profile used for managed outputs when stored in an object store profile.}
         client_status_code: {type: integer, minimum: 100, maximum: 599, nullable: true, description: HTTP status returned to the client on the latest recorded request for this Job.}
         upstream_status_code: {type: integer, minimum: 100, maximum: 599, nullable: true, description: HTTP status returned by the latest recorded provider request for this Job.}
         input_tokens: {type: string, pattern: '^[0-9]+$', description: Sum of provider-reported input tokens across recorded attempts; omitted when providers did not report usage.}

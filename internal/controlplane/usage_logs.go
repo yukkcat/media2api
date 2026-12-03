@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/yukkcat/media2api/internal/httpcapture"
 )
 
 var ErrUsageLogNotFound = errors.New("usage log not found")
@@ -228,6 +230,7 @@ func usageLogFromRecord(row UsageLogRecord, tenant string) (UsageLog, error) {
 		ExpectedOutputs: row.ExpectedOutputs, ArtifactCount: row.ArtifactCount, DeliveredOutputs: row.DeliveredOutputs,
 		ClientStatusCode: row.ClientStatusCode, UpstreamStatusCode: row.UpstreamStatusCode,
 		InputTokens: row.InputTokens, OutputTokens: row.OutputTokens, ResponseFormat: row.ResponseFormat, DeliveryMode: row.DeliveryMode,
+		UpstreamDeliveryFormat: row.UpstreamDeliveryFormat, StorageProfileName: safeUsageText(row.StorageProfileName, 128),
 		ChannelID: encodeOptionalOwnedID(row.ChannelID, IDChannel), ChannelName: row.ChannelName,
 		ProviderProtocol: row.ProviderProtocol, UpstreamModelID: row.UpstreamModelID}, nil
 }
@@ -328,13 +331,14 @@ func (catalog *Catalog) GetUsageLog(ctx context.Context, request UsageLogDetailR
 }
 
 var usageSensitiveText = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\b(?:https?://|data:)[^\s<>"']+`),
+	regexp.MustCompile(`(?i)\bdata:[^\s<>"']+`),
 	regexp.MustCompile(`(?i)\bBearer\s+[^\s,;"']+`),
-	regexp.MustCompile(`(?i)\b(?:api[_-]?key|access[_-]?token|authorization|secret|password)["']?\s*[=:]\s*(?:"[^"]*"|'[^']*'|[^\s,;}]+)`),
+	regexp.MustCompile(`(?i)\b(?:api[_-]?key|access[_-]?token|authorization|secret|password)["']?\s*[=:]\s*(?:"[^"]*"|'[^']*'|[^\[\s,;&}][^\s,;&}]*)`),
 	regexp.MustCompile(`\bsk-[A-Za-z0-9_-]+`),
 }
 
 func safeUsageText(value string, limit int) string {
+	value = httpcapture.SanitizeURLsInText(value)
 	for _, pattern := range usageSensitiveText {
 		value = pattern.ReplaceAllString(value, "[redacted]")
 	}

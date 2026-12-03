@@ -417,6 +417,48 @@ func TestModuleTransferClosesIrrecoverableStagingFailureAndReleasesPermits(t *te
 	}
 }
 
+func TestModuleSubmitClosesIrrecoverableSourceStagingFailureImmediately(t *testing.T) {
+	t.Parallel()
+
+	clock := testkit.NewManualClock(time.Date(2026, 8, 30, 12, 0, 0, 0, time.UTC))
+	repository := &recordingRepository{}
+	permits := &recordingPermits{}
+	transferPlan := validTransferPlan()
+	processor := completionProcessorFunc(func(context.Context, Plan, provider.Completion) (CompletionProcessingResult, error) {
+		return CompletionProcessingResult{Plan: transferPlan}, fmt.Errorf("%w: fetch provider output URL: unexpected HTTP status 403", ErrCompletionTransferIrrecoverable)
+	})
+	executor := &providerfake.Executor{Submission: provider.Submission{
+		Disposition: provider.SubmissionCompleted,
+		Completion: &provider.Completion{
+			Outputs: []provider.OutputSource{{Kind: provider.OutputSourceRemoteURL, MediaType: "image/png", URL: "https://cdn.example.com/dead.png"}},
+		},
+	}}
+	module, err := NewModule(
+		repository,
+		idgen.NewULIDGenerator(clock),
+		clock,
+		DefaultModuleConfig(),
+		WithCompletionProcessor(processor),
+	)
+	if err != nil {
+		t.Fatalf("NewModule() error = %v", err)
+	}
+
+	result, err := module.Submit(context.Background(), validSubmitPlan(), executor, permits)
+	if err != nil {
+		t.Fatalf("Submit() error = %v, want immediate failed transfer closure", err)
+	}
+	if permits.releaseCount != 1 || len(repository.completionFailureCommits) != 1 {
+		t.Fatalf("Submit() releaseCount=%d failureCommits=%d", permits.releaseCount, len(repository.completionFailureCommits))
+	}
+	if !strings.Contains(repository.completionFailureCommits[0].Diagnostic, "403") {
+		t.Fatalf("Submit() diagnostic = %q, want 403 cause preserved", repository.completionFailureCommits[0].Diagnostic)
+	}
+	if result.Completion == nil || result.Completion.Plan.Action != PlanFinalize || result.Completion.Plan.Attempt.Status != attempt.StatusFailed {
+		t.Fatalf("Submit() completion = %+v", result.Completion)
+	}
+}
+
 func TestModulePollPendingPersistsAndRetainsPermits(t *testing.T) {
 	t.Parallel()
 

@@ -87,10 +87,28 @@
 .m2-usage-http-codes .is-missing b { color:var(--m2-muted); font-weight:400; }
 .m2-usage-http-codes > span[aria-hidden] { color:var(--m2-border-strong); }
 
-/* Clean two-line metrics cell: Line 1 = duration + outputs + delivery badge; Line 2 = compact token summary. */
-.m2-usage-metrics { display:flex; min-width:0; align-items:center; gap:7px; white-space:nowrap; }
-.m2-usage-duration { color:var(--m2-ink); font-size:12px; font-weight:500; font-variant-numeric:tabular-nums; }
-.m2-usage-output-count { color:var(--m2-muted); font-size:11px; font-variant-numeric:tabular-nums; }
+/* Clean two-line metrics cell: Line 1 = New API duration pill + outputs + delivery badge; Line 2 = compact arrow token summary. */
+.m2-usage-metrics { display:flex; min-width:0; align-items:center; gap:6px; white-space:nowrap; }
+.m2-usage-duration {
+  --m2-time-ink: var(--m2-muted);
+  display:inline-flex;
+  flex:none;
+  align-items:center;
+  padding:1px 7px;
+  border:1px solid color-mix(in srgb, var(--m2-time-ink) 22%, var(--m2-border));
+  border-radius:999px;
+  background:color-mix(in srgb, var(--m2-time-ink) 8%, var(--m2-surface));
+  color:var(--m2-time-ink);
+  font-family:var(--m2-font-mono);
+  font-size:11px;
+  font-weight:600;
+  line-height:1.45;
+  font-variant-numeric:tabular-nums;
+}
+.m2-usage-duration.is-fast { --m2-time-ink:var(--m2-positive); }
+.m2-usage-duration.is-medium { --m2-time-ink:var(--m2-warning); }
+.m2-usage-duration.is-slow { --m2-time-ink:var(--m2-danger); }
+.m2-usage-output-count { flex:none; color:var(--m2-muted); font-size:11px; font-variant-numeric:tabular-nums; }
 .m2-usage-delivery-badge {
   --m2-delivery-ink: var(--m2-ink-2);
   display:inline-flex;
@@ -98,11 +116,12 @@
   overflow:hidden;
   align-items:center;
   padding:1px 7px;
-  border:1px solid color-mix(in srgb, var(--m2-delivery-ink) 20%, var(--m2-border));
+  border:1px solid color-mix(in srgb, var(--m2-delivery-ink) 22%, var(--m2-border));
   border-radius:999px;
-  background:color-mix(in srgb, var(--m2-delivery-ink) 7%, var(--m2-surface));
+  background:color-mix(in srgb, var(--m2-delivery-ink) 8%, var(--m2-surface));
   color:var(--m2-delivery-ink);
   font-size:10px;
+  font-weight:500;
   line-height:1.45;
   text-overflow:ellipsis;
   white-space:nowrap;
@@ -110,12 +129,15 @@
 .m2-usage-delivery-badge.is-upstream { --m2-delivery-ink:var(--m2-accent); }
 .m2-usage-delivery-badge.is-local,
 .m2-usage-delivery-badge.is-object { --m2-delivery-ink:var(--m2-positive); }
+.m2-usage-delivery-badge.is-converted { --m2-delivery-ink:var(--m2-warning); }
 .m2-usage-delivery-badge.is-base64 { --m2-delivery-ink:var(--m2-ink-2); }
 
-.m2-usage-token-line { display:flex; align-items:baseline; gap:5px; margin-top:4px; color:var(--m2-muted); font-size:11px; white-space:nowrap; }
+.m2-usage-token-line { display:flex; align-items:center; gap:10px; margin-top:5px; color:var(--m2-muted); font-size:11px; white-space:nowrap; }
+.m2-usage-token-pair { display:inline-flex; align-items:baseline; gap:3px; }
+.m2-usage-token-pair > i { font-style:normal; font-size:11px; font-weight:600; color:var(--m2-muted); }
+.m2-usage-token-pair.is-in > i { color:var(--m2-accent); }
+.m2-usage-token-pair.is-out > i { color:var(--m2-positive); }
 .m2-usage-token-line b { color:var(--m2-ink-2); font-family:var(--m2-font-mono); font-size:11px; font-weight:500; font-variant-numeric:tabular-nums; }
-.m2-usage-token-line small { color:var(--m2-faint); font-size:10px; }
-.m2-usage-token-line > span[aria-hidden] { color:var(--m2-border-strong); }
 .m2-usage-token-line.is-empty { color:var(--m2-faint); font-size:11px; }
 
 .m2-usage-preview-cell { min-width:0; }

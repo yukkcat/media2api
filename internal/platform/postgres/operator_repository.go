@@ -251,6 +251,7 @@ func (repository *OperatorRepository) ListUsageLogs(ctx context.Context, query c
 			ClientStatusCode: usageHTTPStatus(row.ClientStatusCode), UpstreamStatusCode: usageHTTPStatus(row.UpstreamStatusCode),
 			InputTokens: optionalUsageText(row.InputTokens), OutputTokens: optionalUsageText(row.OutputTokens),
 			ResponseFormat: row.ResponseFormat, DeliveryMode: row.DeliveryMode,
+			UpstreamDeliveryFormat: row.UpstreamDeliveryFormat, StorageProfileName: row.StorageProfileName,
 			ChannelID: channelID, ChannelName: row.ChannelName,
 			ProviderProtocol: providerProtocol, UpstreamModelID: upstreamModelID,
 		}

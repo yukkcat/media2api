@@ -23,15 +23,23 @@ func TestJSONBodyRedactsCredentialsAndMediaButKeepsUsageFields(t *testing.T) {
 	}
 }
 
-func TestJSONBodyRedactsCompleteURLs(t *testing.T) {
-	input := `{"image_url":"https://cdn.example.test/private/result.png?signature=private#fragment","note":"fetch https://other.example.test/hidden/path.png?token=secret"}`
+func TestJSONBodySanitizesURLSecretsWhileKeepingEndpointAndPath(t *testing.T) {
+	input := `{"image_url":"https://cdn.example.test/private/result.png?exp=1700000000&signature=private#fragment","note":"fetch https://user:pass@other.example.test/path.png?token=secret"}`
 	body, state := JSONBody([]byte(input), false, "application/json")
-	if state != "complete" || strings.Count(body, "[redacted]") != 2 {
+	if state != "complete" {
 		t.Fatalf("redacted body = (%q, %q)", body, state)
 	}
-	for _, private := range []string{"https://", "cdn.example.test", "other.example.test", "/private/result.png", "/hidden/path.png", "signature=private", "token=secret", "fragment"} {
+	for _, want := range []string{
+		"https://cdn.example.test/private/result.png?exp=1700000000&signature=[redacted]",
+		"https://other.example.test/path.png?token=[redacted]",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("sanitized body missing %q: %s", want, body)
+		}
+	}
+	for _, private := range []string{"signature=private", "token=secret", "fragment", "user:pass"} {
 		if strings.Contains(body, private) {
-			t.Errorf("redacted body retained URL component %q: %s", private, body)
+			t.Errorf("sanitized body retained secret component %q: %s", private, body)
 		}
 	}
 }

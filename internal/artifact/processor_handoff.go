@@ -96,6 +96,10 @@ func (processor *Processor) processWithHandoff(
 		handoff = updated
 	}
 	if err := errors.Join(outputErrors...); err != nil {
+		var outErr *outputProcessingError
+		if errors.As(err, &outErr) {
+			return execution.CompletionProcessingResult{Plan: handoff.Plan}, fmt.Errorf("%w: %w", execution.ErrCompletionTransferIrrecoverable, err)
+		}
 		return execution.CompletionProcessingResult{}, err
 	}
 	begin, err := handoff.BeginResult()
@@ -232,6 +236,7 @@ func (processor *Processor) ensureHandoffOutput(
 	metadata, validationErr := processor.validateStored(ctx, handoff.Plan.Job.Request.Kind,
 		opened.mediaType, stored)
 	if validationErr != nil {
+		processor.cleanupStaging(ctx, StagedOutput{ObjectKey: stored.Key})
 		return CompletionHandoff{}, &outputProcessingError{cause: fmt.Errorf("validate staged provider output: %w", validationErr)}
 	}
 	evidence := StagedOutput{

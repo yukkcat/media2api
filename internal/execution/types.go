@@ -869,6 +869,7 @@ const (
 type CompletionTransferFailureCommit struct {
 	Plan                   Plan
 	OutputContractMismatch bool
+	Diagnostic             string
 	JobEventID             string
 	AttemptEventID         string
 	OutboxID               string

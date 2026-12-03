@@ -349,9 +349,11 @@ type UsageLogRecord struct {
 	UpstreamStatusCode *int
 	InputTokens        *string
 	OutputTokens       *string
-	ResponseFormat     string
-	DeliveryMode       string
-	ChannelID          *string
+	ResponseFormat         string
+	DeliveryMode           string
+	UpstreamDeliveryFormat string
+	StorageProfileName     string
+	ChannelID              *string
 	ChannelName        *string
 	ProviderProtocol   *string
 	UpstreamModelID    *string
@@ -429,9 +431,11 @@ type UsageLog struct {
 	UpstreamStatusCode *int
 	InputTokens        *string
 	OutputTokens       *string
-	ResponseFormat     string
-	DeliveryMode       string
-	ChannelID          *string
+	ResponseFormat         string
+	DeliveryMode           string
+	UpstreamDeliveryFormat string
+	StorageProfileName     string
+	ChannelID              *string
 	ChannelName        *string
 	ProviderProtocol   *string
 	UpstreamModelID    *string

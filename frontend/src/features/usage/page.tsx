@@ -4,7 +4,7 @@ import { Activity, Copy, Download, Eye, Filter, Image, Maximize2, RefreshCw, Tra
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useOperatorSession } from '@/app/session'
 import { Button, ConfirmDialog, ConnectionNotice, ConsolePage, EmptyState, ErrorState, Field, LoadingState, Modal, PageHeader, ResourceTable, ResourceTableHeader, SearchInput, Segmented, Select, TextInput, Toolbar } from '@/shared/ui'
-import { formatDuration, formatUsageDate, operationLabel, protocolLabel, readUsageFilterPage, readUsagePage, resolveUsageDelivery, statusDetailLabel, statusLabel, type UsageArtifact, type UsageDeliveryMode, type UsageJob } from '@/shared/domain/usage'
+import { formatDuration, formatUsageDate, operationLabel, protocolLabel, readUsageFilterPage, readUsagePage, resolveUsageDelivery, statusDetailLabel, statusLabel, usageDurationTone, type UsageArtifact, type UsageDeliveryMode, type UsageJob } from '@/shared/domain/usage'
 import './page.css'
 import { BulkActionBar, ResourceRowActions, TableCheckbox } from '@/shared/components/resource-actions'
 import { useResourceSelection } from '@/shared/use-resource-selection'
@@ -24,11 +24,11 @@ import { emptyPlaygroundDraft, playgroundDraftKey, rememberPlaygroundSelection, 
 const statusFilters = [{ value: 'all', label: '全部' }, { value: 'active', label: '进行中' }, { value: 'SUCCEEDED', label: '成功' }, { value: 'FAILED', label: '失败' }]
 const deliveryFilterOptions: { value: '' | UsageDeliveryMode; label: string }[] = [
   { value: '', label: '全部' },
-  { value: 'UPSTREAM_URL', label: '上游 URL（直通）' },
-  { value: 'LOCAL_URL', label: '本地 URL（平台托管）' },
-  { value: 'OBJECT_URL', label: '对象存储 URL（平台托管）' },
-  { value: 'BASE64_DIRECT', label: 'Base64（内联直通）' },
-  { value: 'BASE64_STORED', label: 'Base64（已保存副本）' },
+  { value: 'UPSTREAM_URL', label: 'URL 直通（上游链接）' },
+  { value: 'LOCAL_URL', label: '本地 URL（转存 / 托管）' },
+  { value: 'OBJECT_URL', label: '对象存储 URL（转存 / 托管）' },
+  { value: 'BASE64_DIRECT', label: 'Base64 直通（未落盘）' },
+  { value: 'BASE64_STORED', label: 'Base64（URL 转换 / 已存副本）' },
   { value: 'ARTIFACT', label: '异步任务产物' },
 ]
 const validDeliveryFilter = new Set<string>(deliveryFilterOptions.map(item => item.value).filter(Boolean))
@@ -255,8 +255,9 @@ function UsageRow({ item, showCompletedTime, artifactBasePath, selected, onSelec
     catch { notify({ message: '复制失败，请在请求详情中手动复制。', tone: 'error' }) }
   }
   const resultState = item.status === 'SUCCEEDED' ? 'success' : item.status === 'FAILED' ? 'failed' : isTerminal(item.status) ? 'warning' : 'running'
-  const stageDetail = !isTerminal(item.status) ? statusDetailLabel(item.status) : ''
+  const stageDetail = !isTerminal(item.status) ? statusDetailLabel(item.status, item.created_at) : ''
   const delivery = resolveUsageDelivery(item)
+  const durationTone = usageDurationTone(item.duration_ms)
   const outputCount = item.delivered_outputs ?? item.output_count
   const httpCodeClass = (code?: number) => code === undefined ? 'is-missing' : code >= 400 ? 'is-error' : code >= 300 ? 'is-warning' : 'is-ok'
   const hasTokens = item.input_tokens !== undefined || item.output_tokens !== undefined
@@ -268,16 +269,14 @@ function UsageRow({ item, showCompletedTime, artifactBasePath, selected, onSelec
     <td className="m2-usage-result-cell" data-label="状态 / HTTP"><div className="m2-usage-status-row"><span className={`m2-usage-result-status is-${resultState}`}><i aria-hidden="true" />{statusLabel(item.status)}</span>{stageDetail && stageDetail !== '处理中' && <span className="m2-usage-stage-chip">{stageDetail}</span>}</div><div className="m2-usage-http-codes" aria-label="HTTP 状态码"><span className={httpCodeClass(item.client_status_code)}><small>下游</small><b>{item.client_status_code ?? '—'}</b></span><span aria-hidden="true">/</span><span className={httpCodeClass(item.upstream_status_code)}><small>上游</small><b>{item.upstream_status_code ?? '—'}</b></span></div></td>
     <td className="m2-usage-metrics-cell" data-label="耗时 / 交付" title={`下游格式偏好：${responseFormatLabel(item.response_format)}；${outputStorageLabel(item)}`}>
       <div className="m2-usage-metrics">
-        <strong className="m2-usage-duration">{formatDuration(item.duration_ms)}</strong>
+        <strong className={`m2-usage-duration is-${durationTone}`}>{formatDuration(item.duration_ms)}</strong>
         <span className="m2-usage-output-count">{outputCount}/{item.expected_outputs} 张</span>
         {delivery && <span className={`m2-usage-delivery-badge is-${delivery.tone}`} title={delivery.detail}>{delivery.shortLabel}</span>}
       </div>
-      <div className={`m2-usage-token-line${hasTokens ? '' : ' is-empty'}`}>
+      <div className={`m2-usage-token-line${hasTokens ? '' : ' is-empty'}`} title={hasTokens ? `输入 Token ${formatTokenCount(item.input_tokens)} / 输出 Token ${formatTokenCount(item.output_tokens)}` : undefined}>
         {hasTokens ? <>
-          <span>入 <b>{formatTokenCount(item.input_tokens)}</b></span>
-          <span aria-hidden="true">/</span>
-          <span>出 <b>{formatTokenCount(item.output_tokens)}</b></span>
-          <small>tok</small>
+          <span className="m2-usage-token-pair is-in"><i aria-hidden="true">↑</i><b>{formatTokenCount(item.input_tokens)}</b></span>
+          <span className="m2-usage-token-pair is-out"><i aria-hidden="true">↓</i><b>{formatTokenCount(item.output_tokens)}</b></span>
         </> : <span>Token —</span>}
       </div>
     </td>
