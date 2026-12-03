@@ -2800,8 +2800,15 @@ export interface components {
             /** Format: date-time */
             terminal_at?: string | null;
             expected_outputs: number;
-            /** @description Includes managed outputs and external image links delivered by the job. */
+            /** @description Includes available managed outputs and external image links retained for the job. */
             artifact_count: number;
+            /** @description Total outputs delivered by a succeeded Job */
+            delivered_outputs?: number;
+            /**
+             * @description Actual downstream delivery and storage mode for a succeeded Job.
+             * @enum {string}
+             */
+            delivery_mode?: "UPSTREAM_URL" | "LOCAL_URL" | "OBJECT_URL" | "BASE64_DIRECT" | "BASE64_STORED" | "ARTIFACT";
             /** @description HTTP status returned to the client on the latest recorded request for this Job. */
             client_status_code?: number | null;
             /** @description HTTP status returned by the latest recorded provider request for this Job. */
@@ -4672,6 +4679,10 @@ export interface operations {
                 /** @description Filter matching channel attempts by terminal outcome; from/to then apply to attempt completion time. */
                 channel_outcome?: "success" | "failure";
                 client_key_id?: components["schemas"]["ClientKeyID"];
+                /** @description Filter succeeded Jobs by resolved downstream delivery mode. */
+                delivery_mode?: "UPSTREAM_URL" | "LOCAL_URL" | "OBJECT_URL" | "BASE64_DIRECT" | "BASE64_STORED" | "ARTIFACT";
+                /** @description Timestamp column matched by from/to when channel_outcome is unset. */
+                time_field?: "created_at" | "terminal_at";
                 from?: string;
                 to?: string;
                 /** @description Include bounded output image metadata for each Job. Used by the Media Center to avoid one detail request per card. */

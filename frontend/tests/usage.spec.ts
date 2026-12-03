@@ -77,7 +77,7 @@ async function expectSameFrame(page: Page, before: { x: number; y: number; width
   for (const field of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(before[field] - after[field])).toBeLessThanOrEqual(1)
 }
 
-test('使用日志对齐 HTTP 状态与 Token 数值，并将交付策略收进提示', async ({ page }) => {
+test('使用日志对齐 HTTP 状态与 Token 数值，并明确展示交付方式徽章', async ({ page }) => {
   await prepare(page, 1, true)
   const row = page.locator('.m2-usage-row').first()
   await expect(row.locator('.m2-usage-result-cell')).toContainText('成功')
@@ -87,7 +87,7 @@ test('使用日志对齐 HTTP 状态与 Token 数值，并将交付策略收进�
   await expect(row.locator('.m2-usage-http-codes span').nth(2).locator('b')).toHaveText('200')
   await expect(row.locator('.m2-usage-token-grid dd')).toHaveText(['1,234', '56'])
   await expect(row.locator('.m2-usage-metrics-cell')).toHaveAttribute('title', /下游格式偏好：URL；对象存储保存/)
-  await expect(row.locator('.m2-usage-delivery-summary')).toHaveCount(0)
+  await expect(row.locator('.m2-usage-delivery-badge')).toHaveText('对象存储 URL')
 })
 
 test('使用日志列表和请求详情统一显示协议名称', async ({ page }) => {

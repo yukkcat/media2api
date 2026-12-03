@@ -155,6 +155,11 @@ func toUsageLogPage(source controlplane.Page[controlplane.UsageLog]) generated.U
 			values := toUsageArtifacts(item.Artifacts)
 			artifacts = &values
 		}
+		var deliveryMode *generated.UsageLogDeliveryMode
+		if item.DeliveryMode != "" {
+			value := generated.UsageLogDeliveryMode(item.DeliveryMode)
+			deliveryMode = &value
+		}
 		data = append(data, generated.UsageLog{
 			Id: item.ID, TenantId: item.TenantID, ClientKeyId: item.ClientKeyID,
 			ClientKeyPrefix: item.ClientKeyPrefix, PublicModelId: item.PublicModelID,
@@ -162,7 +167,8 @@ func toUsageLogPage(source controlplane.Page[controlplane.UsageLog]) generated.U
 			MediaKind: item.MediaKind, Operation: item.Operation,
 			Status: item.Status, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt,
 			TerminalAt: item.TerminalAt, ExpectedOutputs: item.ExpectedOutputs,
-			ArtifactCount: item.ArtifactCount, ClientStatusCode: item.ClientStatusCode,
+			ArtifactCount: item.ArtifactCount, DeliveredOutputs: item.DeliveredOutputs, DeliveryMode: deliveryMode,
+			ClientStatusCode:   item.ClientStatusCode,
 			UpstreamStatusCode: item.UpstreamStatusCode, InputTokens: item.InputTokens,
 			OutputTokens: item.OutputTokens, ResponseFormat: optionalString(item.ResponseFormat), ChannelId: item.ChannelID,
 			ChannelName: item.ChannelName, ProviderProtocol: item.ProviderProtocol,

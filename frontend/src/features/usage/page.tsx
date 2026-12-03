@@ -4,7 +4,7 @@ import { Activity, Copy, Download, Eye, Filter, Image, Maximize2, RefreshCw, Tra
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useOperatorSession } from '@/app/session'
 import { Button, ConfirmDialog, ConnectionNotice, ConsolePage, EmptyState, ErrorState, Field, LoadingState, Modal, PageHeader, ResourceTable, ResourceTableHeader, SearchInput, Segmented, Select, TextInput, Toolbar } from '@/shared/ui'
-import { formatDuration, formatUsageDate, operationLabel, protocolLabel, readUsageFilterPage, readUsagePage, statusLabel, type UsageArtifact, type UsageJob } from '@/shared/domain/usage'
+import { formatDuration, formatUsageDate, operationLabel, protocolLabel, readUsageFilterPage, readUsagePage, resolveUsageDelivery, statusDetailLabel, statusLabel, type UsageArtifact, type UsageDeliveryMode, type UsageJob } from '@/shared/domain/usage'
 import './page.css'
 import { BulkActionBar, ResourceRowActions, TableCheckbox } from '@/shared/components/resource-actions'
 import { useResourceSelection } from '@/shared/use-resource-selection'
@@ -20,14 +20,39 @@ import { useUsageDetail } from '@/shared/use-usage-detail'
 import { readCursorPageTarget } from '@/shared/cursor-pagination'
 import { OutputStorageDetails } from '@/shared/components/output-storage-details'
 import { useArtifactPreview } from '@/shared/use-artifact-preview'
+import { emptyPlaygroundDraft, playgroundDraftKey, rememberPlaygroundSelection, writePlaygroundDraft } from '@/features/playground/draft'
 
 const statusFilters = [{ value: 'all', label: '全部' }, { value: 'active', label: '进行中' }, { value: 'SUCCEEDED', label: '成功' }, { value: 'FAILED', label: '失败' }]
-const emptyFilters = { model: '', channel_id: '', client_key_id: '', from: '', to: '', channel_outcome: '' }
+const deliveryFilterOptions: { value: '' | UsageDeliveryMode; label: string }[] = [
+  { value: '', label: '全部' },
+  { value: 'UPSTREAM_URL', label: '上游 URL（直通）' },
+  { value: 'LOCAL_URL', label: '本地 URL（平台托管）' },
+  { value: 'OBJECT_URL', label: '对象存储 URL（平台托管）' },
+  { value: 'BASE64_DIRECT', label: 'Base64（内联直通）' },
+  { value: 'BASE64_STORED', label: 'Base64（已保存副本）' },
+  { value: 'ARTIFACT', label: '异步任务产物' },
+]
+const validDeliveryFilter = new Set<string>(deliveryFilterOptions.map(item => item.value).filter(Boolean))
+const emptyFilters = { model: '', channel_id: '', client_key_id: '', delivery_mode: '', time_field: '', from: '', to: '', channel_outcome: '' }
 const emptyUsagePages: ReturnType<typeof readUsagePage>[] = []
+function locationStatus(search: string): string {
+  const value = new URLSearchParams(search).get('status') || ''
+  return statusFilters.some(option => option.value === value) ? value : 'all'
+}
 function locationFilters(search: string): Filters {
   const params = new URLSearchParams(search), channel = params.get('channel_id') || '', outcome = params.get('channel_outcome') || ''
+  const delivery = params.get('delivery_mode') || '', timeField = params.get('time_field') || ''
   const date = (key: string) => { const value = params.get(key) || ''; return Number.isFinite(Date.parse(value)) ? value : '' }
-  return { ...emptyFilters, model: params.get('model') || '', channel_id: /^chn_[0-9A-HJKMNP-TV-Z]{26}$/.test(channel) ? channel : '', channel_outcome: channel && ['success', 'failure'].includes(outcome) ? outcome : '', from: date('from'), to: date('to') }
+  return {
+    ...emptyFilters,
+    model: params.get('model') || '',
+    channel_id: /^chn_[0-9A-HJKMNP-TV-Z]{26}$/.test(channel) ? channel : '',
+    channel_outcome: channel && ['success', 'failure'].includes(outcome) ? outcome : '',
+    delivery_mode: validDeliveryFilter.has(delivery) ? delivery : '',
+    time_field: timeField === 'terminal_at' ? 'terminal_at' : '',
+    from: date('from'),
+    to: date('to'),
+  }
 }
 function localDateInput(value: string) { if (!value) return ''; const date = new Date(value); if (!Number.isFinite(date.valueOf())) return ''; return new Date(date.valueOf() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 23) }
 type Filters = typeof emptyFilters
@@ -66,7 +91,7 @@ function ConnectedUsage() {
   const tenantID = tenant!.id
   const queryClient = useQueryClient()
   const [search, setSearch] = useState(''), [debouncedSearch, setDebouncedSearch] = useState('')
-  const [status, setStatus] = useState('all'), [filters, setFilters] = useState<Filters>(() => locationFilters(location.search))
+  const [status, setStatus] = useState(() => locationStatus(location.search)), [filters, setFilters] = useState<Filters>(() => locationFilters(location.search))
   const [selected, setSelected] = useState<string | null>(null), [filtersOpen, setFiltersOpen] = useState(false)
   const [pageIndex, setPageIndex] = useState(0), [pageSize, setPageSize] = useState(50)
   const [jumpPageInput, setJumpPageInput] = useState('1'), [pageJumpStatus, setPageJumpStatus] = useState('')
@@ -80,6 +105,7 @@ function ConnectedUsage() {
   })
   useEffect(() => {
     setFilters(locationFilters(location.search))
+    if (new URLSearchParams(location.search).has('status')) setStatus(locationStatus(location.search))
     const value = new URLSearchParams(location.search).get('job')
     setSelected(value && /^job_[0-9A-HJKMNP-TV-Z]{26}$/.test(value) ? value : null)
   }, [location.search])
@@ -169,6 +195,7 @@ function ConnectedUsage() {
     <ResourceDirectory className="m2-usage-directory m2-resource-directory-viewport" label="使用日志管理" footerClassName="m2-resource-footer" footer={paginationFooter}>
     <Toolbar className="m2-resource-filter-row"><div className="m2-toolbar-left m2-resource-filter-controls"><SearchInput value={search} onChange={value => { selection.clear(); setSearch(value) }} label="搜索使用日志" placeholder="搜索 Job、请求 ID、模型或渠道" /><Segmented value={status} onChange={value => { selection.clear(); setStatus(value) }} options={statusFilters} ariaLabel="使用日志状态" /></div><div className="m2-toolbar-right"><Button variant="quiet" size="sm" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}><Filter size={14} />筛选{activeFilterCount ? ` (${activeFilterCount})` : ''}</Button></div></Toolbar>
     {filters.channel_outcome && <p className="m2-support-note">按渠道{filters.channel_outcome === 'success' ? '成功' : '失败'}调用筛选。一条请求可能包含多次渠道调用，详情中可查看各次结果。</p>}
+    {!filters.channel_outcome && filters.time_field === 'terminal_at' && <p className="m2-support-note">当前按任务完成时间筛选，与概览和模型监控的统计窗口口径一致。</p>}
     <div className="m2-resource-results" ref={resultsRef}>
     {query.isPending ? <LoadingState label="正在读取使用日志…" /> : query.error && !query.data ? <ErrorState message={query.error.message || '读取使用日志失败。'} onRetry={() => void query.refetch()} /> : <>
       {query.error && <ErrorState compact message={query.isFetchNextPageError ? '读取更多日志失败，已加载的数据仍保留。' : '刷新日志失败，仍显示上次读取的数据。'} onRetry={() => query.isFetchNextPageError ? void query.fetchNextPage() : void refresh()} />}
@@ -178,7 +205,7 @@ function ConnectedUsage() {
       <ResourceTable label="使用日志列表" className="m2-usage-table m2-resource-directory-table">
         <colgroup><col className="m2-usage-select-col" /><col className="m2-usage-time-col" /><col className="m2-usage-model-col" /><col className="m2-usage-route-col" /><col className="m2-usage-result-col" /><col className="m2-usage-metrics-col" /><col className="m2-usage-preview-col" /><col className="m2-usage-actions-col" /></colgroup>
         <ResourceTableHeader cells={[{ key: 'select', className: 'm2-resource-select-cell', label: <TableCheckbox label="选择本页记录" checked={selection.all} indeterminate={selection.some} onChange={selection.toggleVisible} disabled={destructiveDisabled} /> }, { key: 'time', label: '时间 / Job ID' }, { key: 'model', label: '模型 / 下游协议' }, { key: 'route', label: '渠道 / 上游模型' }, { key: 'result', className: 'm2-usage-result-col', label: '结果 / HTTP' }, { key: 'metrics', label: '耗时 / 结果' }, { key: 'preview', className: 'm2-usage-preview-col', label: '图片' }, { key: 'actions', className: 'm2-resource-actions-cell', label: '操作' }]} />
-        <tbody>{entries.map(item => <UsageRow key={item.id} item={item} artifactBasePath={`${base}/${item.id}`} selected={selection.selectedIDs.has(item.id)} onSelect={checked => selection.toggle(item.id, checked)} onOpen={() => setSelected(item.id)} onRemove={() => setHideRequest([item.id])} disabled={destructiveDisabled} />)}</tbody>
+        <tbody>{entries.map(item => <UsageRow key={item.id} item={item} showCompletedTime={filters.time_field === 'terminal_at'} artifactBasePath={`${base}/${item.id}`} selected={selection.selectedIDs.has(item.id)} onSelect={checked => selection.toggle(item.id, checked)} onOpen={() => setSelected(item.id)} onRemove={() => setHideRequest([item.id])} disabled={destructiveDisabled} />)}</tbody>
       </ResourceTable>
       </>}
     </>}
@@ -203,7 +230,9 @@ function UsageFilters({ initial, onApply }: { initial: Filters; onApply: (filter
     <CatalogFilter resource="public-models" label="模型" value={draft.model} onChange={value => set('model', value)} />
     <CatalogFilter resource="channels" label="渠道" value={draft.channel_id} onChange={value => set('channel_id', value)} />
     <CatalogFilter resource="client-keys" label="接入 Key" value={draft.client_key_id} onChange={value => set('client_key_id', value)} />
+    <Field label="交付方式"><Select aria-label="交付方式筛选" value={draft.delivery_mode} onValueChange={value => set('delivery_mode', value)} options={deliveryFilterOptions} /></Field>
     {draft.channel_id && <Field label="渠道调用结果"><Select aria-label="渠道调用结果" value={draft.channel_outcome} onValueChange={value => set('channel_outcome', value)} options={[{ value: '', label: '全部' }, { value: 'success', label: '成功' }, { value: 'failure', label: '失败' }]} /></Field>}
+    <Field label="时间基准"><Select aria-label="时间基准筛选" value={draft.time_field || 'created_at'} onValueChange={value => set('time_field', value === 'created_at' ? '' : value)} options={[{ value: 'created_at', label: '按接收时间（默认）' }, { value: 'terminal_at', label: '按完成时间（对齐统计）' }]} /></Field>
     <Field label="开始时间"><TextInput type="datetime-local" aria-label="开始时间" step="0.001" value={localDateInput(draft.from)} onChange={event => set('from', event.target.value)} /></Field>
     <Field label="结束时间" error={invalidTime ? '结束时间须晚于开始时间' : undefined}><TextInput type="datetime-local" aria-label="结束时间" aria-invalid={invalidTime || undefined} step="0.001" value={localDateInput(draft.to)} onChange={event => set('to', event.target.value)} /></Field>
     <div className="m2-usage-filter-actions"><Button size="sm" type="submit" disabled={invalidTime}>应用筛选</Button><Button size="sm" variant="quiet" type="button" onClick={() => { setDraft(emptyFilters); onApply(emptyFilters) }}>重置筛选</Button></div>
@@ -224,21 +253,24 @@ function CatalogFilter({ resource, label, value, onChange }: { resource: 'channe
   </Field>
 }
 
-function UsageRow({ item, artifactBasePath, selected, onSelect, onOpen, onRemove, disabled }: { item: UsageJob; artifactBasePath: string; selected: boolean; onSelect: (checked: boolean) => void; onOpen: () => void; onRemove: () => void; disabled: boolean }) {
+function UsageRow({ item, showCompletedTime, artifactBasePath, selected, onSelect, onOpen, onRemove, disabled }: { item: UsageJob; showCompletedTime?: boolean; artifactBasePath: string; selected: boolean; onSelect: (checked: boolean) => void; onOpen: () => void; onRemove: () => void; disabled: boolean }) {
   const notify = useToast()
   async function copyID(value: string) {
     try { await navigator.clipboard.writeText(value); notify({ message: '已复制', tone: 'success' }) }
     catch { notify({ message: '复制失败，请在请求详情中手动复制。', tone: 'error' }) }
   }
   const resultState = item.status === 'SUCCEEDED' ? 'success' : item.status === 'FAILED' ? 'failed' : isTerminal(item.status) ? 'warning' : 'running'
+  const stageDetail = !isTerminal(item.status) ? statusDetailLabel(item.status) : ''
+  const delivery = resolveUsageDelivery(item)
+  const outputCount = item.delivered_outputs ?? item.output_count
   const httpCodeClass = (code?: number) => code === undefined ? 'is-missing' : code >= 400 ? 'is-error' : code >= 300 ? 'is-warning' : 'is-ok'
   return <tr className={`m2-usage-row${selected ? ' is-selected' : ''}`}>
     <td className="m2-resource-select-cell" data-label="选择"><TableCheckbox label={`选择日志 ${item.id}`} checked={selected} onChange={onSelect} disabled={disabled} /></td>
-    <td className="m2-usage-time-cell" data-label="时间 / Job ID"><div className="m2-usage-time-group"><button type="button" className="m2-usage-time" onClick={onOpen}>{formatUsageDate(item.created_at)}</button><UsageCellText value={item.id} shortValue={`Job ${item.id.slice(-6)}`} className="m2-usage-job-id" /></div></td>
+    <td className="m2-usage-time-cell" data-label="时间 / Job ID"><div className="m2-usage-time-group"><button type="button" className="m2-usage-time" onClick={onOpen}>{formatUsageDate(item.created_at)}</button>{showCompletedTime && item.completed_at && <small className="m2-usage-completed-at">完成 {formatUsageDate(item.completed_at)}</small>}<UsageCellText value={item.id} shortValue={`Job ${item.id.slice(-6)}`} className="m2-usage-job-id" /></div></td>
     <td data-label="模型 / 下游协议"><div className="m2-usage-model"><UsageCellText value={item.model} strong /><div className="m2-usage-model-meta"><span><ProtocolIcon protocol={item.downstream_protocol} size={14} />{protocolLabel(item.downstream_protocol)}</span><span aria-hidden="true">·</span><small>{operationLabel(item.operation)}</small></div></div></td>
     <td className="m2-usage-route-cell" data-label="渠道 / 上游模型"><div className="m2-usage-route"><UsageCellText value={item.channel_name || '—'} strong /><UsageCellText value={item.upstream_model || '尚未调用渠道'} /></div></td>
-    <td className="m2-usage-result-cell" data-label="结果 / HTTP" title="下游状态是本平台返回给客户端的状态；上游状态是供应商返回的最近一次状态，异步任务可能显示最后一次轮询。"><span className={`m2-usage-result-status is-${resultState}`}><i aria-hidden="true" />{statusLabel(item.status)}</span><div className="m2-usage-http-codes" aria-label="HTTP 状态码"><span className={httpCodeClass(item.client_status_code)}><small>下游</small><b>{item.client_status_code ?? '—'}</b></span><span aria-hidden="true">·</span><span className={httpCodeClass(item.upstream_status_code)}><small>上游</small><b>{item.upstream_status_code ?? '—'}</b></span></div></td>
-    <td className="m2-usage-metrics-cell" data-label="耗时 / 结果" title={`下游格式偏好：${responseFormatLabel(item.response_format)}；${outputStorageLabel(item)}。自定义协议可能自行决定实际响应形式。`}><div className="m2-usage-metrics"><span>{formatDuration(item.duration_ms)}</span><span aria-hidden="true">·</span><span>输出 {item.output_count} / {item.expected_outputs}</span></div><div className="m2-usage-token-line" title={item.input_tokens === undefined && item.output_tokens === undefined ? '上游未提供 Token 用量' : undefined}><span className="m2-usage-token-caption">Token</span>{item.input_tokens === undefined && item.output_tokens === undefined ? <small className="m2-usage-token-missing">未提供</small> : <dl className="m2-usage-token-grid" aria-label="Token 用量"><div><dt>输入</dt><dd className={item.input_tokens === undefined ? 'is-missing' : undefined}>{formatTokenCount(item.input_tokens)}</dd></div><div><dt>输出</dt><dd className={item.output_tokens === undefined ? 'is-missing' : undefined}>{formatTokenCount(item.output_tokens)}</dd></div></dl>}</div></td>
+    <td className="m2-usage-result-cell" data-label="结果 / HTTP" title="下游状态是本平台返回给客户端的状态；上游状态是供应商返回的最近一次状态，异步任务可能显示最后一次轮询。"><div className="m2-usage-status-row"><span className={`m2-usage-result-status is-${resultState}`}><i aria-hidden="true" />{statusLabel(item.status)}</span>{stageDetail && stageDetail !== '处理中' && <span className="m2-usage-stage-chip">{stageDetail}</span>}</div><div className="m2-usage-http-codes" aria-label="HTTP 状态码"><span className={httpCodeClass(item.client_status_code)}><small>下游</small><b>{item.client_status_code ?? '—'}</b></span><span aria-hidden="true">·</span><span className={httpCodeClass(item.upstream_status_code)}><small>上游</small><b>{item.upstream_status_code ?? '—'}</b></span></div></td>
+    <td className="m2-usage-metrics-cell" data-label="耗时 / 结果" title={`下游格式偏好：${responseFormatLabel(item.response_format)}；${outputStorageLabel(item)}。自定义协议可能自行决定实际响应形式。`}><div className="m2-usage-metrics"><span>{formatDuration(item.duration_ms)}</span><span aria-hidden="true">·</span><span>输出 {outputCount} / {item.expected_outputs}</span></div>{delivery && <div className="m2-usage-delivery-row"><span className={`m2-usage-delivery-badge is-${delivery.tone}`} title={delivery.detail}>{delivery.shortLabel}</span></div>}<div className="m2-usage-token-line" title={item.input_tokens === undefined && item.output_tokens === undefined ? '上游未提供 Token 用量' : undefined}><span className="m2-usage-token-caption">Token</span>{item.input_tokens === undefined && item.output_tokens === undefined ? <small className="m2-usage-token-missing">未提供</small> : <dl className="m2-usage-token-grid" aria-label="Token 用量"><div><dt>输入</dt><dd className={item.input_tokens === undefined ? 'is-missing' : undefined}>{formatTokenCount(item.input_tokens)}</dd></div><div><dt>输出</dt><dd className={item.output_tokens === undefined ? 'is-missing' : undefined}>{formatTokenCount(item.output_tokens)}</dd></div></dl>}</div></td>
     <td className="m2-usage-preview-cell" data-label="图片"><UsageArtifactStrip item={item} artifactBasePath={artifactBasePath} onOpen={onOpen} /></td>
     <td className="m2-resource-actions-cell" data-label="操作"><ResourceRowActions label={item.model} disabled={disabled} primaryAction={{ label: `查看请求 ${item.id}`, icon: <Eye size={15} />, onSelect: onOpen }} actions={[
       { key: 'job-id', label: '复制 Job ID', icon: <Copy size={15} />, onSelect: () => void copyID(item.id) },
@@ -278,13 +310,34 @@ function UsageArtifactThumbnail({ artifact, index, basePath, onOpen }: { artifac
 
 function UsageDetail({ jobID, onClose }: { jobID: string; onClose: () => void }) {
   const { tenant } = useOperatorSession()
+  const navigate = useNavigate()
+  const notify = useToast()
   const query = useUsageDetail(jobID)
   const detail = query.data
+  async function copyText(value: string) {
+    try { await navigator.clipboard.writeText(value); notify({ message: '已复制提示词', tone: 'success' }) }
+    catch { notify({ message: '复制失败，请手动选中文本复制。', tone: 'error' }) }
+  }
+  function openInPlayground() {
+    if (!detail || !tenant) return
+    const { job, prompt } = detail
+    rememberPlaygroundSelection(tenant.id, job.client_key_id)
+    writePlaygroundDraft(playgroundDraftKey(tenant.id, job.client_key_id), {
+      ...emptyPlaygroundDraft(true),
+      protocol: job.downstream_protocol === 'CUSTOM_CLIENT' || job.downstream_protocol === 'CUSTOM' ? '' : job.downstream_protocol,
+      model: job.model,
+      channelID: job.channel_id ?? '',
+      prompt: prompt || '',
+      count: String(job.expected_outputs || 1),
+      delivery: job.response_format === 'BASE64' ? 'base64' : job.response_format === 'ARTIFACT' ? 'metadata' : 'url',
+    })
+    navigate('/playground')
+  }
   return <Modal open title="请求详情" description="按请求、渠道调用和输出结果查看执行记录。" onClose={onClose} width="1200px" className="m2-detail-workspace-dialog">
     <DetailRecordToolbar refreshing={query.isFetching} onRefresh={() => void query.refetch()} />
     {detail ? <>
       {query.error && <div className="m2-usage-refresh-error" role="alert"><span>更新详情失败，保留上次读取的内容。</span><Button size="sm" variant="quiet" onClick={() => void query.refetch()}>重试更新</Button></div>}
-      <UsageDetailContent key={jobID} detail={detail} artifacts={detail.artifacts.length === 0 ? <p className="m2-usage-note">暂无输出文件。</p> : <div className="m2-usage-artifacts">{detail.artifacts.map((artifact, index) => <ArtifactPreview key={artifact.id} artifact={artifact} index={index} basePath={`/operator/v1/tenants/${tenant!.id}/jobs/${jobID}`} />)}</div>} />
+      <UsageDetailContent key={jobID} detail={detail} onOpenInPlayground={openInPlayground} onCopy={value => void copyText(value)} artifacts={detail.artifacts.length === 0 ? <p className="m2-usage-note">暂无输出文件。</p> : <div className="m2-usage-artifacts">{detail.artifacts.map((artifact, index) => <ArtifactPreview key={artifact.id} artifact={artifact} index={index} basePath={`/operator/v1/tenants/${tenant!.id}/jobs/${jobID}`} />)}</div>} />
     </> : query.isPending ? <LoadingState label="正在读取请求详情…" /> : <ErrorState message={query.error instanceof Error ? query.error.message : '读取详情失败。'} onRetry={() => void query.refetch()} />}
   </Modal>
 }

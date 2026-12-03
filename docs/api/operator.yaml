@@ -1249,6 +1249,8 @@ paths:
         - {name: channel_id, in: query, schema: {$ref: '#/components/schemas/ChannelID'}}
         - {name: channel_outcome, in: query, description: 'Filter matching channel attempts by terminal outcome; from/to then apply to attempt completion time.', schema: {type: string, enum: [success, failure]}}
         - {name: client_key_id, in: query, schema: {$ref: '#/components/schemas/ClientKeyID'}}
+        - {name: delivery_mode, in: query, description: 'Filter succeeded Jobs by resolved downstream delivery mode.', schema: {type: string, enum: [UPSTREAM_URL, LOCAL_URL, OBJECT_URL, BASE64_DIRECT, BASE64_STORED, ARTIFACT]}}
+        - {name: time_field, in: query, description: 'Timestamp column matched by from/to when channel_outcome is unset.', schema: {type: string, enum: [created_at, terminal_at], default: created_at}}
         - {name: from, in: query, schema: {type: string, format: date-time}}
         - {name: to, in: query, schema: {type: string, format: date-time}}
         - name: include_artifacts
@@ -3834,7 +3836,9 @@ components:
         updated_at: {type: string, format: date-time}
         terminal_at: {type: string, format: date-time, nullable: true}
         expected_outputs: {type: integer, minimum: 1}
-        artifact_count: {type: integer, minimum: 0, description: Includes managed outputs and external image links delivered by the job.}
+        artifact_count: {type: integer, minimum: 0, description: Includes available managed outputs and external image links retained for the job.}
+        delivered_outputs: {type: integer, minimum: 0, description: Total outputs delivered by a succeeded Job, including unpersisted passthrough URL or Base64 outputs.}
+        delivery_mode: {type: string, enum: [UPSTREAM_URL, LOCAL_URL, OBJECT_URL, BASE64_DIRECT, BASE64_STORED, ARTIFACT], description: Actual downstream delivery and storage mode for a succeeded Job.}
         client_status_code: {type: integer, minimum: 100, maximum: 599, nullable: true, description: HTTP status returned to the client on the latest recorded request for this Job.}
         upstream_status_code: {type: integer, minimum: 100, maximum: 599, nullable: true, description: HTTP status returned by the latest recorded provider request for this Job.}
         input_tokens: {type: string, pattern: '^[0-9]+$', description: Sum of provider-reported input tokens across recorded attempts; omitted when providers did not report usage.}

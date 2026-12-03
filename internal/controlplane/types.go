@@ -344,11 +344,13 @@ type UsageLogRecord struct {
 	TerminalAt         *time.Time
 	ExpectedOutputs    int
 	ArtifactCount      int
+	DeliveredOutputs   *int
 	ClientStatusCode   *int
 	UpstreamStatusCode *int
 	InputTokens        *string
 	OutputTokens       *string
 	ResponseFormat     string
+	DeliveryMode       string
 	ChannelID          *string
 	ChannelName        *string
 	ProviderProtocol   *string
@@ -422,11 +424,13 @@ type UsageLog struct {
 	TerminalAt         *time.Time
 	ExpectedOutputs    int
 	ArtifactCount      int
+	DeliveredOutputs   *int
 	ClientStatusCode   *int
 	UpstreamStatusCode *int
 	InputTokens        *string
 	OutputTokens       *string
 	ResponseFormat     string
+	DeliveryMode       string
 	ChannelID          *string
 	ChannelName        *string
 	ProviderProtocol   *string

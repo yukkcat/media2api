@@ -502,6 +502,7 @@ SELECT
             ELSE 'ARTIFACT'
         END
     END::text AS response_format,
+    delivery.mode::text AS delivery_mode,
     COALESCE(latest.channel_id, '')::text AS channel_id,
     channel.name AS channel_name,
     COALESCE(latest.protocol, '')::text AS provider_protocol,
@@ -513,12 +514,75 @@ LEFT JOIN public_models AS model
   ON model.tenant_id = job.tenant_id AND model.id = job.public_model_id
 LEFT JOIN LATERAL (
     SELECT attempt.channel_id, attempt.protocol, attempt.upstream_model_id,
-           attempt.processing_policy_snapshot #>> '{media,delivery}' AS resolved_delivery
+           attempt.processing_policy_snapshot #>> '{media,delivery}' AS resolved_delivery,
+           attempt.completion AS completion
     FROM attempts AS attempt
     WHERE attempt.tenant_id = job.tenant_id AND attempt.job_id = job.id
     ORDER BY attempt.sequence DESC
     LIMIT 1
 ) AS latest ON TRUE
+CROSS JOIN LATERAL (
+    SELECT CASE
+        WHEN job.status <> 'SUCCEEDED' THEN ''
+        ELSE (
+            SELECT CASE
+                WHEN fmt.val = 'BASE64' OR (
+                    fmt.val = 'AUTO' AND (
+                        job.client_protocol IN ('GEMINI', 'IMAGEN') OR EXISTS (
+                            SELECT 1 FROM operator_usage_http_exchanges AS ex
+                            WHERE ex.tenant_id = job.tenant_id AND ex.job_id = job.id
+                              AND strpos(ex.response_body, '[image data omitted]') > 0
+                        )
+                    )
+                ) THEN
+                    CASE WHEN storage_facts.has_object OR storage_facts.has_local THEN 'BASE64_STORED' ELSE 'BASE64_DIRECT' END
+                WHEN fmt.val = 'ARTIFACT' THEN
+                    CASE
+                        WHEN storage_facts.has_object THEN 'OBJECT_URL'
+                        WHEN storage_facts.has_local THEN 'LOCAL_URL'
+                        WHEN storage_facts.has_external_link THEN 'UPSTREAM_URL'
+                        ELSE 'ARTIFACT'
+                    END
+                ELSE
+                    CASE
+                        WHEN storage_facts.has_object THEN 'OBJECT_URL'
+                        WHEN storage_facts.has_local THEN 'LOCAL_URL'
+                        ELSE 'UPSTREAM_URL'
+                    END
+            END
+            FROM (
+                SELECT CASE latest.resolved_delivery
+                    WHEN 'FORCE_URL' THEN 'URL'
+                    WHEN 'FORCE_BASE64' THEN 'BASE64'
+                    ELSE CASE job.delivery
+                        WHEN 'url' THEN 'URL'
+                        WHEN 'base64' THEN 'BASE64'
+                        WHEN 'auto' THEN 'AUTO'
+                        ELSE 'ARTIFACT'
+                    END
+                END AS val
+            ) AS fmt, (
+                SELECT
+                    EXISTS (
+                        SELECT 1 FROM artifacts AS a
+                        WHERE a.tenant_id = job.tenant_id AND a.job_id = job.id
+                          AND a.kind = 'OUTPUT' AND a.content_status = 'AVAILABLE'
+                          AND a.store IS NOT NULL AND a.store <> 'local'
+                    ) AS has_object,
+                    EXISTS (
+                        SELECT 1 FROM artifacts AS a
+                        WHERE a.tenant_id = job.tenant_id AND a.job_id = job.id
+                          AND a.kind = 'OUTPUT' AND a.content_status = 'AVAILABLE'
+                          AND a.store = 'local'
+                    ) AS has_local,
+                    EXISTS (
+                        SELECT 1 FROM public_image_links AS l
+                        WHERE l.tenant_id = job.tenant_id AND l.job_id = job.id
+                    ) AS has_external_link
+            ) AS storage_facts
+        )
+    END AS mode
+) AS delivery
 LEFT JOIN channels AS channel
   ON channel.tenant_id = job.tenant_id AND channel.id = latest.channel_id
 WHERE job.tenant_id = sqlc.arg(tenant_id)
@@ -537,6 +601,7 @@ WHERE job.tenant_id = sqlc.arg(tenant_id)
         AND (retained_image.expires_at IS NULL OR retained_image.expires_at > statement_timestamp())
   )))
   AND (cardinality(sqlc.arg(statuses)::text[]) = 0 OR job.status = ANY(sqlc.arg(statuses)::text[]))
+  AND (sqlc.arg(delivery_mode)::text = '' OR (job.status = 'SUCCEEDED' AND delivery.mode = sqlc.arg(delivery_mode)::text))
   AND (sqlc.arg(model)::text = '' OR model.public_id = sqlc.arg(model)::text)
   AND (sqlc.arg(client_key_id)::text = '' OR job.client_key_id = sqlc.arg(client_key_id)::text)
   AND (sqlc.arg(channel_id)::text = '' OR EXISTS (
@@ -548,26 +613,56 @@ WHERE job.tenant_id = sqlc.arg(tenant_id)
            (sqlc.narg(created_from)::timestamptz IS NULL OR matching.terminal_at >= sqlc.narg(created_from)::timestamptz)
        AND (sqlc.narg(created_to)::timestamptz IS NULL OR matching.terminal_at < sqlc.narg(created_to)::timestamptz)))
   ))
-  AND (sqlc.arg(channel_outcome)::text <> '' OR sqlc.narg(created_from)::timestamptz IS NULL OR job.created_at >= sqlc.narg(created_from)::timestamptz)
-  AND (sqlc.arg(channel_outcome)::text <> '' OR sqlc.narg(created_to)::timestamptz IS NULL OR job.created_at < sqlc.narg(created_to)::timestamptz)
+  AND (sqlc.arg(channel_outcome)::text <> '' OR sqlc.narg(created_from)::timestamptz IS NULL OR (
+      CASE WHEN sqlc.arg(time_field)::text = 'terminal_at' THEN job.terminal_at >= sqlc.narg(created_from)::timestamptz
+           ELSE job.created_at >= sqlc.narg(created_from)::timestamptz END
+  ))
+  AND (sqlc.arg(channel_outcome)::text <> '' OR sqlc.narg(created_to)::timestamptz IS NULL OR (
+      CASE WHEN sqlc.arg(time_field)::text = 'terminal_at' THEN job.terminal_at < sqlc.narg(created_to)::timestamptz
+           ELSE job.created_at < sqlc.narg(created_to)::timestamptz END
+  ))
   AND (sqlc.arg(search)::text = '' OR strpos(lower(concat_ws(' ', 'job_' || job.id, 'req_' || job.request_id, model.public_id, 'ck_' || client.id, client.key_prefix, 'chn_' || latest.channel_id, channel.name, latest.upstream_model_id)), lower(sqlc.arg(search)::text)) > 0)
 ORDER BY job.id DESC
 LIMIT sqlc.arg(read_limit)
 )
-SELECT page.*, ((
-    SELECT count(*) FROM artifacts AS artifact
-    WHERE artifact.tenant_id = page.tenant_id AND artifact.job_id = page.id AND artifact.kind = 'OUTPUT'
-) + (
-    SELECT count(*) FROM jsonb_array_elements((
-        SELECT CASE WHEN attempt.status = 'SUCCEEDED' THEN attempt.completion #> '{result,artifacts}' END
-        FROM attempts AS attempt WHERE attempt.tenant_id = page.tenant_id AND attempt.job_id = page.id
-        ORDER BY attempt.sequence DESC LIMIT 1
-    )) AS accepted(item)
-    JOIN public_image_links AS link ON link.tenant_id = page.tenant_id AND link.job_id = page.id
-        AND link.id = accepted.item->>'artifact_id'
-    WHERE page.status = 'SUCCEEDED' AND accepted.item @> '{"external":true}'::jsonb
-))::integer AS artifact_count
-FROM page ORDER BY page.id DESC;
+SELECT page.*, counts.artifact_count::integer AS artifact_count,
+    CASE WHEN page.status <> 'SUCCEEDED' THEN 0
+         ELSE GREATEST(
+             counts.artifact_count,
+             COALESCE((
+                 SELECT CASE
+                     WHEN jsonb_typeof(attempt.completion #> '{result,image_contract,assets}') = 'array'
+                         THEN jsonb_array_length(attempt.completion #> '{result,image_contract,assets}')
+                     WHEN jsonb_typeof(attempt.completion #> '{result,artifacts}') = 'array'
+                         THEN jsonb_array_length(attempt.completion #> '{result,artifacts}')
+                     WHEN (attempt.completion #>> '{result,image_contract,outcome}') IN ('no_output', 'refused')
+                         THEN 0
+                     ELSE page.expected_outputs
+                 END
+                 FROM attempts AS attempt
+                 WHERE attempt.tenant_id = page.tenant_id AND attempt.job_id = page.id AND attempt.status = 'SUCCEEDED'
+                 ORDER BY attempt.sequence DESC LIMIT 1
+             ), 0)
+         )
+    END::integer AS delivered_outputs
+FROM page
+CROSS JOIN LATERAL (
+    SELECT ((
+        SELECT count(*) FROM artifacts AS artifact
+        WHERE artifact.tenant_id = page.tenant_id AND artifact.job_id = page.id
+          AND artifact.kind = 'OUTPUT' AND artifact.content_status <> 'RESERVED'
+    ) + (
+        SELECT count(*) FROM jsonb_array_elements((
+            SELECT CASE WHEN attempt.status = 'SUCCEEDED' THEN attempt.completion #> '{result,artifacts}' END
+            FROM attempts AS attempt WHERE attempt.tenant_id = page.tenant_id AND attempt.job_id = page.id
+            ORDER BY attempt.sequence DESC LIMIT 1
+        )) AS accepted(item)
+        JOIN public_image_links AS link ON link.tenant_id = page.tenant_id AND link.job_id = page.id
+            AND link.id = accepted.item->>'artifact_id'
+        WHERE page.status = 'SUCCEEDED' AND accepted.item @> '{"external":true}'::jsonb
+    ))::integer AS artifact_count
+) AS counts
+ORDER BY page.id DESC;
 
 -- name: GetOperatorUsagePrompt :one
 SELECT left(COALESCE(job.canonical_request->>'prompt', ''), 65536)::text AS prompt,
@@ -636,6 +731,7 @@ CROSS JOIN LATERAL (
     FROM artifacts AS artifact
     LEFT JOIN accepted ON accepted.job_id = artifact.job_id AND accepted.id = artifact.id AND NOT accepted.external
     WHERE artifact.tenant_id = job.tenant_id AND artifact.job_id = job.id AND artifact.kind = 'OUTPUT'
+      AND artifact.content_status <> 'RESERVED'
       AND (NOT sqlc.arg(managed_images_only)::boolean OR (
           artifact.content_status = 'AVAILABLE' AND artifact.retention_status = 'RETAINED'
           AND artifact.media_type IN ('image/png', 'image/jpeg', 'image/webp', 'image/gif')

@@ -122,9 +122,9 @@ function OverviewDashboard({ data, runtime, runtimeAvailable, updatedAt }: { dat
 
   return <>
     <div className="m2-overview-sheet">
-      <OverviewSummaryCards summary={data.summary} completionLatency={data.completionLatency} rangeLabel={rangeLabel} />
+      <OverviewSummaryCards summary={data.summary} completionLatency={data.completionLatency} rangeLabel={rangeLabel} window={data.window} channelFailedTotal={analytics.channelFailedTotal} channelStatisticsAvailable={data.channelStatisticsAvailable} />
       <div className="m2-overview-top-grid">
-        <ConcurrencyPanel capacity={capacity} runtimeAvailable={runtimeAvailable} channelCount={data.channels.length} />
+        <ConcurrencyPanel capacity={capacity} runtimeAvailable={runtimeAvailable} channelCount={data.channels.length} activeJobs={data.summary.in_flight} />
         <CallsPanel analytics={analytics} models={data.models} available={data.modelStatisticsAvailable} modelsAvailable={data.modelsAvailable} rangeLabel={rangeLabel} />
       </div>
       <div className="m2-overview-analytics-grid">
@@ -142,10 +142,26 @@ function OverviewDashboard({ data, runtime, runtimeAvailable, updatedAt }: { dat
   </>
 }
 
-function OverviewSummaryCards({ summary, completionLatency, rangeLabel }: { summary: OverviewData['summary']; completionLatency: OverviewData['completionLatency']; rangeLabel: string }) {
+function usageWindowPath(status: 'SUCCEEDED' | 'FAILED', window: OverviewData['window']) {
+  const params = new URLSearchParams({ status, time_field: 'terminal_at', from: window.from, to: window.to })
+  return `/usage?${params.toString()}`
+}
+
+function OverviewSummaryCards({ summary, completionLatency, rangeLabel, window, channelFailedTotal, channelStatisticsAvailable }: { summary: OverviewData['summary']; completionLatency: OverviewData['completionLatency']; rangeLabel: string; window: OverviewData['window']; channelFailedTotal: bigint; channelStatisticsAvailable: boolean }) {
   const total = summary.succeeded + summary.failed
   const successRate = total ? summary.success_rate * 100 : null
   const hasCompletedTasks = total > 0n
+  const preChannelFailed = channelStatisticsAvailable && summary.failed > channelFailedTotal ? summary.failed - channelFailedTotal : 0n
+  const failedDetail = !hasCompletedTasks
+    ? '暂无已完成任务'
+    : !summary.failed
+      ? `${rangeLabel}暂无失败`
+      : preChannelFailed > 0n
+        ? `渠道失败 ${formatCount(channelFailedTotal)} | 前置失败 ${formatCount(preChannelFailed)}`
+        : '最终失败的用户任务'
+  const failedTitle = preChannelFailed > 0n
+    ? `达到最终失败状态的用户任务（按完成时间统计）。其中上游渠道调用失败 ${formatCount(channelFailedTotal)} 次，未进入渠道的前置准备或路由失败 ${formatCount(preChannelFailed)} 个任务。点击查看对应时间窗口日志。`
+    : '达到最终失败状态的用户任务（按完成时间统计），不按渠道尝试次数重复计算。点击查看对应时间窗口日志。'
 
   return <section className="m2-overview-summary-grid" aria-label={`${rangeLabel}运行概况`}>
     <MetricCard
@@ -154,23 +170,25 @@ function OverviewSummaryCards({ summary, completionLatency, rangeLabel }: { summ
       detail={total ? `${formatCount(summary.succeeded)} / ${formatCount(total)} 个已完成任务` : '暂无已完成任务'}
       tone="neutral"
       icon={<CircleGauge size={18} strokeWidth={1.8} aria-hidden="true" />}
-      title="成功任务数除以成功与失败的已完成任务数"
+      title="成功任务数除以成功与失败的已完成任务数（按任务完成时间落入统计窗口计算）"
     />
     <MetricCard
       label="成功任务"
       value={hasCompletedTasks ? formatCount(summary.succeeded) : '—'}
       detail={hasCompletedTasks ? '已完成并可交付结果' : '暂无已完成任务'}
       tone="success"
+      to={summary.succeeded > 0n ? usageWindowPath('SUCCEEDED', window) : undefined}
       icon={<CheckCircle2 size={18} strokeWidth={1.8} aria-hidden="true" />}
-      title="按成功完成的用户任务统计；渠道重试不会重复计数"
+      title="按完成时间落入当前范围的成功用户任务；渠道重试不会重复计数。点击按完成时间查看日志。"
     />
     <MetricCard
       label="失败任务"
       value={hasCompletedTasks ? formatCount(summary.failed) : '—'}
-      detail={hasCompletedTasks ? (summary.failed ? '最终失败的用户任务' : `${rangeLabel}暂无失败`) : '暂无已完成任务'}
+      detail={failedDetail}
       tone="danger"
+      to={summary.failed > 0n ? usageWindowPath('FAILED', window) : undefined}
       icon={<CircleX size={18} strokeWidth={1.8} aria-hidden="true" />}
-      title="达到最终失败状态的用户任务，不按渠道尝试次数重复计算"
+      title={failedTitle}
     />
     <MetricCard
       label="平均耗时"
@@ -183,10 +201,10 @@ function OverviewSummaryCards({ summary, completionLatency, rangeLabel }: { summ
   </section>
 }
 
-function MetricCard({ label, value, detail, tone, icon, title }: { label: string; value: string; detail: string; tone: 'neutral' | 'success' | 'danger' | 'activity'; icon: ReactNode; title: string }) {
-  return <article className={`m2-overview-summary-card is-${tone}`} title={title}>
+function MetricCard({ label, value, detail, tone, icon, title, to }: { label: string; value: string; detail: string; tone: 'neutral' | 'success' | 'danger' | 'activity'; icon: ReactNode; title: string; to?: string }) {
+  return <article className={`m2-overview-summary-card is-${tone}${to ? ' is-interactive' : ''}`} title={title}>
     <div className="m2-overview-summary-card-head"><span className="m2-overview-summary-card-label"><span>{label}</span></span><span className="m2-overview-summary-card-icon">{icon}</span></div>
-    <strong className="m2-overview-summary-card-value">{value}</strong>
+    {to ? <Link className="m2-overview-summary-card-link" to={to}><strong className="m2-overview-summary-card-value">{value}</strong></Link> : <strong className="m2-overview-summary-card-value">{value}</strong>}
     <span className="m2-overview-summary-card-detail">{detail}</span>
   </article>
 }
@@ -430,21 +448,26 @@ function buildCapacity(runtime: ChannelRuntimeMap, available: boolean): Capacity
   }
 }
 
-function ConcurrencyPanel({ capacity, runtimeAvailable, channelCount }: { capacity: CapacitySummary; runtimeAvailable: boolean; channelCount: number }) {
+function ConcurrencyPanel({ capacity, runtimeAvailable, channelCount, activeJobs }: { capacity: CapacitySummary; runtimeAvailable: boolean; channelCount: number; activeJobs: bigint }) {
   const percent = capacity.percent === null ? null : Math.round(capacity.percent)
+  const channelInFlight = BigInt(capacity.inFlight ?? 0)
+  const stagedOrQueued = activeJobs > channelInFlight ? activeJobs - channelInFlight : 0n
   return <section className="m2-overview-section m2-overview-capacity" aria-labelledby="overview-capacity-title">
     <div className="m2-overview-section-head">
       <div><h2 id="overview-capacity-title"><span className="m2-overview-section-icon is-channel-latency"><Activity size={18} strokeWidth={1.8} aria-hidden="true" /></span>实时并发</h2></div>
+      <Link className="m2-overview-link" to="/usage?status=active">进行中日志 <ArrowRight size={13} aria-hidden="true" /></Link>
     </div>
     <div className="m2-overview-capacity-current">
       {percent !== null ? <>
         <div className="m2-overview-capacity-value"><strong>{numberFormatter.format(capacity.boundedInFlight)}</strong><span>/ {numberFormatter.format(capacity.limit!)} 并发</span></div>
         <HoverDetails label="查看有限额渠道容量" trigger={<span className="m2-overview-capacity-percent">{percent}%</span>}>
-          <HoverSummary title="有限额渠道容量" rows={[
-            ['当前并发', numberFormatter.format(capacity.boundedInFlight)],
+          <HoverSummary title="并发与在途任务说明" rows={[
+            ['有限额渠道并发', numberFormatter.format(capacity.boundedInFlight)],
             ['容量合计', numberFormatter.format(capacity.limit!)],
             ['可用容量', numberFormatter.format(capacity.availableSlots)],
-          ]} />
+            ['网关在途任务', formatCount(activeJobs)],
+            ...(stagedOrQueued > 0n ? [['准备 / 排队 / 收尾', formatCount(stagedOrQueued)] as [string, string]] : []),
+          ]} note="渠道并发仅统计已派发到上游的远程调用；准备参考图、排队或保存结果的任务计入网关在途任务。" />
         </HoverDetails>
       </> : <>
         <div className="m2-overview-capacity-value"><strong>{capacity.inFlight === null ? '—' : numberFormatter.format(capacity.inFlight)}</strong><span>个请求正在执行</span></div>
@@ -459,11 +482,15 @@ function ConcurrencyPanel({ capacity, runtimeAvailable, channelCount }: { capaci
           {Array.from({ length: 64 }, (_, index) => <span key={index} className={index < Math.round(capacity.percent! / 100 * 64) ? 'is-filled' : ''} aria-hidden="true" />)}
         </div>
       </div>
-      <div className="m2-overview-capacity-facts"><div><span>全渠道并发</span><strong>{numberFormatter.format(capacity.inFlight!)}</strong></div><div><span>不限额渠道并发</span><strong>{numberFormatter.format(capacity.unlimitedInFlight)}</strong></div></div>
+      <div className="m2-overview-capacity-facts is-three-cols">
+        <div><span>全渠道并发</span><strong>{numberFormatter.format(capacity.inFlight!)}</strong></div>
+        <div><span>不限额并发</span><strong>{numberFormatter.format(capacity.unlimitedInFlight)}</strong></div>
+        <div title="包含准备输入、排队等待、上游处理及结果保存中的全部未结束任务"><span>网关在途</span><Link className="m2-overview-fact-link" to="/usage?status=active"><strong>{formatCount(activeJobs)}</strong></Link></div>
+      </div>
     </> : <div className="m2-overview-capacity-empty" role="status">
       <Activity size={18} strokeWidth={1.7} aria-hidden="true" />
       <strong>{runtimeAvailable ? channelCount ? '暂无可计算的容量上限' : '暂无上游渠道' : '并发快照暂不可用'}</strong>
-      <p>{runtimeAvailable ? channelCount ? `渠道未设置有限并发上限；全渠道当前并发 ${numberFormatter.format(capacity.inFlight ?? 0)} 个请求。` : '添加上游渠道后，这里会显示实时并发状态。' : '刷新后重试；实时数据不可用时不会显示为 0。'}</p>
+      <p>{runtimeAvailable ? channelCount ? `渠道未设置有限并发上限；全渠道当前并发 ${numberFormatter.format(capacity.inFlight ?? 0)} 个请求，网关在途任务 ${formatCount(activeJobs)} 个。` : '添加上游渠道后，这里会显示实时并发状态。' : '刷新后重试；实时数据不可用时不会显示为 0。'}</p>
     </div>}
   </section>
 }

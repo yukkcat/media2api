@@ -39,6 +39,7 @@ export type OverviewAnalytics = {
   modelOverview: ReturnType<typeof buildModelOverview>
   completionTrend: ReturnType<typeof buildCompletionTrend>
   statisticsWindow: { from: string; to: string } | null
+  channelFailedTotal: bigint
   channelLatencyRanking: ChannelLatencyRow[]
   channelPerformanceRows: ChannelPerformanceRow[]
   modelPerformanceRows: ModelPerformanceRow[]
@@ -95,6 +96,8 @@ export function buildOverviewAnalytics(data: OverviewAnalyticsInput): OverviewAn
     return left.model.public_id.localeCompare(right.model.public_id)
   })
 
-  return { modelOverview, completionTrend, statisticsWindow, channelLatencyRanking, channelPerformanceRows, modelPerformanceRows }
+  const channelFailedTotal = data.channels.reduce((sum, channel) => sum + BigInt(data.channelStatistics[channel.id]?.failed ?? 0), 0n)
+
+  return { modelOverview, completionTrend, statisticsWindow, channelFailedTotal, channelLatencyRanking, channelPerformanceRows, modelPerformanceRows }
 }
 

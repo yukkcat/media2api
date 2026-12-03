@@ -201,8 +201,12 @@ func (repository *OperatorRepository) ListUsageLogs(ctx context.Context, query c
 	if statuses == nil {
 		statuses = []string{}
 	}
+	timeField := query.TimeField
+	if timeField == "" {
+		timeField = "created_at"
+	}
 	rows, err := repository.queries.ListOperatorUsageLogs(ctx, postgresdb.ListOperatorUsageLogsParams{TenantID: query.TenantID, AfterID: query.AfterID, ReadLimit: int32(query.Limit),
-		Statuses: statuses, Model: query.Model, ClientKeyID: query.ClientKeyID, ChannelID: query.ChannelID, JobID: query.JobID,
+		Statuses: statuses, DeliveryMode: query.DeliveryMode, TimeField: timeField, Model: query.Model, ClientKeyID: query.ClientKeyID, ChannelID: query.ChannelID, JobID: query.JobID,
 		ChannelOutcome: query.ChannelOutcome,
 		CreatedFrom:    optionalUsageTimestamp(query.From), CreatedTo: optionalUsageTimestamp(query.To), Search: query.Search, IncludeHidden: query.IncludeHidden, ManagedImagesOnly: query.ManagedImagesOnly})
 	if err != nil {
@@ -232,17 +236,22 @@ func (repository *OperatorRepository) ListUsageLogs(ctx context.Context, query c
 			value := row.UpstreamModelID
 			upstreamModelID = &value
 		}
+		var deliveredOutputs *int
+		if row.Status == "SUCCEEDED" {
+			value := int(row.DeliveredOutputs)
+			deliveredOutputs = &value
+		}
 		result[index] = controlplane.UsageLogRecord{
 			ID: row.ID, TenantID: row.TenantID, ClientKeyID: row.ClientKeyID,
 			ClientKeyPrefix: row.ClientKeyPrefix, PublicModelID: row.PublicModelID,
 			RequestID: row.RequestID, ClientProtocol: row.ClientProtocol, Status: row.Status,
 			MediaKind: row.MediaKind, Operation: row.Operation,
 			CreatedAt: createdAt, UpdatedAt: updatedAt, TerminalAt: terminalAt,
-			ExpectedOutputs: int(row.ExpectedOutputs), ArtifactCount: int(row.ArtifactCount),
+			ExpectedOutputs: int(row.ExpectedOutputs), ArtifactCount: int(row.ArtifactCount), DeliveredOutputs: deliveredOutputs,
 			ClientStatusCode: usageHTTPStatus(row.ClientStatusCode), UpstreamStatusCode: usageHTTPStatus(row.UpstreamStatusCode),
 			InputTokens: optionalUsageText(row.InputTokens), OutputTokens: optionalUsageText(row.OutputTokens),
-			ResponseFormat: row.ResponseFormat,
-			ChannelID:      channelID, ChannelName: row.ChannelName,
+			ResponseFormat: row.ResponseFormat, DeliveryMode: row.DeliveryMode,
+			ChannelID: channelID, ChannelName: row.ChannelName,
 			ProviderProtocol: providerProtocol, UpstreamModelID: upstreamModelID,
 		}
 	}

@@ -33,6 +33,7 @@ type UsageLogPageRequest struct {
 	ChannelOutcome string
 	ScopedPageRequest
 	Search, Status, Model, ChannelID, ClientKeyID      string
+	DeliveryMode, TimeField                            string
 	From, To                                           *time.Time
 	IncludeArtifacts, IncludeHidden, ManagedImagesOnly bool
 }
@@ -41,6 +42,7 @@ type UsageLogQuery struct {
 	ChannelOutcome string
 	ListQuery
 	Search, Model, ChannelID, ClientKeyID, JobID string
+	DeliveryMode, TimeField                      string
 	Statuses                                     []string
 	From, To                                     *time.Time
 	IncludeHidden, ManagedImagesOnly             bool
@@ -156,9 +158,21 @@ func encodeUsageArtifacts(artifacts []UsageArtifact) ([]UsageArtifact, error) {
 }
 
 func normalizeUsageFilters(request UsageLogPageRequest) (UsageLogQuery, error) {
-	query := UsageLogQuery{ChannelOutcome: request.ChannelOutcome, Search: strings.TrimSpace(request.Search), Model: strings.TrimSpace(request.Model), From: request.From, To: request.To, IncludeHidden: request.IncludeHidden, ManagedImagesOnly: request.ManagedImagesOnly}
+	query := UsageLogQuery{ChannelOutcome: request.ChannelOutcome, Search: strings.TrimSpace(request.Search), Model: strings.TrimSpace(request.Model), DeliveryMode: strings.TrimSpace(request.DeliveryMode), TimeField: strings.TrimSpace(request.TimeField), From: request.From, To: request.To, IncludeHidden: request.IncludeHidden, ManagedImagesOnly: request.ManagedImagesOnly}
 	if request.ChannelOutcome != "" && (request.ChannelID == "" || (request.ChannelOutcome != "success" && request.ChannelOutcome != "failure")) {
 		return query, fmt.Errorf("%w: invalid channel outcome filter", ErrInvalidArgument)
+	}
+	switch query.DeliveryMode {
+	case "", "UPSTREAM_URL", "LOCAL_URL", "OBJECT_URL", "BASE64_DIRECT", "BASE64_STORED", "ARTIFACT":
+	default:
+		return query, fmt.Errorf("%w: invalid delivery mode filter", ErrInvalidArgument)
+	}
+	switch query.TimeField {
+	case "":
+		query.TimeField = "created_at"
+	case "created_at", "terminal_at":
+	default:
+		return query, fmt.Errorf("%w: invalid time field filter", ErrInvalidArgument)
 	}
 	if len(query.Search) > 256 || len(query.Model) > 128 {
 		return query, fmt.Errorf("%w: usage search or model filter is too long", ErrInvalidArgument)
@@ -211,9 +225,9 @@ func usageLogFromRecord(row UsageLogRecord, tenant string) (UsageLog, error) {
 		ClientKeyPrefix: row.ClientKeyPrefix, PublicModelID: row.PublicModelID, RequestID: requestID,
 		ClientProtocol: row.ClientProtocol, MediaKind: row.MediaKind, Operation: row.Operation, Status: row.Status,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, TerminalAt: row.TerminalAt,
-		ExpectedOutputs: row.ExpectedOutputs, ArtifactCount: row.ArtifactCount,
+		ExpectedOutputs: row.ExpectedOutputs, ArtifactCount: row.ArtifactCount, DeliveredOutputs: row.DeliveredOutputs,
 		ClientStatusCode: row.ClientStatusCode, UpstreamStatusCode: row.UpstreamStatusCode,
-		InputTokens: row.InputTokens, OutputTokens: row.OutputTokens, ResponseFormat: row.ResponseFormat,
+		InputTokens: row.InputTokens, OutputTokens: row.OutputTokens, ResponseFormat: row.ResponseFormat, DeliveryMode: row.DeliveryMode,
 		ChannelID: encodeOptionalOwnedID(row.ChannelID, IDChannel), ChannelName: row.ChannelName,
 		ProviderProtocol: row.ProviderProtocol, UpstreamModelID: row.UpstreamModelID}, nil
 }

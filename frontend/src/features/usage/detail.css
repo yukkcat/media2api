@@ -5,15 +5,33 @@
 .m2-usage-detail-head strong { color:var(--m2-ink); font-size:14px; font-weight:500; line-height:1.5; overflow-wrap:anywhere; }
 .m2-usage-detail-head small { color:var(--m2-muted); font-size:11px; line-height:1.5; }
 .m2-usage-detail-head > .m2-status { display:inline-flex; flex:none; height:24px; align-items:center; justify-content:center; box-sizing:border-box; line-height:1; }
+.m2-usage-detail-head small code { font-family:var(--m2-font-mono); font-size:10px; }
 .m2-usage-flow-navigation { display:grid; min-width:0; gap:16px; }
+.m2-usage-endpoint-summary { display:grid; gap:6px; min-width:0; padding:6px 8px 16px; border-bottom:1px solid var(--m2-border); }
+.m2-usage-endpoint-summary > span { color:var(--m2-muted); font-size:11px; overflow-wrap:anywhere; }
+.m2-usage-endpoint-summary > strong { color:var(--m2-ink); font-size:15px; font-weight:600; }
+.m2-usage-endpoint-summary > code { color:var(--m2-ink-2); font-family:var(--m2-font-mono); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
 .m2-usage-panel { display:grid; gap:20px; min-width:0; align-content:start; }
 .m2-usage-panel h3 { margin:0; color:var(--m2-ink); font-size:13px; font-weight:500; }
 .m2-usage-note { margin:0; color:var(--m2-muted); font-size:11px; line-height:1.6; overflow-wrap:anywhere; }
 .m2-usage-overview { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; padding:16px; border:1px solid var(--m2-border); border-radius:var(--m2-radius-small); }
-.m2-usage-outcome { display:flex; min-width:0; align-items:center; gap:10px; padding:12px 14px; border:1px solid var(--m2-border); border-radius:var(--m2-radius-small); background:var(--m2-surface-sunken); }
+.m2-usage-outcome { display:flex; flex-wrap:wrap; min-width:0; align-items:center; gap:8px 10px; padding:12px 14px; border:1px solid var(--m2-border); border-radius:var(--m2-radius-small); background:var(--m2-surface-sunken); }
 .m2-usage-outcome > span:first-child { color:var(--m2-muted); font-size:12px; }
 .m2-usage-outcome > .m2-status { display:inline-flex; flex:none; height:24px; align-items:center; justify-content:center; box-sizing:border-box; line-height:1; }
+.m2-usage-detail-stage { display:inline-flex; align-items:center; padding:2px 8px; border:1px solid var(--m2-border); border-radius:999px; background:var(--m2-surface); color:var(--m2-ink-2); font-size:11px; }
+.m2-usage-detail-delivery { --m2-delivery-ink:var(--m2-ink-2); display:inline-flex; align-items:center; padding:2px 8px; border:1px solid color-mix(in srgb, var(--m2-delivery-ink) 22%, var(--m2-border)); border-radius:999px; background:color-mix(in srgb, var(--m2-delivery-ink) 8%, var(--m2-surface)); color:var(--m2-delivery-ink); font-size:11px; }
+.m2-usage-detail-delivery.is-upstream { --m2-delivery-ink:var(--m2-accent); }
+.m2-usage-detail-delivery.is-local,
+.m2-usage-detail-delivery.is-object { --m2-delivery-ink:var(--m2-positive); }
 .m2-usage-outcome > span:last-child { margin-left:auto; color:var(--m2-muted); font-size:12px; font-variant-numeric:tabular-nums; }
+.m2-usage-overview-card { display:grid; min-width:0; gap:10px; padding:14px 16px; border:1px solid var(--m2-border); border-radius:var(--m2-radius-small); background:var(--m2-surface); }
+.m2-usage-overview-card > .m2-usage-section-heading { align-items:center; margin-bottom:0; }
+.m2-usage-overview-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.m2-usage-overview-prompt { margin:0; max-height:160px; overflow:auto; padding:10px 12px; border-radius:var(--m2-radius-control); background:var(--m2-surface-sunken); color:var(--m2-ink); font-size:12px; line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }
+.m2-usage-artifact-meta-list { display:grid; gap:6px; margin:0; padding:0; list-style:none; }
+.m2-usage-artifact-meta-list > li { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:6px 12px; padding:7px 10px; border:1px solid var(--m2-border); border-radius:var(--m2-radius-control); background:var(--m2-surface-sunken); font-size:11px; }
+.m2-usage-artifact-meta-list strong { color:var(--m2-ink); font-weight:500; }
+.m2-usage-artifact-meta-list span { color:var(--m2-muted); font-variant-numeric:tabular-nums; }
 .m2-usage-overview > div { display:grid; gap:7px; min-width:0; }
 .m2-usage-overview span,.m2-usage-section-heading > span { color:var(--m2-muted); font-size:11px; }
 .m2-usage-overview strong { color:var(--m2-ink); font-size:12px; font-weight:500; overflow-wrap:anywhere; }

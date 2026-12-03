@@ -143,6 +143,31 @@ func TestCaptureRedactsLargeInputImagesWithoutDroppingRequestJSON(t *testing.T) 
 	}
 }
 
+func TestCaptureRedactsLargeOutputImagesWithoutDroppingResponseJSON(t *testing.T) {
+	imageData := strings.Repeat("A", httpcapture.MaxBodyBytes+64)
+	responseBody := `{"created":1700000000,"data":[{"b64_json":"` + imageData + `","revised_prompt":"retained prompt"}]}`
+	var stored HTTPExchange
+	handler := CaptureHTTPExchanges(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		setExchangeTenant(request.Context(), "tenant-raw")
+		writer.Header().Set("Content-Type", "application/json")
+		writer.Header().Set("X-Media2API-Job-ID", "job_01J6FH8K9M7N2Q4R6S8T0V1W3X")
+		_, _ = io.WriteString(writer, responseBody)
+	}), func(_ context.Context, exchange HTTPExchange) error {
+		stored = exchange
+		return nil
+	}, nil)
+	request := httptest.NewRequest(http.MethodPost, "/v1/images/generations", strings.NewReader(`{"model":"image-pro","prompt":"draw"}`))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Body.String() != responseBody {
+		t.Fatalf("wire response changed: got %d bytes, want %d bytes", response.Body.Len(), len(responseBody))
+	}
+	if stored.BodyState != "complete" || !strings.Contains(stored.Body, `"revised_prompt": "retained prompt"`) || !strings.Contains(stored.Body, "[image data omitted]") || strings.Contains(stored.Body, imageData) {
+		t.Fatalf("large image response was not redacted into useful JSON: state=%q body=%q", stored.BodyState, stored.Body)
+	}
+}
+
 func TestCaptureUsesUniqueServerExchangeIDs(t *testing.T) {
 	var ids []string
 	handler := CaptureHTTPExchanges(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {

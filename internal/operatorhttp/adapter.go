@@ -114,9 +114,19 @@ func (adapter *Adapter) ListJobs(ctx context.Context, request generated.ListJobs
 	if request.Params.ChannelOutcome != nil {
 		outcome = string(*request.Params.ChannelOutcome)
 	}
+	deliveryMode := ""
+	if request.Params.DeliveryMode != nil {
+		deliveryMode = string(*request.Params.DeliveryMode)
+	}
+	timeField := ""
+	if request.Params.TimeField != nil {
+		timeField = string(*request.Params.TimeField)
+	}
 	page, err := adapter.usageLogs.ListUsageLogs(ctx, controlplane.UsageLogPageRequest{
 		ScopedPageRequest: controlplane.ScopedPageRequest{TenantID: request.TenantId, After: stringValue(request.Params.After), Limit: intValue(request.Params.Limit)},
 		Search:            stringValue(request.Params.Search), Status: status, Model: stringValue(request.Params.Model), ChannelID: stringValue(request.Params.ChannelId), ClientKeyID: stringValue(request.Params.ClientKeyId), From: request.Params.From, To: request.Params.To,
+		DeliveryMode:      deliveryMode,
+		TimeField:         timeField,
 		ChannelOutcome:    outcome,
 		IncludeArtifacts:  request.Params.IncludeArtifacts != nil && *request.Params.IncludeArtifacts,
 		IncludeHidden:     request.Params.IncludeHidden != nil && *request.Params.IncludeHidden,

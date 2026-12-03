@@ -214,6 +214,16 @@ function HealthStatus({ stat }: Pick<ModelHealthProps, 'stat'>) {
   return <span className={`m2-model-health-status is-${health}`}><i />{healthLabels[health]}</span>
 }
 
+function modelUsagePath(publicID: string, stat?: ModelCount) {
+  const params = new URLSearchParams({ model: publicID })
+  if (stat?.buckets.length) {
+    params.set('time_field', 'terminal_at')
+    params.set('from', stat.buckets[0].from)
+    params.set('to', stat.buckets[stat.buckets.length - 1].to)
+  }
+  return `/usage?${params.toString()}`
+}
+
 function ModelHealthCard({ entry, stat }: ModelHealthProps) {
   const health = stat ? modelHealth(stat) : 'unavailable'
   const values = metricValues(stat)
@@ -224,7 +234,7 @@ function ModelHealthCard({ entry, stat }: ModelHealthProps) {
         <dt>{label}</dt><dd>{values[index]}</dd>
       </div>)}
     </dl>
-    <div className="m2-model-health-timeline-head"><strong>小时状态</strong><span>{stat ? `已完成 ${formatModelCount(stat.succeeded + stat.failed)} 次` : '统计暂不可用'}</span></div>
+    <div className="m2-model-health-timeline-head"><strong>小时状态</strong><span>{stat ? <Link className="m2-model-health-usage-link" to={modelUsagePath(entry.model.public_id, stat)}>已完成 {formatModelCount(stat.succeeded + stat.failed)} 次</Link> : '统计暂不可用'}</span></div>
     <ModelTimeline entry={entry} stat={stat} />
   </ResourceCard>
 }

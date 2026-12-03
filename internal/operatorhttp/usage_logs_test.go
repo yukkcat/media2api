@@ -49,18 +49,19 @@ func (stub *usageLogReaderStub) DeleteUsageArtifacts(_ context.Context, request 
 
 func TestListUsageLogsReturnsOneRowPerJob(t *testing.T) {
 	clientStatus, upstreamStatus := http.StatusOK, http.StatusBadGateway
+	deliveredOutputs := 2
 	inputTokens, outputTokens := "1234", "56"
 	reader := &usageLogReaderStub{page: controlplane.Page[controlplane.UsageLog]{Data: []controlplane.UsageLog{{
 		ID: "job_01ARZ3NDEKTSV4RRFFQ69G5FAV", TenantID: testOperatorTenant,
 		ClientKeyID: "ck_01ARZ3NDEKTSV4RRFFQ69G5FB1", ClientKeyPrefix: "m2a_live_",
 		PublicModelID: "image-pro", RequestID: "req_01ARZ3NDEKTSV4RRFFQ69G5FAW",
 		ClientProtocol: "OPENAI", MediaKind: "image", Operation: "edit", Status: "SUCCEEDED", CreatedAt: time.Unix(1, 0).UTC(),
-		UpdatedAt: time.Unix(2, 0).UTC(), ExpectedOutputs: 2, ArtifactCount: 2,
+		UpdatedAt: time.Unix(2, 0).UTC(), ExpectedOutputs: 2, ArtifactCount: 2, DeliveredOutputs: &deliveredOutputs,
 		ClientStatusCode: &clientStatus, UpstreamStatusCode: &upstreamStatus,
-		InputTokens: &inputTokens, OutputTokens: &outputTokens, ResponseFormat: "URL",
+		InputTokens: &inputTokens, OutputTokens: &outputTokens, ResponseFormat: "URL", DeliveryMode: "LOCAL_URL",
 	}}}}
 	handler := newTestHandler(t, catalogStub{}, simulatorStub{}, Options{UsageLogs: reader})
-	params := url.Values{"limit": {"7"}, "after": {"job_01ARZ3NDEKTSV4RRFFQ69G5FAZ"}, "status": {"FAILED"}, "search": {"older request"}, "model": {"model-x"}, "channel_id": {"chn_01ARZ3NDEKTSV4RRFFQ69G5FAZ"}, "client_key_id": {"ck_01ARZ3NDEKTSV4RRFFQ69G5FB1"}, "from": {"2026-09-01T00:00:00Z"}, "to": {"2026-10-01T00:00:00Z"}, "include_artifacts": {"true"}, "include_hidden": {"true"}, "managed_images_only": {"true"}}
+	params := url.Values{"limit": {"7"}, "after": {"job_01ARZ3NDEKTSV4RRFFQ69G5FAZ"}, "status": {"FAILED"}, "delivery_mode": {"LOCAL_URL"}, "time_field": {"terminal_at"}, "search": {"older request"}, "model": {"model-x"}, "channel_id": {"chn_01ARZ3NDEKTSV4RRFFQ69G5FAZ"}, "client_key_id": {"ck_01ARZ3NDEKTSV4RRFFQ69G5FB1"}, "from": {"2026-09-01T00:00:00Z"}, "to": {"2026-10-01T00:00:00Z"}, "include_artifacts": {"true"}, "include_hidden": {"true"}, "managed_images_only": {"true"}}
 	response := performAuthorized(handler, http.MethodGet, "/operator/v1/tenants/"+testOperatorTenant+"/jobs?"+params.Encode(), nil)
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
@@ -72,6 +73,7 @@ func TestListUsageLogsReturnsOneRowPerJob(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(body.Data) != 1 || body.Data[0]["id"] != "job_01ARZ3NDEKTSV4RRFFQ69G5FAV" || body.Data[0]["artifact_count"] != float64(2) ||
+		body.Data[0]["delivered_outputs"] != float64(2) || body.Data[0]["delivery_mode"] != "LOCAL_URL" ||
 		body.Data[0]["client_status_code"] != float64(http.StatusOK) || body.Data[0]["upstream_status_code"] != float64(http.StatusBadGateway) ||
 		body.Data[0]["input_tokens"] != inputTokens || body.Data[0]["output_tokens"] != outputTokens || body.Data[0]["response_format"] != "URL" {
 		t.Fatalf("body = %s", response.Body.String())
@@ -79,7 +81,7 @@ func TestListUsageLogsReturnsOneRowPerJob(t *testing.T) {
 	if reader.seen.TenantID != testOperatorTenant || reader.seen.Limit != 7 || reader.seen.After == "" {
 		t.Fatalf("request = %+v", reader.seen)
 	}
-	if reader.seen.Search != "older request" || reader.seen.Status != "FAILED" || reader.seen.Model != "model-x" || reader.seen.ChannelID == "" || reader.seen.ClientKeyID == "" || reader.seen.From == nil || reader.seen.To == nil {
+	if reader.seen.Search != "older request" || reader.seen.Status != "FAILED" || reader.seen.DeliveryMode != "LOCAL_URL" || reader.seen.TimeField != "terminal_at" || reader.seen.Model != "model-x" || reader.seen.ChannelID == "" || reader.seen.ClientKeyID == "" || reader.seen.From == nil || reader.seen.To == nil {
 		t.Fatalf("lost filters=%+v", reader.seen)
 	}
 	if !reader.seen.IncludeArtifacts {

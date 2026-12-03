@@ -89,7 +89,7 @@ func CaptureHTTPExchanges(next http.Handler, record HTTPExchangeRecorder, logger
 		contentType := boundedText(capture.Header().Get("Content-Type"), 128)
 		body, bodyState := "", "interrupted"
 		if !capture.writeFailed {
-			body, bodyState = httpcapture.JSONBody(capture.body.Bytes(), capture.tooLarge, contentType)
+			body, bodyState = httpcapture.JSONBodyWithLimit(capture.body.Bytes(), capture.tooLarge, contentType, httpcapture.MaxResponseBytes)
 		}
 		exchange := HTTPExchange{
 			TenantID: tenantID, JobID: jobID, RequestID: "req_" + ulid.Make().String(),
@@ -211,7 +211,7 @@ func (writer *exchangeResponseWriter) Write(body []byte) (int, error) {
 		}
 	}
 	if !writer.writeFailed && written > 0 && !writer.tooLarge && writer.captureEligible() && httpcapture.IsJSONContentType(writer.Header().Get("Content-Type")) {
-		if writer.capturedBytes+int64(written) > httpcapture.MaxBodyBytes || !httpcapture.Reserve(int64(written)) {
+		if writer.capturedBytes+int64(written) > httpcapture.MaxResponseBytes || !httpcapture.Reserve(int64(written)) {
 			writer.tooLarge = true
 		} else {
 			writer.capturedBytes += int64(written)

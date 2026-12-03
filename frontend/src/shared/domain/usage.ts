@@ -2,12 +2,14 @@ import { OperatorError } from '@/shared/api/transport'
 export { formatDuration } from '@/shared/domain/formatting'
 export { protocolDisplayName as protocolLabel } from './protocol-display'
 
+export type UsageDeliveryMode = 'UPSTREAM_URL' | 'LOCAL_URL' | 'OBJECT_URL' | 'BASE64_DIRECT' | 'BASE64_STORED' | 'ARTIFACT'
+
 export type UsageJob = {
   id: string; tenant_id: string; request_id: string; client_key_id: string; client_key_prefix: string
   downstream_protocol: string; upstream_protocol?: string; model: string; upstream_model?: string
   channel_id?: string; channel_name?: string; media_kind: string; operation: string; status: string
   created_at: string; updated_at: string; completed_at?: string; duration_ms?: number
-  expected_outputs: number; output_count: number; artifacts?: UsageArtifact[]
+  expected_outputs: number; output_count: number; delivered_outputs?: number; delivery_mode?: UsageDeliveryMode; artifacts?: UsageArtifact[]
   client_status_code?: number; upstream_status_code?: number
   input_tokens?: string; output_tokens?: string; response_format?: string
 }
@@ -152,6 +154,15 @@ function readUsageProviderExchanges(value: unknown): UsageProviderExchange[] {
   return exchanges
 }
 
+const validDeliveryModes = new Set<UsageDeliveryMode>(['UPSTREAM_URL', 'LOCAL_URL', 'OBJECT_URL', 'BASE64_DIRECT', 'BASE64_STORED', 'ARTIFACT'])
+
+function optionalDeliveryMode(item: Record<string, unknown>): UsageDeliveryMode | undefined {
+  if (item.delivery_mode === undefined || item.delivery_mode === '') return undefined
+  const value = text(item.delivery_mode) as UsageDeliveryMode
+  if (!validDeliveryModes.has(value)) throw new Error('invalid delivery_mode')
+  return value
+}
+
 // Allowlist only: list pages never retain prompts, native bodies, Base64 or raw JSON.
 export function readUsageJob(value: unknown, tenant: string): UsageJob {
   return guarded(() => {
@@ -169,6 +180,8 @@ export function readUsageJob(value: unknown, tenant: string): UsageJob {
       media_kind: text(item.media_kind), operation: text(item.operation), status: text(item.status), created_at: created,
       updated_at: date(item.updated_at), completed_at: completed, duration_ms: elapsed,
       expected_outputs: integer(item.expected_outputs), output_count: integer(item.artifact_count),
+      delivered_outputs: item.delivered_outputs === undefined ? undefined : integer(item.delivered_outputs),
+      delivery_mode: optionalDeliveryMode(item),
       client_status_code: optionalStatusCode(item, 'client_status_code'), upstream_status_code: optionalStatusCode(item, 'upstream_status_code'),
       input_tokens: optionalTokenCount(item, 'input_tokens'), output_tokens: optionalTokenCount(item, 'output_tokens'),
       response_format: optionalText(item, 'response_format'),
@@ -233,3 +246,48 @@ export function providerLiabilityLabel(value?: string): string {
 }
 
 export function statusLabel(status: string): string { return status === 'SUCCEEDED' ? '成功' : ['FAILED', 'CANCELED', 'REJECTED', 'RETRYABLE_FAILED'].includes(status) ? '失败' : '处理中' }
+
+export type UsageDeliveryBadge = {
+  mode: UsageDeliveryMode
+  shortLabel: string
+  label: string
+  tone: 'upstream' | 'local' | 'object' | 'base64'
+  detail: string
+}
+
+const deliveryBadgeMeta: Record<UsageDeliveryMode, Omit<UsageDeliveryBadge, 'mode'>> = {
+  UPSTREAM_URL: { shortLabel: '上游 URL', label: '上游 URL（直通）', tone: 'upstream', detail: '直接返回上游图片链接，平台未落盘保存图片' },
+  LOCAL_URL: { shortLabel: '本地 URL', label: '本地 URL（平台托管）', tone: 'local', detail: '图片保存在平台本地存储并通过平台链接交付' },
+  OBJECT_URL: { shortLabel: '对象存储 URL', label: '对象存储 URL（平台托管）', tone: 'object', detail: '图片保存在对象存储并通过托管链接交付' },
+  BASE64_DIRECT: { shortLabel: 'Base64 直通', label: 'Base64（内联直通）', tone: 'base64', detail: '图片以 Base64 内联返回，平台未额外落盘保存' },
+  BASE64_STORED: { shortLabel: 'Base64 已存', label: 'Base64（已保存副本）', tone: 'base64', detail: '图片以 Base64 内联返回，且平台存储保留了输出副本' },
+  ARTIFACT: { shortLabel: '异步原生', label: '异步任务产物', tone: 'local', detail: '通过异步任务产物接口按需读取 URL 或 Base64' },
+}
+
+export function inferUsageDeliveryMode(item: Pick<UsageJob, 'status' | 'delivery_mode' | 'response_format' | 'downstream_protocol' | 'artifacts'>): UsageDeliveryMode | undefined {
+  if (item.delivery_mode) return item.delivery_mode
+  if (item.status !== 'SUCCEEDED') return undefined
+  const available = (item.artifacts ?? []).filter(a => a.content_status === 'AVAILABLE')
+  const hasObject = available.some(a => a.storage_location === 'OBJECT')
+  const hasLocal = available.some(a => a.storage_location === 'LOCAL')
+  const hasExternal = (item.artifacts ?? []).some(a => a.content_status === 'EXTERNAL')
+  const fmt = item.response_format || (item.downstream_protocol === 'UNIFIED_ASYNC' ? 'ARTIFACT' : 'AUTO')
+  if (fmt === 'BASE64' || (fmt === 'AUTO' && (item.downstream_protocol === 'GEMINI' || item.downstream_protocol === 'IMAGEN'))) {
+    return hasObject || hasLocal ? 'BASE64_STORED' : 'BASE64_DIRECT'
+  }
+  if (fmt === 'ARTIFACT') {
+    if (hasObject) return 'OBJECT_URL'
+    if (hasLocal) return 'LOCAL_URL'
+    if (hasExternal) return 'UPSTREAM_URL'
+    return 'ARTIFACT'
+  }
+  if (hasObject) return 'OBJECT_URL'
+  if (hasLocal) return 'LOCAL_URL'
+  return 'UPSTREAM_URL'
+}
+
+export function resolveUsageDelivery(item: Pick<UsageJob, 'status' | 'delivery_mode' | 'response_format' | 'downstream_protocol' | 'artifacts'>): UsageDeliveryBadge | null {
+  const mode = inferUsageDeliveryMode(item)
+  if (!mode) return null
+  return { mode, ...deliveryBadgeMeta[mode] }
+}

@@ -1473,6 +1473,7 @@ CROSS JOIN LATERAL (
     FROM artifacts AS artifact
     LEFT JOIN accepted ON accepted.job_id = artifact.job_id AND accepted.id = artifact.id AND NOT accepted.external
     WHERE artifact.tenant_id = job.tenant_id AND artifact.job_id = job.id AND artifact.kind = 'OUTPUT'
+      AND artifact.content_status <> 'RESERVED'
       AND (NOT $2::boolean OR (
           artifact.content_status = 'AVAILABLE' AND artifact.retention_status = 'RETAINED'
           AND artifact.media_type IN ('image/png', 'image/jpeg', 'image/webp', 'image/gif')
@@ -1670,6 +1671,7 @@ SELECT
             ELSE 'ARTIFACT'
         END
     END::text AS response_format,
+    delivery.mode::text AS delivery_mode,
     COALESCE(latest.channel_id, '')::text AS channel_id,
     channel.name AS channel_name,
     COALESCE(latest.protocol, '')::text AS provider_protocol,
@@ -1681,12 +1683,75 @@ LEFT JOIN public_models AS model
   ON model.tenant_id = job.tenant_id AND model.id = job.public_model_id
 LEFT JOIN LATERAL (
     SELECT attempt.channel_id, attempt.protocol, attempt.upstream_model_id,
-           attempt.processing_policy_snapshot #>> '{media,delivery}' AS resolved_delivery
+           attempt.processing_policy_snapshot #>> '{media,delivery}' AS resolved_delivery,
+           attempt.completion AS completion
     FROM attempts AS attempt
     WHERE attempt.tenant_id = job.tenant_id AND attempt.job_id = job.id
     ORDER BY attempt.sequence DESC
     LIMIT 1
 ) AS latest ON TRUE
+CROSS JOIN LATERAL (
+    SELECT CASE
+        WHEN job.status <> 'SUCCEEDED' THEN ''
+        ELSE (
+            SELECT CASE
+                WHEN fmt.val = 'BASE64' OR (
+                    fmt.val = 'AUTO' AND (
+                        job.client_protocol IN ('GEMINI', 'IMAGEN') OR EXISTS (
+                            SELECT 1 FROM operator_usage_http_exchanges AS ex
+                            WHERE ex.tenant_id = job.tenant_id AND ex.job_id = job.id
+                              AND strpos(ex.response_body, '[image data omitted]') > 0
+                        )
+                    )
+                ) THEN
+                    CASE WHEN storage_facts.has_object OR storage_facts.has_local THEN 'BASE64_STORED' ELSE 'BASE64_DIRECT' END
+                WHEN fmt.val = 'ARTIFACT' THEN
+                    CASE
+                        WHEN storage_facts.has_object THEN 'OBJECT_URL'
+                        WHEN storage_facts.has_local THEN 'LOCAL_URL'
+                        WHEN storage_facts.has_external_link THEN 'UPSTREAM_URL'
+                        ELSE 'ARTIFACT'
+                    END
+                ELSE
+                    CASE
+                        WHEN storage_facts.has_object THEN 'OBJECT_URL'
+                        WHEN storage_facts.has_local THEN 'LOCAL_URL'
+                        ELSE 'UPSTREAM_URL'
+                    END
+            END
+            FROM (
+                SELECT CASE latest.resolved_delivery
+                    WHEN 'FORCE_URL' THEN 'URL'
+                    WHEN 'FORCE_BASE64' THEN 'BASE64'
+                    ELSE CASE job.delivery
+                        WHEN 'url' THEN 'URL'
+                        WHEN 'base64' THEN 'BASE64'
+                        WHEN 'auto' THEN 'AUTO'
+                        ELSE 'ARTIFACT'
+                    END
+                END AS val
+            ) AS fmt, (
+                SELECT
+                    EXISTS (
+                        SELECT 1 FROM artifacts AS a
+                        WHERE a.tenant_id = job.tenant_id AND a.job_id = job.id
+                          AND a.kind = 'OUTPUT' AND a.content_status = 'AVAILABLE'
+                          AND a.store IS NOT NULL AND a.store <> 'local'
+                    ) AS has_object,
+                    EXISTS (
+                        SELECT 1 FROM artifacts AS a
+                        WHERE a.tenant_id = job.tenant_id AND a.job_id = job.id
+                          AND a.kind = 'OUTPUT' AND a.content_status = 'AVAILABLE'
+                          AND a.store = 'local'
+                    ) AS has_local,
+                    EXISTS (
+                        SELECT 1 FROM public_image_links AS l
+                        WHERE l.tenant_id = job.tenant_id AND l.job_id = job.id
+                    ) AS has_external_link
+            ) AS storage_facts
+        )
+    END AS mode
+) AS delivery
 LEFT JOIN channels AS channel
   ON channel.tenant_id = job.tenant_id AND channel.id = latest.channel_id
 WHERE job.tenant_id = $1
@@ -1705,37 +1770,68 @@ WHERE job.tenant_id = $1
         AND (retained_image.expires_at IS NULL OR retained_image.expires_at > statement_timestamp())
   )))
   AND (cardinality($6::text[]) = 0 OR job.status = ANY($6::text[]))
-  AND ($7::text = '' OR model.public_id = $7::text)
-  AND ($8::text = '' OR job.client_key_id = $8::text)
-  AND ($9::text = '' OR EXISTS (
-      SELECT 1 FROM attempts AS matching WHERE matching.tenant_id = job.tenant_id AND matching.job_id = job.id AND matching.channel_id = $9::text
-      AND ($10::text = '' OR
-           ($10::text = 'success' AND matching.status='SUCCEEDED') OR
-           ($10::text = 'failure' AND matching.status IN ('REJECTED','RETRYABLE_FAILED','FAILED')))
-      AND ($10::text = '' OR (
-           ($11::timestamptz IS NULL OR matching.terminal_at >= $11::timestamptz)
-       AND ($12::timestamptz IS NULL OR matching.terminal_at < $12::timestamptz)))
+  AND ($7::text = '' OR (job.status = 'SUCCEEDED' AND delivery.mode = $7::text))
+  AND ($8::text = '' OR model.public_id = $8::text)
+  AND ($9::text = '' OR job.client_key_id = $9::text)
+  AND ($10::text = '' OR EXISTS (
+      SELECT 1 FROM attempts AS matching WHERE matching.tenant_id = job.tenant_id AND matching.job_id = job.id AND matching.channel_id = $10::text
+      AND ($11::text = '' OR
+           ($11::text = 'success' AND matching.status='SUCCEEDED') OR
+           ($11::text = 'failure' AND matching.status IN ('REJECTED','RETRYABLE_FAILED','FAILED')))
+      AND ($11::text = '' OR (
+           ($12::timestamptz IS NULL OR matching.terminal_at >= $12::timestamptz)
+       AND ($13::timestamptz IS NULL OR matching.terminal_at < $13::timestamptz)))
   ))
-  AND ($10::text <> '' OR $11::timestamptz IS NULL OR job.created_at >= $11::timestamptz)
-  AND ($10::text <> '' OR $12::timestamptz IS NULL OR job.created_at < $12::timestamptz)
-  AND ($13::text = '' OR strpos(lower(concat_ws(' ', 'job_' || job.id, 'req_' || job.request_id, model.public_id, 'ck_' || client.id, client.key_prefix, 'chn_' || latest.channel_id, channel.name, latest.upstream_model_id)), lower($13::text)) > 0)
+  AND ($11::text <> '' OR $12::timestamptz IS NULL OR (
+      CASE WHEN $14::text = 'terminal_at' THEN job.terminal_at >= $12::timestamptz
+           ELSE job.created_at >= $12::timestamptz END
+  ))
+  AND ($11::text <> '' OR $13::timestamptz IS NULL OR (
+      CASE WHEN $14::text = 'terminal_at' THEN job.terminal_at < $13::timestamptz
+           ELSE job.created_at < $13::timestamptz END
+  ))
+  AND ($15::text = '' OR strpos(lower(concat_ws(' ', 'job_' || job.id, 'req_' || job.request_id, model.public_id, 'ck_' || client.id, client.key_prefix, 'chn_' || latest.channel_id, channel.name, latest.upstream_model_id)), lower($15::text)) > 0)
 ORDER BY job.id DESC
-LIMIT $14
+LIMIT $16
 )
-SELECT page.id, page.tenant_id, page.client_key_id, page.client_key_prefix, page.public_model_id, page.request_id, page.client_protocol, page.media_kind, page.operation, page.status, page.created_at, page.updated_at, page.terminal_at, page.expected_outputs, page.client_status_code, page.upstream_status_code, page.input_tokens, page.output_tokens, page.response_format, page.channel_id, page.channel_name, page.provider_protocol, page.upstream_model_id, ((
-    SELECT count(*) FROM artifacts AS artifact
-    WHERE artifact.tenant_id = page.tenant_id AND artifact.job_id = page.id AND artifact.kind = 'OUTPUT'
-) + (
-    SELECT count(*) FROM jsonb_array_elements((
-        SELECT CASE WHEN attempt.status = 'SUCCEEDED' THEN attempt.completion #> '{result,artifacts}' END
-        FROM attempts AS attempt WHERE attempt.tenant_id = page.tenant_id AND attempt.job_id = page.id
-        ORDER BY attempt.sequence DESC LIMIT 1
-    )) AS accepted(item)
-    JOIN public_image_links AS link ON link.tenant_id = page.tenant_id AND link.job_id = page.id
-        AND link.id = accepted.item->>'artifact_id'
-    WHERE page.status = 'SUCCEEDED' AND accepted.item @> '{"external":true}'::jsonb
-))::integer AS artifact_count
-FROM page ORDER BY page.id DESC
+SELECT page.id, page.tenant_id, page.client_key_id, page.client_key_prefix, page.public_model_id, page.request_id, page.client_protocol, page.media_kind, page.operation, page.status, page.created_at, page.updated_at, page.terminal_at, page.expected_outputs, page.client_status_code, page.upstream_status_code, page.input_tokens, page.output_tokens, page.response_format, page.delivery_mode, page.channel_id, page.channel_name, page.provider_protocol, page.upstream_model_id, counts.artifact_count::integer AS artifact_count,
+    CASE WHEN page.status <> 'SUCCEEDED' THEN 0
+         ELSE GREATEST(
+             counts.artifact_count,
+             COALESCE((
+                 SELECT CASE
+                     WHEN jsonb_typeof(attempt.completion #> '{result,image_contract,assets}') = 'array'
+                         THEN jsonb_array_length(attempt.completion #> '{result,image_contract,assets}')
+                     WHEN jsonb_typeof(attempt.completion #> '{result,artifacts}') = 'array'
+                         THEN jsonb_array_length(attempt.completion #> '{result,artifacts}')
+                     WHEN (attempt.completion #>> '{result,image_contract,outcome}') IN ('no_output', 'refused')
+                         THEN 0
+                     ELSE page.expected_outputs
+                 END
+                 FROM attempts AS attempt
+                 WHERE attempt.tenant_id = page.tenant_id AND attempt.job_id = page.id AND attempt.status = 'SUCCEEDED'
+                 ORDER BY attempt.sequence DESC LIMIT 1
+             ), 0)
+         )
+    END::integer AS delivered_outputs
+FROM page
+CROSS JOIN LATERAL (
+    SELECT ((
+        SELECT count(*) FROM artifacts AS artifact
+        WHERE artifact.tenant_id = page.tenant_id AND artifact.job_id = page.id
+          AND artifact.kind = 'OUTPUT' AND artifact.content_status <> 'RESERVED'
+    ) + (
+        SELECT count(*) FROM jsonb_array_elements((
+            SELECT CASE WHEN attempt.status = 'SUCCEEDED' THEN attempt.completion #> '{result,artifacts}' END
+            FROM attempts AS attempt WHERE attempt.tenant_id = page.tenant_id AND attempt.job_id = page.id
+            ORDER BY attempt.sequence DESC LIMIT 1
+        )) AS accepted(item)
+        JOIN public_image_links AS link ON link.tenant_id = page.tenant_id AND link.job_id = page.id
+            AND link.id = accepted.item->>'artifact_id'
+        WHERE page.status = 'SUCCEEDED' AND accepted.item @> '{"external":true}'::jsonb
+    ))::integer AS artifact_count
+) AS counts
+ORDER BY page.id DESC
 `
 
 type ListOperatorUsageLogsParams struct {
@@ -1745,12 +1841,14 @@ type ListOperatorUsageLogsParams struct {
 	IncludeHidden     bool               `json:"include_hidden"`
 	ManagedImagesOnly bool               `json:"managed_images_only"`
 	Statuses          []string           `json:"statuses"`
+	DeliveryMode      string             `json:"delivery_mode"`
 	Model             string             `json:"model"`
 	ClientKeyID       string             `json:"client_key_id"`
 	ChannelID         string             `json:"channel_id"`
 	ChannelOutcome    string             `json:"channel_outcome"`
 	CreatedFrom       pgtype.Timestamptz `json:"created_from"`
 	CreatedTo         pgtype.Timestamptz `json:"created_to"`
+	TimeField         string             `json:"time_field"`
 	Search            string             `json:"search"`
 	ReadLimit         int32              `json:"read_limit"`
 }
@@ -1775,11 +1873,13 @@ type ListOperatorUsageLogsRow struct {
 	InputTokens        string             `json:"input_tokens"`
 	OutputTokens       string             `json:"output_tokens"`
 	ResponseFormat     string             `json:"response_format"`
+	DeliveryMode       string             `json:"delivery_mode"`
 	ChannelID          string             `json:"channel_id"`
 	ChannelName        *string            `json:"channel_name"`
 	ProviderProtocol   string             `json:"provider_protocol"`
 	UpstreamModelID    string             `json:"upstream_model_id"`
 	ArtifactCount      int32              `json:"artifact_count"`
+	DeliveredOutputs   int32              `json:"delivered_outputs"`
 }
 
 // One row per accepted Job for the Operator usage log. Attempt and Artifact
@@ -1792,12 +1892,14 @@ func (q *Queries) ListOperatorUsageLogs(ctx context.Context, arg ListOperatorUsa
 		arg.IncludeHidden,
 		arg.ManagedImagesOnly,
 		arg.Statuses,
+		arg.DeliveryMode,
 		arg.Model,
 		arg.ClientKeyID,
 		arg.ChannelID,
 		arg.ChannelOutcome,
 		arg.CreatedFrom,
 		arg.CreatedTo,
+		arg.TimeField,
 		arg.Search,
 		arg.ReadLimit,
 	)
@@ -1828,11 +1930,13 @@ func (q *Queries) ListOperatorUsageLogs(ctx context.Context, arg ListOperatorUsa
 			&i.InputTokens,
 			&i.OutputTokens,
 			&i.ResponseFormat,
+			&i.DeliveryMode,
 			&i.ChannelID,
 			&i.ChannelName,
 			&i.ProviderProtocol,
 			&i.UpstreamModelID,
 			&i.ArtifactCount,
+			&i.DeliveredOutputs,
 		); err != nil {
 			return nil, err
 		}

@@ -366,7 +366,7 @@ func (capture *requestCapture) Write(value []byte) (int, error) {
 	if !capture.json || capture.tooLarge {
 		return len(value), nil
 	}
-	remaining := int64(httpcapture.MaxBodyBytes - len(capture.body))
+	remaining := httpcapture.MaxRequestBytes - int64(len(capture.body))
 	if int64(len(value)) > remaining {
 		capture.tooLarge = true
 		return len(value), nil
@@ -388,7 +388,7 @@ func (client *Client) recordProviderExchange(parent context.Context, capture pro
 		body = &requestCapture{contentType: request.Header.Get("Content-Type")}
 	}
 	defer httpcapture.Release(body.reserved)
-	requestBody, requestState := httpcapture.JSONBody(body.body, body.tooLarge, body.contentType)
+	requestBody, requestState := httpcapture.JSONBodyWithLimit(body.body, body.tooLarge, body.contentType, httpcapture.MaxRequestBytes)
 	if request.Body == nil {
 		requestState = "empty"
 	} else if body.json && request.ContentLength >= 0 && int64(len(body.body)) < request.ContentLength && !body.tooLarge {

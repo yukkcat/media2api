@@ -100,7 +100,6 @@ function UpdatePanel({ status, loading, refreshing, error, onRefresh, install }:
 
   return <div className="m2-update-panel">
     <div className="m2-update-fixed">
-      <p className="m2-update-stage-note">本项目仍处于测试阶段，数据库结构和数据模型可能发生破坏性或不兼容变更，历史记录也可能无法兼容。升级前请备份重要数据；测试数据不保证保留。</p>
       {loading ? <LoadingState label="正在检查更新…" /> : error && !status ? <ErrorState message={error} onRetry={onRefresh} /> : status ? <>
         <div className={`m2-update-version-card${status.update_available ? ' is-update' : ''}${currentAheadOfRelease ? ' is-ahead' : ''}`}>
           <div className="m2-update-version-primary">
@@ -131,6 +130,7 @@ function UpdatePanel({ status, loading, refreshing, error, onRefresh, install }:
               </Button>}
             </div>
           </div>
+          <p className="m2-update-stage-note"><CircleAlert size={13} aria-hidden="true" /><span>测试阶段提示：版本升级可能包含不兼容的数据模型变更，更新前请备份重要数据。</span></p>
         </div>
         {error && <ErrorState compact message={error} onRetry={onRefresh} />}
       </> : null}
