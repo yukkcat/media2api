@@ -1,5 +1,4 @@
 import { CodeBlock } from './code-block'
-import { Disclosure } from './disclosure'
 import './http-response-document.css'
 
 export type HTTPRequestDocumentData = {
@@ -15,24 +14,28 @@ export type HTTPRequestDocumentData = {
 }
 
 const stateMessages: Record<HTTPRequestDocumentData['bodyState'], string> = {
-  complete: '请求正文为空。',
-  empty: '请求没有正文。',
-  too_large: '请求正文超过记录上限，未保存正文。',
-  invalid_json: '请求标记为 JSON，但正文无法解析，未保存正文。',
-  non_json: '该请求不是 JSON，只记录了请求方法、地址和安全请求头。',
-  interrupted: '请求传输已中断，未保存完整正文。',
-  not_recorded: '历史记录没有采集请求正文，无法补录。',
+  complete: '请求体为空',
+  empty: '无请求体',
+  too_large: '请求体超过采集上限，未保存原文',
+  invalid_json: '请求体无法解析为有效 JSON',
+  non_json: '非 JSON 请求体',
+  interrupted: '请求传输中断，未保存完整正文',
+  not_recorded: '未采集请求体',
 }
 
 export function HttpRequestDocument({ request }: { request: HTTPRequestDocumentData }) {
   const hasBody = request.bodyState === 'complete' && !!request.body
+  const headersJSON = JSON.stringify(request.headers ?? {}, null, 2)
+  const shortContentType = request.contentType ? request.contentType.split(';')[0].trim() : ''
   return <div className="m2-http-response-document">
-    <dl className="m2-http-response-facts">
-      <div><dt>请求方法</dt><dd>{request.method}</dd></div>
-      <div><dt>请求地址</dt><dd><code>{request.url ?? request.path}</code></dd></div>
-      {request.contentType && <div><dt>内容格式</dt><dd>{request.contentType}</dd></div>}
-    </dl>
-    {hasBody ? <CodeBlock title={request.bodyTitle ?? '请求 JSON'} value={request.body} format="json" /> : <p className="m2-http-response-note">{stateMessages[request.bodyState]}</p>}
-    <Disclosure title={request.headersTitle ?? '请求头'}><CodeBlock title="请求 Headers" value={Object.entries(request.headers).map(([name, value]) => `${name}: ${value}`).join('\n') || '未提供可展示的请求头'} /></Disclosure>
+    <div className="m2-http-summary-bar">
+      <span className="m2-http-badge is-method">{request.method}</span>
+      <code className="m2-http-endpoint">{request.url ?? request.path}</code>
+      {shortContentType && <span className="m2-http-ct">{shortContentType}</span>}
+    </div>
+    <CodeBlock title={request.headersTitle ?? '请求头'} value={headersJSON} format="json" />
+    {hasBody
+      ? <CodeBlock title={request.bodyTitle ?? '请求体'} value={request.body} format="json" />
+      : <div className="m2-http-empty-body"><strong>{request.bodyTitle ?? '请求体'}</strong><span>{stateMessages[request.bodyState]}</span></div>}
   </div>
 }
