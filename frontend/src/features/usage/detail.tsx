@@ -319,7 +319,7 @@ function UsageOverview({ detail, total, now, artifacts, onSelectSection, onCopy 
 
     {(detail.artifacts.length > 0 || job.status === 'SUCCEEDED') && <section className="m2-usage-overview-card" aria-label="生成结果">
       <div className="m2-usage-section-heading">
-        <h3>生成结果</h3>
+        <h3>生成结果{detail.artifacts.length > 1 ? `（共 ${detail.artifacts.length} 张）` : ''}</h3>
         <Button size="sm" variant="quiet" onClick={() => onSelectSection('client_response')}>查看下游响应 JSON</Button>
       </div>
       {detail.artifacts.length > 0

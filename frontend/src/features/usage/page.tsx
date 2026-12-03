@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
-import { Activity, Copy, Download, Eye, Filter, Image, Maximize2, RefreshCw, Trash2 } from 'lucide-react'
+import { Activity, ChevronLeft, ChevronRight, Copy, Download, Eye, Filter, Image, Maximize2, RefreshCw, Trash2 } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useOperatorSession } from '@/app/session'
 import { Button, ConfirmDialog, ConnectionNotice, ConsolePage, EmptyState, ErrorState, Field, LoadingState, Modal, PageHeader, ResourceTable, ResourceTableHeader, SearchInput, Segmented, Select, TextInput, Toolbar } from '@/shared/ui'
@@ -300,17 +300,18 @@ function UsageArtifactStrip({ item, artifactBasePath, onOpen }: { item: UsageJob
   const artifacts = item.artifacts.filter(artifact => previewableImageTypes.has(artifact.media_type))
   if (artifacts.length === 0) return <span className="m2-usage-preview-note">{item.output_count > 0 ? `${item.output_count} 个结果` : '—'}</span>
   const visible = artifacts.slice(0, 3)
-  return <div className="m2-usage-preview-strip" aria-label={`${artifacts.length} 个图片结果`}>
-    {visible.map((artifact, index) => <UsageArtifactThumbnail key={artifact.id} artifact={artifact} index={index} basePath={artifactBasePath} onOpen={onOpen} />)}
-    {artifacts.length > visible.length && <button type="button" className="m2-usage-preview-more" onClick={onOpen}>+{artifacts.length - visible.length}</button>}
+  const extraCount = artifacts.length - visible.length
+  return <div className={`m2-usage-preview-strip${extraCount > 0 ? ' is-stacked' : ''}`} aria-label={`${artifacts.length} 个图片结果`}>
+    {visible.map((artifact, index) => <UsageArtifactThumbnail key={artifact.id} artifact={artifact} index={index} total={artifacts.length} basePath={artifactBasePath} onOpen={onOpen} />)}
+    {extraCount > 0 && <button type="button" className="m2-usage-preview-more" onClick={onOpen} title={`还有 ${extraCount} 张图片，点击查看全部 ${artifacts.length} 张`}>+{extraCount}</button>}
   </div>
 }
 
-function UsageArtifactThumbnail({ artifact, index, basePath, onOpen }: { artifact: UsageArtifact; index: number; basePath: string; onOpen: () => void }) {
+function UsageArtifactThumbnail({ artifact, index, total, basePath, onOpen }: { artifact: UsageArtifact; index: number; total: number; basePath: string; onOpen: () => void }) {
   const preview = useArtifactPreview(artifact, basePath, { rootMargin: '64px' })
-  const label = `查看第 ${index + 1} 张图片`
+  const label = total > 1 ? `查看第 ${index + 1} / ${total} 张图片` : `查看第 ${index + 1} 张图片`
   const retryLabel = `重试读取第 ${index + 1} 张图片`
-  return <div ref={preview.frame} className="m2-usage-preview-frame">
+  return <div ref={preview.frame} className="m2-usage-preview-frame" style={{ zIndex: index + 1 }}>
     {preview.url ? <button type="button" className="m2-usage-preview-thumb" onClick={onOpen} aria-label={label} title={label}><img src={preview.url} alt="" /></button> : <button type="button" className="m2-usage-preview-thumb is-placeholder" onClick={preview.error ? preview.retry : onOpen} aria-label={preview.error ? retryLabel : label} title={preview.error ? `${preview.error}，点击重试` : label}>
       {preview.loading ? <span aria-hidden="true">…</span> : preview.error ? <RefreshCw size={14} aria-hidden="true" /> : !preview.available ? <span aria-hidden="true">—</span> : <Image size={15} aria-hidden="true" />}
     </button>}
@@ -345,7 +346,7 @@ function UsageDetail({ jobID, onClose }: { jobID: string; onClose: () => void })
   return <Modal open title="请求详情" onClose={onClose} width="1160px" className="m2-detail-workspace-dialog">
     {detail ? <>
       {query.error && <div className="m2-usage-refresh-error" role="alert"><span>更新详情失败，保留上次读取的内容。</span><Button size="sm" variant="quiet" onClick={() => void query.refetch()}>重试更新</Button></div>}
-      <UsageDetailContent key={jobID} detail={detail} refreshing={query.isFetching} onRefresh={() => void query.refetch()} onOpenInPlayground={openInPlayground} onCopy={value => void copyText(value)} artifacts={detail.artifacts.length === 0 ? null : <div className="m2-usage-artifacts">{detail.artifacts.map((artifact, index) => <ArtifactPreview key={artifact.id} artifact={artifact} index={index} basePath={`/operator/v1/tenants/${tenant!.id}/jobs/${jobID}`} />)}</div>} />
+      <UsageDetailContent key={jobID} detail={detail} refreshing={query.isFetching} onRefresh={() => void query.refetch()} onOpenInPlayground={openInPlayground} onCopy={value => void copyText(value)} artifacts={detail.artifacts.length === 0 ? null : <UsageArtifactGallery artifacts={detail.artifacts} basePath={`/operator/v1/tenants/${tenant!.id}/jobs/${jobID}`} />} />
     </> : query.isPending ? <LoadingState label="正在读取请求详情…" /> : <ErrorState message={query.error instanceof Error ? query.error.message : '读取详情失败。'} onRetry={() => void query.refetch()} />}
   </Modal>
 }
@@ -361,11 +362,47 @@ function formatBytes(value?: number | string) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function ArtifactPreview({ artifact, index, basePath }: { artifact: UsageArtifact; index: number; basePath: string }) {
-  const [expanded, setExpanded] = useState(false)
+function UsageArtifactGallery({ artifacts, basePath }: { artifacts: UsageArtifact[]; basePath: string }) {
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null)
+  const countMode = artifacts.length === 1 ? 'single' : artifacts.length === 2 ? 'pair' : 'grid'
+  useEffect(() => {
+    if (expandedIndex === null || artifacts.length <= 1) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault()
+        setExpandedIndex(current => current === null ? null : (current - 1 + artifacts.length) % artifacts.length)
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault()
+        setExpandedIndex(current => current === null ? null : (current + 1) % artifacts.length)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [expandedIndex, artifacts.length])
+
+  return <div className={`m2-usage-artifacts is-${countMode}`}>
+    {artifacts.map((artifact, index) => (
+      <ArtifactPreview
+        key={artifact.id}
+        artifact={artifact}
+        index={index}
+        total={artifacts.length}
+        basePath={basePath}
+        expanded={expandedIndex === index}
+        onExpand={() => setExpandedIndex(index)}
+        onClose={() => setExpandedIndex(null)}
+        onPrevious={artifacts.length > 1 ? () => setExpandedIndex((index - 1 + artifacts.length) % artifacts.length) : undefined}
+        onNext={artifacts.length > 1 ? () => setExpandedIndex((index + 1) % artifacts.length) : undefined}
+      />
+    ))}
+  </div>
+}
+
+function ArtifactPreview({ artifact, index, total, basePath, expanded, onExpand, onClose, onPrevious, onNext }: { artifact: UsageArtifact; index: number; total: number; basePath: string; expanded: boolean; onExpand: () => void; onClose: () => void; onPrevious?: () => void; onNext?: () => void }) {
   const [zoomed, setZoomed] = useState(false)
   const supported = artifact.media_type in previewTypes
   const preview = useArtifactPreview(artifact, basePath, { rootMargin: '160px', enabled: supported })
+  useEffect(() => { if (!expanded) setZoomed(false) }, [expanded])
 
   function download() {
     if (!preview.url) return
@@ -378,6 +415,7 @@ function ArtifactPreview({ artifact, index, basePath }: { artifact: UsageArtifac
   }
 
   const label = `输出图片 ${index + 1}`
+  const dialogTitle = total > 1 ? `输出图片 ${index + 1} / ${total}` : label
   const metaParts = [
     artifact.width && artifact.height ? `${artifact.width} × ${artifact.height}` : '',
     previewTypes[artifact.media_type]?.toUpperCase() || artifact.media_type,
@@ -385,12 +423,16 @@ function ArtifactPreview({ artifact, index, basePath }: { artifact: UsageArtifac
   ].filter(Boolean).join(' / ')
   return <article ref={preview.frame} className="m2-usage-artifact">
     <div className="m2-usage-artifact-frame">
-      {preview.url ? <button type="button" className="m2-usage-artifact-open" onClick={() => setExpanded(true)} aria-label={`查看${label} 原图`} title="查看原图"><img src={preview.url} alt={label} /></button> :
+      {total > 1 && <span className="m2-usage-artifact-index" aria-hidden="true">{index + 1}/{total}</span>}
+      {preview.url ? <button type="button" className="m2-usage-artifact-open" onClick={onExpand} aria-label={`查看${label} 原图`} title="查看原图"><img src={preview.url} alt={label} /></button> :
         <div className="m2-usage-artifact-placeholder"><Image size={22} aria-hidden="true" /><span>{!preview.available ? '文件已过期或不可用' : !supported ? '暂不支持预览' : preview.error ?? (preview.loading ? '正在读取图片…' : '等待预览')}</span>{preview.error && <Button size="sm" variant="quiet" onClick={preview.retry}><RefreshCw size={14} />重试</Button>}</div>}
     </div>
-    <div className="m2-usage-artifact-info"><div><strong>{label}</strong><span>{metaParts || '—'}</span></div><div className="m2-usage-artifact-actions"><Button size="sm" variant="quiet" onClick={() => setExpanded(true)} disabled={!preview.url} title="查看原图"><Maximize2 size={14} /></Button><Button size="sm" variant="quiet" onClick={download} disabled={!preview.url} title="下载原图"><Download size={14} /></Button></div></div>
+    <div className="m2-usage-artifact-info"><div><strong>{label}</strong><span>{metaParts || '—'}</span></div><div className="m2-usage-artifact-actions"><Button size="sm" variant="quiet" onClick={onExpand} disabled={!preview.url} title="查看原图"><Maximize2 size={14} /></Button><Button size="sm" variant="quiet" onClick={download} disabled={!preview.url} title="下载原图"><Download size={14} /></Button></div></div>
     {preview.external ? <small className="m2-usage-note">上游链接 · 平台未保存图片</small> : <OutputStorageDetails storage={artifact.storage} className="m2-output-storage-card" />}
-    <Modal open={expanded} title={label} onClose={() => { setExpanded(false); setZoomed(false) }} width="960px" layer="above-sheet" className="m2-usage-image-dialog" footer={<div className="m2-usage-image-actions"><Button size="sm" variant="quiet" onClick={() => setZoomed(current => !current)}>{zoomed ? '适应窗口' : '原始尺寸'}</Button><Button size="sm" onClick={download}><Download size={14} />下载原图</Button></div>}>
+    <Modal open={expanded} title={dialogTitle} onClose={onClose} width="960px" layer="above-sheet" className="m2-usage-image-dialog" footer={<div className="m2-usage-image-actions">
+      {onPrevious && onNext && <div className="m2-usage-image-nav"><Button size="sm" variant="quiet" onClick={onPrevious}><ChevronLeft size={14} />上一张</Button><Button size="sm" variant="quiet" onClick={onNext}>下一张<ChevronRight size={14} /></Button></div>}
+      <div className="m2-usage-image-tools"><Button size="sm" variant="quiet" onClick={() => setZoomed(current => !current)}>{zoomed ? '适应窗口' : '原始尺寸'}</Button><Button size="sm" onClick={download}><Download size={14} />下载原图</Button></div>
+    </div>}>
       {preview.url && <div className={`m2-usage-image-canvas${zoomed ? ' is-zoomed' : ''}`}><img src={preview.url} alt={label} /></div>}
     </Modal>
   </article>
