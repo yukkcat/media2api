@@ -546,10 +546,13 @@ func TestPostgresUsageLogsFilterPageAndDetail(t *testing.T) {
 		t.Fatalf("detail=%+v", detail)
 	}
 	serialized, _ := json.Marshal(detail)
-	for _, private := range []string{"hidden-secret", "private-base64", "private-storage-key", "private-metadata", "https://"} {
+	for _, private := range []string{"hidden-secret", "private-base64", "private-storage-key", "private-metadata", "token=secret"} {
 		if strings.Contains(string(serialized), private) {
 			t.Fatalf("detail leaks %q", private)
 		}
+	}
+	if !strings.Contains(string(serialized), "https://example.test/image?token=[redacted]") {
+		t.Fatalf("detail lost sanitized URL endpoint: %s", string(serialized))
 	}
 	if _, err := catalog.GetUsageLog(ctx, controlplane.UsageLogDetailRequest{TenantID: "ten_" + ulid.Make().String(), JobID: "job_" + f.jobID}); !errors.Is(err, controlplane.ErrUsageLogNotFound) {
 		t.Fatalf("cross tenant detail error=%v", err)
