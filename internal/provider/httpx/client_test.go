@@ -101,14 +101,13 @@ func TestClientRecordsRedactedProviderRequestAndResponseWithoutChangingWirePaylo
 	if recorded.Operation != "submit" || recorded.Method != http.MethodPost || recorded.Path != "/images/generations" || recorded.ResponseStatus == nil || *recorded.ResponseStatus != http.StatusOK {
 		t.Fatalf("exchange identity = %+v", recorded)
 	}
-	for _, secret := range []string{"private-key", "header-secret", "query-secret", "private-token", "abcdefghijklmnopqrstuvwxyz0123456789"} {
+	for _, secret := range []string{"private-key", "header-secret", "query-secret", "private-token", "token=private", "abcdefghijklmnopqrstuvwxyz0123456789"} {
 		if strings.Contains(recorded.RequestBody+recorded.ResponseBody+recorded.Path, secret) {
 			t.Fatalf("recorded exchange contains sensitive value %q: %+v", secret, recorded)
 		}
 	}
 	if !strings.Contains(recorded.RequestBody, "a red boat") || !strings.Contains(recorded.RequestBody, "image data omitted") ||
-		!strings.Contains(recorded.ResponseBody, "result-1") || !strings.Contains(recorded.ResponseBody, "[redacted]") ||
-		strings.Contains(recorded.ResponseBody, "cdn.example.test") || strings.Contains(recorded.ResponseBody, "/image.png") {
+		!strings.Contains(recorded.ResponseBody, "result-1") || !strings.Contains(recorded.ResponseBody, "https://cdn.example.test/image.png?token=[redacted]") {
 		t.Fatalf("redacted payloads missing expected fields: %+v", recorded)
 	}
 	if recorded.RequestBodyState != "complete" || recorded.ResponseBodyState != "complete" ||

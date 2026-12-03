@@ -329,34 +329,34 @@ type Route struct {
 // Provider attempts and output artifacts are aggregated into this record so
 // scheduler steps do not appear as separate user-facing log entries.
 type UsageLogRecord struct {
-	ID                 string
-	TenantID           string
-	ClientKeyID        string
-	ClientKeyPrefix    string
-	PublicModelID      string
-	RequestID          string
-	ClientProtocol     string
-	MediaKind          string
-	Operation          string
-	Status             string
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
-	TerminalAt         *time.Time
-	ExpectedOutputs    int
-	ArtifactCount      int
-	DeliveredOutputs   *int
-	ClientStatusCode   *int
-	UpstreamStatusCode *int
-	InputTokens        *string
-	OutputTokens       *string
+	ID                     string
+	TenantID               string
+	ClientKeyID            string
+	ClientKeyPrefix        string
+	PublicModelID          string
+	RequestID              string
+	ClientProtocol         string
+	MediaKind              string
+	Operation              string
+	Status                 string
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+	TerminalAt             *time.Time
+	ExpectedOutputs        int
+	ArtifactCount          int
+	DeliveredOutputs       *int
+	ClientStatusCode       *int
+	UpstreamStatusCode     *int
+	InputTokens            *string
+	OutputTokens           *string
 	ResponseFormat         string
 	DeliveryMode           string
 	UpstreamDeliveryFormat string
 	StorageProfileName     string
 	ChannelID              *string
-	ChannelName        *string
-	ProviderProtocol   *string
-	UpstreamModelID    *string
+	ChannelName            *string
+	ProviderProtocol       *string
+	UpstreamModelID        *string
 }
 
 type CatalogRepository interface {
@@ -411,34 +411,34 @@ type UsageLogReader interface {
 }
 
 type UsageLog struct {
-	ID                 string
-	TenantID           string
-	ClientKeyID        string
-	ClientKeyPrefix    string
-	PublicModelID      string
-	RequestID          string
-	ClientProtocol     string
-	MediaKind          string
-	Operation          string
-	Status             string
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
-	TerminalAt         *time.Time
-	ExpectedOutputs    int
-	ArtifactCount      int
-	DeliveredOutputs   *int
-	ClientStatusCode   *int
-	UpstreamStatusCode *int
-	InputTokens        *string
-	OutputTokens       *string
+	ID                     string
+	TenantID               string
+	ClientKeyID            string
+	ClientKeyPrefix        string
+	PublicModelID          string
+	RequestID              string
+	ClientProtocol         string
+	MediaKind              string
+	Operation              string
+	Status                 string
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+	TerminalAt             *time.Time
+	ExpectedOutputs        int
+	ArtifactCount          int
+	DeliveredOutputs       *int
+	ClientStatusCode       *int
+	UpstreamStatusCode     *int
+	InputTokens            *string
+	OutputTokens           *string
 	ResponseFormat         string
 	DeliveryMode           string
 	UpstreamDeliveryFormat string
 	StorageProfileName     string
 	ChannelID              *string
-	ChannelName        *string
-	ProviderProtocol   *string
-	UpstreamModelID    *string
+	ChannelName            *string
+	ProviderProtocol       *string
+	UpstreamModelID        *string
 	// Artifacts is populated only when a list request explicitly asks for
 	// output metadata. Ordinary usage pages remain compact.
 	Artifacts []UsageArtifact
