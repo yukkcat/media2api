@@ -143,7 +143,7 @@ func (a *Application) buildAPI(pool *pgxpool.Pool, systemClock clock.Clock) (htt
 		TransientOutputs:        a.progressStore,
 		MaxTransientOutputBytes: (a.config.Base64TotalMaxBytes+2)/3*4 + (1 << 20),
 		Progress:                a.progressStore,
-		Timeout:                 a.effectiveSyncWaitTimeout(nil),
+		Timeout:                 a.effectiveSyncWaitTimeout(context.Background()),
 		TimeoutResolver:         a.effectiveSyncWaitTimeout,
 		MinimumPollInterval:     a.config.NativeSyncPollMinInterval,
 		MaximumPollInterval:     a.config.NativeSyncPollMaxInterval,

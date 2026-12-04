@@ -141,7 +141,7 @@ func (a *Application) buildWorker(
 		}
 	}
 	providerHTTP, err := providerhttp.New(providerhttp.Config{
-		Timeout:          a.effectiveUpstreamTimeout(nil),
+		Timeout:          a.effectiveUpstreamTimeout(context.Background()),
 		TimeoutResolver:  a.effectiveUpstreamTimeout,
 		MaxRequestBytes:  a.config.ProviderMaxRequestBytes,
 		MaxResponseBytes: a.config.ProviderMaxResponseBytes,
@@ -178,9 +178,9 @@ func (a *Application) buildWorker(
 		ReservePolicy:                   scheduling.ReservationPolicy{LeaseDuration: a.config.WorkerActionLease, MaximumStaleItems: 32, MaximumExpiredLeases: 32, MaximumDelayedPromotes: 64, MaximumHighPriorityRun: 4},
 		ReservePollInterval:             a.config.WorkerReservePollInterval,
 		LeaseRenewInterval:              a.config.WorkerLeaseRenewInterval,
-		ActionTimeout:                   a.effectiveWorkerActionTimeout(nil),
+		ActionTimeout:                   a.effectiveWorkerActionTimeout(context.Background()),
 		ActionTimeoutResolver:           a.effectiveWorkerActionTimeout,
-		InputPreparationTimeout:         a.effectiveInputDownloadTimeout(nil),
+		InputPreparationTimeout:         a.effectiveInputDownloadTimeout(context.Background()),
 		InputPreparationTimeoutResolver: a.effectiveInputDownloadTimeout,
 		RetryDelay:                      a.config.WorkerRetryDelay,
 	}, worker.Dependencies{
