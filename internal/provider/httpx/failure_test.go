@@ -20,13 +20,15 @@ func TestUpstreamDiagnosticsShareFormatAndPreserveRetryEvidence(t *testing.T) {
 		name, body, want string
 		status           int
 	}{
-		{"openai", `{"error":{"code":"invalid_api_key","message":"Invalid token"}}`, "invalid_api_key: Invalid token", 401},
-		{"gemini", `{"error":{"code":400,"message":"Unsupported image size","status":"INVALID_ARGUMENT"}}`, "400: Unsupported image size", 400},
-		{"dashscope", `{"code":"InvalidParameter","message":"resolution is unsupported"}`, "InvalidParameter: resolution is unsupported", 400},
-		{"minimax", `{"base_resp":{"status_code":1004,"status_msg":"Authentication failed"}}`, "1004: Authentication failed", 200},
-		{"hunyuan", `{"Response":{"Error":{"Code":"InvalidParameter","Message":"Invalid aspect ratio"}}}`, "InvalidParameter: Invalid aspect ratio", 200},
+		{"openai", `{"error":{"code":"invalid_api_key","message":"Invalid token"}}`, "Invalid token", 401},
+		{"openai bad_request", `{"error":{"code":"bad_request","message":"非常抱歉，该提示可能违反了防护限制。"}}`, "非常抱歉，该提示可能违反了防护限制。", 400},
+		{"openai code only", `{"error":{"code":"bad_request"}}`, "bad_request", 400},
+		{"gemini", `{"error":{"code":400,"message":"Unsupported image size","status":"INVALID_ARGUMENT"}}`, "Unsupported image size", 400},
+		{"dashscope", `{"code":"InvalidParameter","message":"resolution is unsupported"}`, "resolution is unsupported", 400},
+		{"minimax", `{"base_resp":{"status_code":1004,"status_msg":"Authentication failed"}}`, "Authentication failed", 200},
+		{"hunyuan", `{"Response":{"Error":{"Code":"InvalidParameter","Message":"Invalid aspect ratio"}}}`, "Invalid aspect ratio", 200},
 		{"string error", `{"error":"Provider is busy"}`, "Provider is busy", 503},
-		{"failed image", `{"data":[{"url":"https://images.example/one.png"},{"error":{"code":"content_filter","message":"Image was blocked"}}]}`, "Image 2: content_filter: Image was blocked", 200},
+		{"failed image", `{"data":[{"url":"https://images.example/one.png"},{"error":{"code":"content_filter","message":"Image was blocked"}}]}`, "Image 2: Image was blocked", 200},
 		{"failed task", `{"status":"failed","message":"Image was blocked"}`, "Image was blocked", 200},
 		{"html error", `<html>private gateway page</html>`, "Upstream returned HTTP 502 (Bad Gateway)", 502},
 	} {

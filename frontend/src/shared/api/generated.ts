@@ -2817,6 +2817,8 @@ export interface components {
             client_protocol: string;
             media_kind: string;
             operation: string;
+            /** @description Whether the downstream request used SSE or chunked streaming. */
+            is_stream?: boolean;
             status: string;
             /** Format: date-time */
             created_at: string;

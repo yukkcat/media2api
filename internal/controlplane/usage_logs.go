@@ -225,7 +225,7 @@ func usageLogFromRecord(row UsageLogRecord, tenant string) (UsageLog, error) {
 	}
 	return UsageLog{ID: id, TenantID: tenantID, ClientKeyID: clientKeyID,
 		ClientKeyPrefix: row.ClientKeyPrefix, PublicModelID: row.PublicModelID, RequestID: requestID,
-		ClientProtocol: row.ClientProtocol, MediaKind: row.MediaKind, Operation: row.Operation, Status: row.Status,
+		ClientProtocol: row.ClientProtocol, MediaKind: row.MediaKind, Operation: row.Operation, IsStream: row.IsStream, Status: row.Status,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, TerminalAt: row.TerminalAt,
 		ExpectedOutputs: row.ExpectedOutputs, ArtifactCount: row.ArtifactCount, DeliveredOutputs: row.DeliveredOutputs,
 		ClientStatusCode: row.ClientStatusCode, UpstreamStatusCode: row.UpstreamStatusCode,

@@ -46,6 +46,7 @@ type tokenExtractor func(*http.Request) (string, bool)
 
 type principalContextKey struct{}
 type admissionContextKey struct{}
+type bodyAdmissionContextKey struct{}
 
 // BearerAuthentication validates exactly one Bearer token and stores the
 // resulting Client Key principal in the request context. Error serialization
@@ -216,12 +217,21 @@ func (lease *admissionLease) Release() {
 	}
 }
 
-// ReleaseAdmission releases this request's process-level admission permit
+// ReleaseAdmission releases this request's process-level admission permit,
+// in-flight request-body byte lease, and transient raw request capture buffer
 // early. Native protocol bridges call it after durable Intake commits so their
 // potentially long synchronous wait cannot starve new submissions.
 func ReleaseAdmission(ctx context.Context) {
+	if ctx == nil {
+		return
+	}
 	lease, _ := ctx.Value(admissionContextKey{}).(*admissionLease)
 	lease.Release()
+	if body, _ := ctx.Value(bodyAdmissionContextKey{}).(*admittedBody); body != nil {
+		body.releaseCapacity()
+		_ = body.Close()
+	}
+	sealExchangeRequest(ctx)
 }
 
 func LimitRequestBody(limit int64) Middleware {
@@ -292,12 +302,14 @@ func (admission *BodyAdmission) Middleware(writeCapacity CapacityWriter) (Middle
 				admitted.declared = true
 			}
 			request.Body = admitted
+			request = request.WithContext(context.WithValue(request.Context(), bodyAdmissionContextKey{}, admitted))
 			// OpenAPI validation is allowed to close and replace request.Body
 			// before the generated handler decodes it. Keep the byte lease at the
-			// middleware scope so that replacement cannot release capacity early,
-			// and close the original body even when the downstream stack replaces it.
+			// middleware scope until ReleaseAdmission or response completion so
+			// replacement cannot release capacity before intake finishes, and close
+			// the original body even when the downstream stack replaces it.
 			defer func() {
-				admission.release(admitted.held)
+				admitted.releaseCapacity()
 				_ = admitted.Close()
 			}()
 			next.ServeHTTP(writer, request)
@@ -346,19 +358,42 @@ func (admission *BodyAdmission) release(size int64) {
 }
 
 type admittedBody struct {
+	mu        sync.Mutex
 	source    io.ReadCloser
 	admission *BodyAdmission
 	held      int64
 	read      int64
 	declared  bool
+	released  bool
 	closeOnce sync.Once
+}
+
+func (body *admittedBody) releaseCapacity() {
+	if body == nil {
+		return
+	}
+	body.mu.Lock()
+	held := body.held
+	body.held = 0
+	body.released = true
+	body.mu.Unlock()
+	body.admission.release(held)
 }
 
 func (body *admittedBody) Read(buffer []byte) (int, error) {
 	if len(buffer) == 0 {
 		return 0, nil
 	}
-	if body.declared {
+	body.mu.Lock()
+	released := body.released
+	declared := body.declared
+	readSoFar := body.read
+	body.mu.Unlock()
+	if released {
+		_ = body.Close()
+		return 0, io.EOF
+	}
+	if declared {
 		count, err := body.source.Read(buffer)
 		if count < 0 || count > len(buffer) {
 			_ = body.Close()
@@ -366,7 +401,7 @@ func (body *admittedBody) Read(buffer []byte) (int, error) {
 		}
 		return count, err
 	}
-	remaining := body.admission.maxRequestBody - body.read
+	remaining := body.admission.maxRequestBody - readSoFar
 	if remaining <= 0 {
 		return 0, &http.MaxBytesError{Limit: body.admission.maxRequestBody}
 	}
@@ -391,8 +426,15 @@ func (body *admittedBody) Read(buffer []byte) (int, error) {
 		body.admission.release(reserved - int64(count))
 	}
 	if count > 0 {
-		body.held += int64(count)
-		body.read += int64(count)
+		body.mu.Lock()
+		if body.released {
+			body.mu.Unlock()
+			body.admission.release(int64(count))
+		} else {
+			body.held += int64(count)
+			body.read += int64(count)
+			body.mu.Unlock()
+		}
 	}
 	return count, err
 }

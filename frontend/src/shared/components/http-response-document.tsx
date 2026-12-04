@@ -22,7 +22,10 @@ type Props = {
   error?: string
 }
 
-function bodyMessage(state: HTTPResponseDocumentData['bodyState']) {
+function bodyMessage(state: HTTPResponseDocumentData['bodyState'], status: number) {
+  if (state === 'interrupted' && status === 499) {
+    return '下游客户端提前断开连接（HTTP 499），网关未发出响应正文'
+  }
   return ({
     pending: '正在接收响应体…',
     interrupted: '响应传输中断，未保存完整正文',
@@ -52,6 +55,6 @@ export function HttpResponseDocument({ response, jsonTitle, statusLabel, error }
     <CodeBlock title="响应头" value={headersJSON} format="json" />
     {hasJSONBody
       ? <CodeBlock title={jsonTitle ?? '响应体'} value={response.body} format="json" />
-      : <div className="m2-http-empty-body" role={response.bodyState === 'pending' ? 'status' : undefined}><strong>{jsonTitle ?? '响应体'}</strong><span>{bodyMessage(response.bodyState)}</span></div>}
+      : <div className="m2-http-empty-body" role={response.bodyState === 'pending' ? 'status' : undefined}><strong>{jsonTitle ?? '响应体'}</strong><span>{bodyMessage(response.bodyState, response.status)}</span></div>}
   </div>
 }

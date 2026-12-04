@@ -55,7 +55,7 @@ func TestListUsageLogsReturnsOneRowPerJob(t *testing.T) {
 		ID: "job_01ARZ3NDEKTSV4RRFFQ69G5FAV", TenantID: testOperatorTenant,
 		ClientKeyID: "ck_01ARZ3NDEKTSV4RRFFQ69G5FB1", ClientKeyPrefix: "m2a_live_",
 		PublicModelID: "image-pro", RequestID: "req_01ARZ3NDEKTSV4RRFFQ69G5FAW",
-		ClientProtocol: "OPENAI", MediaKind: "image", Operation: "edit", Status: "SUCCEEDED", CreatedAt: time.Unix(1, 0).UTC(),
+		ClientProtocol: "OPENAI", MediaKind: "image", Operation: "edit", IsStream: true, Status: "SUCCEEDED", CreatedAt: time.Unix(1, 0).UTC(),
 		UpdatedAt: time.Unix(2, 0).UTC(), ExpectedOutputs: 2, ArtifactCount: 2, DeliveredOutputs: &deliveredOutputs,
 		ClientStatusCode: &clientStatus, UpstreamStatusCode: &upstreamStatus,
 		InputTokens: &inputTokens, OutputTokens: &outputTokens, ResponseFormat: "URL", DeliveryMode: "LOCAL_URL",
@@ -75,7 +75,7 @@ func TestListUsageLogsReturnsOneRowPerJob(t *testing.T) {
 	if len(body.Data) != 1 || body.Data[0]["id"] != "job_01ARZ3NDEKTSV4RRFFQ69G5FAV" || body.Data[0]["artifact_count"] != float64(2) ||
 		body.Data[0]["delivered_outputs"] != float64(2) || body.Data[0]["delivery_mode"] != "LOCAL_URL" ||
 		body.Data[0]["client_status_code"] != float64(http.StatusOK) || body.Data[0]["upstream_status_code"] != float64(http.StatusBadGateway) ||
-		body.Data[0]["input_tokens"] != inputTokens || body.Data[0]["output_tokens"] != outputTokens || body.Data[0]["response_format"] != "URL" {
+		body.Data[0]["input_tokens"] != inputTokens || body.Data[0]["output_tokens"] != outputTokens || body.Data[0]["response_format"] != "URL" || body.Data[0]["is_stream"] != true {
 		t.Fatalf("body = %s", response.Body.String())
 	}
 	if reader.seen.TenantID != testOperatorTenant || reader.seen.Limit != 7 || reader.seen.After == "" {

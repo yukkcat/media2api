@@ -471,6 +471,7 @@ SELECT
     job.client_protocol,
     COALESCE(job.canonical_request->>'kind', 'unknown')::text AS media_kind,
     COALESCE(job.canonical_request->>'operation', 'unknown')::text AS operation,
+    (COALESCE(job.canonical_request #>> '{native_request,stream}', 'false') = 'true')::boolean AS is_stream,
     job.status,
     job.created_at,
     job.updated_at,

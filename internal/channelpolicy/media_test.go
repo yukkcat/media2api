@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+
+	"github.com/yukkcat/media2api/internal/media"
 )
 
 func TestResolveMediaFreezesReferenceTransportForNewAttempts(t *testing.T) {
@@ -160,5 +162,40 @@ func TestSaveModeFreezesDestinationAndLifetime(t *testing.T) {
 	hours, zero = 3, 4
 	if *managed.OutputRetentionHours != 0 || managed.OutputSaveMode != SaveManaged || *frozen.OutputRetentionHours != 24 {
 		t.Fatalf("snapshot lost explicit zero or retained a mutable pointer: %+v", managed)
+	}
+}
+
+func TestSupplierImageRequestLocalOutputFormatStripsUpstreamEncodingAndCompression(t *testing.T) {
+	req := media.Request{
+		Kind:          media.KindImage,
+		Operation:     media.OperationGenerate,
+		PublicModelID: "gpt-image-2",
+		Prompt:        "a paper crane",
+		Output:        media.OutputOptions{Count: 1},
+		ProviderOptions: map[string]json.RawMessage{
+			"output_format":      json.RawMessage(`"webp"`),
+			"output_compression": json.RawMessage(`80`),
+			"moderation":         json.RawMessage(`"low"`),
+		},
+	}
+	if err := req.BindImageContract("OPENAI"); err != nil {
+		t.Fatal(err)
+	}
+	got := SupplierImageRequest(req, Media{OutputFormatMode: "LOCAL"})
+	if got.ImageContract == nil || got.ImageContract.Output.MediaType != nil {
+		t.Fatalf("expected MediaType cleared, got %+v", got.ImageContract)
+	}
+	projected, err := got.ProjectImageProtocol("OPENAI", "gpt-image-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := projected.ProviderOptions["output_format"]; exists {
+		t.Fatalf("output_format leaked to upstream: %+v", projected.ProviderOptions)
+	}
+	if _, exists := projected.ProviderOptions["output_compression"]; exists {
+		t.Fatalf("output_compression leaked without output_format: %+v", projected.ProviderOptions)
+	}
+	if string(projected.ProviderOptions["moderation"]) != `"low"` {
+		t.Fatalf("unrelated option lost: %+v", projected.ProviderOptions)
 	}
 }

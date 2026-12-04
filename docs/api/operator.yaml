@@ -3841,6 +3841,7 @@ components:
         client_protocol: {type: string}
         media_kind: {type: string}
         operation: {type: string}
+        is_stream: {type: boolean, description: Whether the downstream request used SSE or chunked streaming.}
         status: {type: string}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}

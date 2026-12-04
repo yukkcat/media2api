@@ -170,11 +170,12 @@ func toUsageLogPage(source controlplane.Page[controlplane.UsageLog]) generated.U
 			value := generated.UsageLogUpstreamDeliveryFormat(item.UpstreamDeliveryFormat)
 			upstreamDeliveryFormat = &value
 		}
+		isStream := item.IsStream
 		data = append(data, generated.UsageLog{
 			Id: item.ID, TenantId: item.TenantID, ClientKeyId: item.ClientKeyID,
 			ClientKeyPrefix: item.ClientKeyPrefix, PublicModelId: item.PublicModelID,
 			RequestId: item.RequestID, ClientProtocol: item.ClientProtocol,
-			MediaKind: item.MediaKind, Operation: item.Operation,
+			MediaKind: item.MediaKind, Operation: item.Operation, IsStream: &isStream,
 			Status: item.Status, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt,
 			TerminalAt: item.TerminalAt, ExpectedOutputs: item.ExpectedOutputs,
 			ArtifactCount: item.ArtifactCount, DeliveredOutputs: item.DeliveredOutputs, DeliveryMode: deliveryMode,

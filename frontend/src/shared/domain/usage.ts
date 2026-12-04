@@ -9,7 +9,7 @@ export type UsageDurationTone = 'fast' | 'medium' | 'slow' | 'neutral'
 export type UsageJob = {
   id: string; tenant_id: string; request_id: string; client_key_id: string; client_key_prefix: string
   downstream_protocol: string; upstream_protocol?: string; model: string; upstream_model?: string
-  channel_id?: string; channel_name?: string; media_kind: string; operation: string; status: string
+  channel_id?: string; channel_name?: string; media_kind: string; operation: string; is_stream?: boolean; status: string
   created_at: string; updated_at: string; completed_at?: string; duration_ms?: number
   expected_outputs: number; output_count: number; delivered_outputs?: number; delivery_mode?: UsageDeliveryMode
   upstream_delivery_format?: UsageUpstreamFormat; storage_profile_name?: string; artifacts?: UsageArtifact[]; preview_urls?: string[]
@@ -198,7 +198,9 @@ export function readUsageJob(value: unknown, tenant: string): UsageJob {
       downstream_protocol: text(item.client_protocol), upstream_protocol: optionalText(item, 'provider_protocol'),
       model: text(item.public_model_id), upstream_model: optionalText(item, 'upstream_model_id'),
       channel_id: item.channel_id === undefined ? undefined : id(item.channel_id, 'chn'), channel_name: optionalText(item, 'channel_name'),
-      media_kind: text(item.media_kind), operation: text(item.operation), status: text(item.status), created_at: created,
+      media_kind: text(item.media_kind), operation: text(item.operation),
+      is_stream: item.is_stream === undefined ? undefined : bool(item.is_stream),
+      status: text(item.status), created_at: created,
       updated_at: date(item.updated_at), completed_at: completed, duration_ms: elapsed,
       expected_outputs: integer(item.expected_outputs), output_count: integer(item.artifact_count),
       delivered_outputs: item.delivered_outputs === undefined ? undefined : integer(item.delivered_outputs),

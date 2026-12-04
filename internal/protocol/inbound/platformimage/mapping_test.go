@@ -41,6 +41,28 @@ func TestDecodeBodyNormalizesPlatformFields(t *testing.T) {
 	}
 }
 
+func TestDecodeBodyAcceptsResolutionAndAspectRatioInSizeField(t *testing.T) {
+	for _, tc := range []struct {
+		rawSize, wantSize, wantRatio, wantRes string
+	}{
+		{"2K", "", "", "2K"},
+		{"4k", "", "", "4K"},
+		{"16:9", "", "16:9", ""},
+		{"1024*1024", "1024*1024", "", ""},
+	} {
+		fields, err := decodeBody([]byte(`{"model":"gpt-image-2.6","prompt":"cat","size":"` + tc.rawSize + `"}`))
+		if err != nil {
+			t.Fatalf("size=%q decodeBody() error = %v", tc.rawSize, err)
+		}
+		if fields.Size != tc.wantSize || fields.AspectRatio != tc.wantRatio || fields.Resolution != tc.wantRes {
+			t.Fatalf("size=%q got Size=%q AspectRatio=%q Resolution=%q", tc.rawSize, fields.Size, fields.AspectRatio, fields.Resolution)
+		}
+		if _, err := buildCanonical(fields, nil); err != nil {
+			t.Fatalf("size=%q buildCanonical() error = %v", tc.rawSize, err)
+		}
+	}
+}
+
 func TestDecodeBodyAcceptsCamelCaseGeometryAliasesWithSnakeCasePrecedence(t *testing.T) {
 	fields, err := decodeBody([]byte(`{"model":"gpt-image-1","prompt":"cat","aspect_ratio":"3:2","aspectRatio":"16:9","image_size":"2K","resolution":"1K","imageSize":"4K"}`))
 	if err != nil {
@@ -476,5 +498,20 @@ func TestValidateEndpointOperationKeepsExplicitAliasesDirectional(t *testing.T) 
 				t.Fatalf("validateEndpointOperation(%q, %d) = %v; want error=%t", test.path, test.references, err, test.wantErr)
 			}
 		})
+	}
+}
+
+func TestPlatformStreamRequestUsesNativeSemantics(t *testing.T) {
+	t.Parallel()
+	fields, err := decodeBody([]byte(`{"model":"gpt-image-2","prompt":"stream cat","stream":true,"output_format":"webp"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonical, err := buildCanonical(fields, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if canonical.ImageSemantics == nil || *canonical.ImageSemantics != (media.ImageSemantics{}) {
+		t.Fatalf("stream ImageSemantics = %+v, want empty native semantics", canonical.ImageSemantics)
 	}
 }

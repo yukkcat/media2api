@@ -17,9 +17,9 @@ import (
 const (
 	MaxBodyBytes      = 1 << 20
 	MaxJSONBytes      = 16 << 10
-	MaxRequestBytes   = 16 << 20
-	MaxResponseBytes  = 16 << 20
-	MaxTotalBodyBytes = 32 << 20
+	MaxRequestBytes   = 192 << 20
+	MaxResponseBytes  = 64 << 20
+	MaxTotalBodyBytes = 256 << 20
 )
 
 var (

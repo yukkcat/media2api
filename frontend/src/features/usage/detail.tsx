@@ -322,7 +322,7 @@ function UsageOverview({ detail, total, now, artifacts, onSelectSection, onCopy 
             ? <span className="m2-usage-protocol-identity"><ProtocolIcon protocol={job.upstream_protocol} size={16} />{protocolLabel(job.upstream_protocol)}</span>
             : <span className="m2-muted">待路由</span>}
         </strong>
-        <small>{operationLabel(job.operation)}</small>
+        <small>{operationLabel(job.operation)}{job.is_stream !== undefined ? ` / ${job.is_stream ? '流式' : '非流式'}` : ''}</small>
       </div>
       <div className="m2-usage-kpi-item">
         <span>执行渠道</span>
@@ -351,6 +351,12 @@ function UsageOverview({ detail, total, now, artifacts, onSelectSection, onCopy 
       <div className="m2-usage-error" role="alert">
         <strong>{topErrorCode || '任务执行失败'}</strong>
         <p>{topErrorMessage || '未记录详细错误信息'}</p>
+      </div>
+    )}
+    {job.status === 'SUCCEEDED' && job.client_status_code === 499 && (
+      <div className="m2-usage-error" role="note">
+        <strong>下游连接提前断开（HTTP 499）</strong>
+        <p>上游已成功返回图片（HTTP {job.upstream_status_code ?? 200}），但下游调用方或中间反向代理在网关写回响应前主动关闭了连接，客户端当次未收到完整响应。</p>
       </div>
     )}
 

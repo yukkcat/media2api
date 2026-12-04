@@ -68,8 +68,8 @@ func TestMedia2APIGenerationPreservesExtendedOptionsAndSizePrecedence(t *testing
 			snapshot.Request.Output.Quality = "high"
 			snapshot.Request.ProviderOptions = map[string]json.RawMessage{
 				"image_size": json.RawMessage(`"2K"`), "output_format": json.RawMessage(`"webp"`),
-				"response_format": json.RawMessage(`"url"`),
 			}
+			snapshot.Request.RequestedDelivery = "URL"
 			if withSize {
 				snapshot.Request.Output.Width, snapshot.Request.Output.Height = 1536, 1024
 			}

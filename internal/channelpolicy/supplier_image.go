@@ -1,6 +1,7 @@
 package channelpolicy
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 
@@ -43,13 +44,72 @@ func SupplierImageRequest(r media.Request, p Media) media.Request {
 	}
 	if p.ResponseFormatMode == "LOCAL" {
 		r.RequestedDelivery = ""
+		if _, exists := r.ProviderOptions["response_format"]; exists {
+			cloned := make(map[string]json.RawMessage, len(r.ProviderOptions))
+			for k, v := range r.ProviderOptions {
+				if k != "response_format" {
+					cloned[k] = v
+				}
+			}
+			r.ProviderOptions = cloned
+		}
 	}
 	if p.OutputFormatMode == "LOCAL" {
-		if r.ImageContract != nil && r.ImageContract.Output.MediaType != nil {
-			r.ImageContract = media.CloneImageRequest(r.ImageContract)
-			r.ImageContract.Output.MediaType = nil
+		if r.ImageContract != nil {
+			clonedContract := media.CloneImageRequest(r.ImageContract)
+			clonedContract.Output.MediaType = nil
+			stripContractOutputCompression(clonedContract)
+			r.ImageContract = clonedContract
+		}
+		if _, hasFormat := r.ProviderOptions["output_format"]; hasFormat {
+			r.ProviderOptions = withoutProviderOptions(r.ProviderOptions, "output_format", "output_compression")
+		} else if _, hasCompression := r.ProviderOptions["output_compression"]; hasCompression {
+			r.ProviderOptions = withoutProviderOptions(r.ProviderOptions, "output_compression")
 		}
 		mark("output.media_type")
 	}
 	return r
+}
+
+func withoutProviderOptions(source map[string]json.RawMessage, keys ...string) map[string]json.RawMessage {
+	cloned := make(map[string]json.RawMessage, len(source))
+	for k, v := range source {
+		if !slices.Contains(keys, k) {
+			cloned[k] = v
+		}
+	}
+	if len(cloned) == 0 {
+		return nil
+	}
+	return cloned
+}
+
+func stripContractOutputCompression(contract *ic.Request) {
+	if contract == nil || len(contract.Extensions) == 0 {
+		return
+	}
+	filtered := make([]ic.Extension, 0, len(contract.Extensions))
+	for _, ext := range contract.Extensions {
+		if ext.Namespace != "media2api.openai.options" {
+			filtered = append(filtered, ext)
+			continue
+		}
+		var opts map[string]json.RawMessage
+		if json.Unmarshal(ext.Value, &opts) != nil {
+			filtered = append(filtered, ext)
+			continue
+		}
+		delete(opts, "output_compression")
+		if len(opts) == 0 {
+			continue
+		}
+		encoded, err := json.Marshal(opts)
+		if err != nil {
+			filtered = append(filtered, ext)
+			continue
+		}
+		ext.Value = encoded
+		filtered = append(filtered, ext)
+	}
+	contract.Extensions = filtered
 }

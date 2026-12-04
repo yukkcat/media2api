@@ -338,6 +338,7 @@ type UsageLogRecord struct {
 	ClientProtocol         string
 	MediaKind              string
 	Operation              string
+	IsStream               bool
 	Status                 string
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
@@ -426,6 +427,7 @@ type UsageLog struct {
 	ClientProtocol         string
 	MediaKind              string
 	Operation              string
+	IsStream               bool
 	Status                 string
 	CreatedAt              time.Time
 	UpdatedAt              time.Time

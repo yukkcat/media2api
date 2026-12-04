@@ -72,7 +72,7 @@ func TestNativeHTTP200ErrorPreservesUpstreamReason(t *testing.T) {
 	if err := result.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if result.Failure == nil || result.Failure.PublicMessage != "400: Unsupported resolution" || result.Failure.PublicStatus != 502 {
+	if result.Failure == nil || result.Failure.PublicMessage != "Unsupported resolution" || result.Failure.PublicStatus != 502 {
 		t.Fatalf("failure = %+v", result.Failure)
 	}
 }

@@ -1,10 +1,10 @@
 import { useToast } from '@/shared/components/toasts'
 import { useEffect, useState } from 'react'
-import { Cable, Clock, Database, LockKeyhole, Pencil, Plus, RotateCcw, Save, Settings2, ShieldAlert, Trash2 } from 'lucide-react'
+import { Cable, ChevronRight, Clock, Database, Globe, HardDrive, Pencil, Plus, RotateCcw, Save, Settings2, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useOperatorSession } from '@/app/session'
 import { Button, Card, ConnectionNotice, ConsolePage, ErrorState, Field, PageHeader, Select, Switch, TextInput } from '@/shared/ui'
 import { ConfirmDialog, Modal } from '@/shared/components/structure'
-import { maxOutputRetentionHours, onDemandHint, outputSaveOptions, validOutputRetention, type OutputSaveMode } from '@/shared/domain/output-save'
+import { maxOutputRetentionHours, outputSaveOptions, validOutputRetention, type OutputSaveMode } from '@/shared/domain/output-save'
 import { StorageProfileEditor } from './storage-profile-editor'
 import { createUUID } from '@/shared/domain/uuid'
 import type { StoragePreset, StorageProfile, StorageProfileSecrets } from './storage-types'
@@ -337,111 +337,269 @@ function ConnectedSettings() {
         <button type="button" className={activeTab === 'retry' ? 'is-active' : ''} onClick={() => setActiveTab('retry')}><RotateCcw size={15} />重试与冷却</button>
       </nav>
 
-      {activeTab === 'base' ? <>
+      {activeTab === 'base' ? <div className="m2-settings-stack">
         <Card className="m2-settings-card">
-        <div className="m2-settings-card-head"><span className="m2-settings-icon"><Settings2 size={17} /></span><div><h2>基础配置</h2><p>图片参数处理方式和统一网络出口。</p></div></div>
-        <div className="m2-settings-card-body">
-          <div className="m2-settings-fields">
-            <div className="m2-settings-field-wide"><Field label="全局代理" hint="已保存地址会直接显示；输入新地址并保存即可替换，清空并保存会移除代理。"><div className="m2-settings-proxy-field"><TextInput aria-label="全局代理" autoComplete="off" value={settings.outbound_proxy_url} onChange={event => { setProxyTouched(true); set('outbound_proxy_url', event.target.value) }} placeholder="http://127.0.0.1:7890" /></div></Field></div>
-            <Field label="OpenAI 默认协议" hint="未显式携带协议请求头时，OpenAI 兼容接口默认按此处所选协议解析（M2A 扩展或官方严格模式）。"><Select aria-label="OpenAI 默认协议" value={settings.images_endpoint_protocol} onValueChange={value => set('images_endpoint_protocol', value as Settings['images_endpoint_protocol'])} options={[{ value: 'MEDIA2API', label: 'M2A OpenAI（默认，兼容官方并支持 URL 与扩展参数）' }, { value: 'OPENAI', label: 'OpenAI 官方（严格模式）' }]} /></Field>
-            <Field label="图片数量处理" hint="原生模式由上游映射成图数量；本地模式按目标张数逐次生成并汇总。"><Select aria-label="图片数量处理" value={settings.image_count_mode} onValueChange={value => set('image_count_mode', value as Settings['image_count_mode'])} options={[{ value: 'NATIVE', label: '跟随上游原生' }, { value: 'LOCAL', label: 'Media2API 本地处理' }]} /></Field>
-            {settings.image_count_mode === 'LOCAL' && <>
-              <Field label="默认图片数量" hint="本地处理且客户端未指定成图数量时使用，范围 1–100。"><TextInput aria-label="默认图片数量" type="number" min={1} max={100} step={1} value={settings.default_image_count} onChange={event => set('default_image_count', Number(event.target.value))} /></Field>
-              <Field label="最大图片数量" hint="限制一条客户任务的目标张数，范围 1–100。"><TextInput aria-label="最大图片数量" type="number" min={1} max={100} step={1} value={settings.max_image_count} onChange={event => set('max_image_count', Number(event.target.value))} /></Field>
-              <Field label="本地数量上限" hint="平台逐次生成并汇总，目标张数不超过此上限；范围 1–100。"><TextInput aria-label="本地数量上限" type="number" min={1} max={100} step={1} value={settings.local_count_limit} onChange={event => set('local_count_limit', Number(event.target.value))} /></Field>
-              <Field label="超出目标张数处理" hint="当上游单次或累计返回图片多于目标张数时的处理方式。"><Select aria-label="超出目标张数处理" value={settings.local_count_overflow_mode} onValueChange={value => set('local_count_overflow_mode', value as Settings['local_count_overflow_mode'])} options={[{ value: 'TRUNCATE', label: '截断至目标张数（默认）' }, { value: 'KEEP_ALL', label: '保留上游多返回的全部图片' }]} /></Field>
-            </>}
-            <Field label="图片格式处理" hint="原生模式由上游映射编码要求；本地模式转换实际图片，适用于支持编码选择的下游。"><Select aria-label="图片格式处理" value={settings.output_format_mode} onValueChange={value => set('output_format_mode', value as Settings['output_format_mode'])} options={[{ value: 'NATIVE', label: '跟随上游原生' }, { value: 'LOCAL', label: 'Media2API 本地处理' }]} /></Field>
-            {settings.output_format_mode === 'LOCAL' && <Field label="本地输出格式" hint="按请求决定时，有 output_format 就转换为请求格式；未指定时保留上游原格式。"><Select aria-label="本地输出格式" value={settings.default_output_format} onValueChange={value => set('default_output_format', value as Settings['default_output_format'])} options={[{ value: 'NONE', label: '按请求决定' }, { value: 'PNG', label: 'PNG' }, { value: 'JPEG', label: 'JPEG' }, { value: 'WEBP', label: 'WebP' }]} /></Field>}
-            <Field label="响应格式处理" hint="适用于允许选择 URL/Base64 的下游；固定格式和流式响应遵循协议。统一异步取图沿用任务设置。"><Select aria-label="响应格式处理" value={settings.response_format_mode} onValueChange={value => set('response_format_mode', value as Settings['response_format_mode'])} options={[{ value: 'NATIVE', label: '遵循协议原生' }, { value: 'LOCAL', label: 'Media2API 本地处理' }]} /></Field>
-            {settings.response_format_mode === 'LOCAL' && <Field label="本地默认返回方式" hint="请求未指定 response_format 时使用；强制模式会覆盖请求。"><Select aria-label="本地默认返回方式" value={settings.response_delivery_policy} onValueChange={value => set('response_delivery_policy', value as Settings['response_delivery_policy'])} options={[{ value: 'REQUEST', label: '按请求决定' }, { value: 'DEFAULT_URL', label: '默认返回 URL' }, { value: 'DEFAULT_BASE64', label: '默认返回 Base64' }, { value: 'FORCE_URL', label: '强制返回 URL' }, { value: 'FORCE_BASE64', label: '强制返回 Base64' }]} /></Field>}
+          <div className="m2-settings-card-head">
+            <span className="m2-settings-icon"><Globe size={17} /></span>
+            <div className="m2-settings-card-head-copy">
+              <h2>接入与代理</h2>
+              <p>OpenAI 兼容接口的默认解析协议与网关统一出口代理。</p>
+            </div>
           </div>
-          <div className="m2-settings-note"><LockKeyhole size={15} /><span>三项独立设置；渠道明确选择优先于系统默认，仅对下游支持的参数语义生效。</span></div>
-        </div>
-        </Card>
-        <Card className="m2-settings-card">
-          <div className="m2-settings-card-head"><span className="m2-settings-icon"><Clock size={17} /></span><div><h2>运行超时</h2><p>控制上游生图请求、同步响应等待、外部参考图下载和对象存储上传超时；保存后约 5 秒内对新任务生效。</p></div></div>
           <div className="m2-settings-card-body">
             <div className="m2-settings-fields">
-              <Field label="上游请求超时（秒）" hint="单次请求上游渠道接口的 HTTP 超时上限，范围 5–1800 秒（默认 300 秒）。">
-                <TextInput aria-label="上游请求超时（秒）" type="number" min={5} max={1800} step={1} value={settings.upstream_timeout_seconds} onChange={event => set('upstream_timeout_seconds', Number(event.target.value))} />
+              <Field label="OpenAI 默认协议" hint="客户端未带协议请求头时，/v1/images/* 默认按此标准解析。">
+                <Select aria-label="OpenAI 默认协议" value={settings.images_endpoint_protocol} onValueChange={value => set('images_endpoint_protocol', value as Settings['images_endpoint_protocol'])} options={[{ value: 'MEDIA2API', label: 'M2A OpenAI（推荐，兼容 URL 与扩展参数）' }, { value: 'OPENAI', label: 'OpenAI 官方（严格模式）' }]} />
               </Field>
-              <Field label="同步等待超时（秒）" hint="客户端调用同步生图接口时网关等待完成的最长时间，超时返回 504 但后台任务继续；范围 5–1800 秒（默认 360 秒）。">
+              <Field label="全局代理" hint="已保存地址会直接显示；输入新地址并保存即可替换，清空并保存会移除代理。">
+                <div className="m2-settings-proxy-field">
+                  <TextInput aria-label="全局代理" autoComplete="off" value={settings.outbound_proxy_url} onChange={event => { setProxyTouched(true); set('outbound_proxy_url', event.target.value) }} placeholder="http://127.0.0.1:7890" />
+                </div>
+              </Field>
+            </div>
+          </div>
+        </Card>
+
+        <Card className="m2-settings-card">
+          <div className="m2-settings-card-head">
+            <span className="m2-settings-icon"><SlidersHorizontal size={17} /></span>
+            <div className="m2-settings-card-head-copy">
+              <h2>默认媒体策略</h2>
+              <p>单渠道选「跟随系统」时生效；流式生图与 Gemini 原生接口固定按协议格式返回。</p>
+            </div>
+          </div>
+          <div className="m2-settings-card-body">
+            <div className="m2-settings-rule-list">
+              <section className="m2-settings-rule-group">
+                <div className="m2-settings-rule-main">
+                  <div className="m2-settings-rule-info">
+                    <h3>图片数量</h3>
+                    <p>原生模式直接向支持的上游传 n；本地模式由网关循环调用凑够目标张数。</p>
+                  </div>
+                  <div className="m2-settings-rule-control">
+                    <Select aria-label="图片数量处理" value={settings.image_count_mode} onValueChange={value => set('image_count_mode', value as Settings['image_count_mode'])} options={[{ value: 'NATIVE', label: '跟随上游原生' }, { value: 'LOCAL', label: 'Media2API 本地处理' }]} />
+                  </div>
+                </div>
+                {settings.image_count_mode === 'LOCAL' && <div className="m2-settings-subfields">
+                  <div className="m2-settings-fields m2-settings-fields-4">
+                    <Field label="默认图片数量" hint="未传 n 时默认张数。"><TextInput aria-label="默认图片数量" type="number" min={1} max={100} step={1} value={settings.default_image_count} onChange={event => set('default_image_count', Number(event.target.value))} /></Field>
+                    <Field label="最大图片数量" hint="单次请求允许上限。"><TextInput aria-label="最大图片数量" type="number" min={1} max={100} step={1} value={settings.max_image_count} onChange={event => set('max_image_count', Number(event.target.value))} /></Field>
+                    <Field label="本地数量上限" hint="自动循环最高张数。"><TextInput aria-label="本地数量上限" type="number" min={1} max={100} step={1} value={settings.local_count_limit} onChange={event => set('local_count_limit', Number(event.target.value))} /></Field>
+                    <Field label="超出目标张数处理" hint="上游多返图片时。"><Select aria-label="超出目标张数处理" value={settings.local_count_overflow_mode} onValueChange={value => set('local_count_overflow_mode', value as Settings['local_count_overflow_mode'])} options={[{ value: 'TRUNCATE', label: '截断至目标张数' }, { value: 'KEEP_ALL', label: '保留全部图片' }]} /></Field>
+                  </div>
+                </div>}
+              </section>
+
+              <section className="m2-settings-rule-group">
+                <div className="m2-settings-rule-main">
+                  <div className="m2-settings-rule-info">
+                    <h3>图片格式</h3>
+                    <p>原生模式原样交付上游图片编码；本地模式由网关转为 PNG / JPEG / WebP。</p>
+                  </div>
+                  <div className="m2-settings-rule-control">
+                    <Select aria-label="图片格式处理" value={settings.output_format_mode} onValueChange={value => set('output_format_mode', value as Settings['output_format_mode'])} options={[{ value: 'NATIVE', label: '跟随上游原生' }, { value: 'LOCAL', label: 'Media2API 本地处理' }]} />
+                  </div>
+                </div>
+                {settings.output_format_mode === 'LOCAL' && <div className="m2-settings-subfields">
+                  <div className="m2-settings-fields">
+                    <Field label="本地输出格式" hint="客户端未传 output_format 时的默认转码格式；传参时按客户端请求转码。"><Select aria-label="本地输出格式" value={settings.default_output_format} onValueChange={value => set('default_output_format', value as Settings['default_output_format'])} options={[{ value: 'NONE', label: '按请求决定' }, { value: 'PNG', label: 'PNG' }, { value: 'JPEG', label: 'JPEG' }, { value: 'WEBP', label: 'WebP' }]} /></Field>
+                  </div>
+                </div>}
+              </section>
+
+              <section className="m2-settings-rule-group">
+                <div className="m2-settings-rule-main">
+                  <div className="m2-settings-rule-info">
+                    <h3>响应格式</h3>
+                    <p>遵循协议按客户端请求与协议默认返回（一致直接直通）；本地模式统一指定 URL / Base64。</p>
+                  </div>
+                  <div className="m2-settings-rule-control">
+                    <Select aria-label="响应格式处理" value={settings.response_format_mode} onValueChange={value => set('response_format_mode', value as Settings['response_format_mode'])} options={[{ value: 'NATIVE', label: '遵循协议原生' }, { value: 'LOCAL', label: 'Media2API 本地处理' }]} />
+                  </div>
+                </div>
+                {settings.response_format_mode === 'LOCAL' && <div className="m2-settings-subfields">
+                  <div className="m2-settings-fields">
+                    <Field label="本地默认返回方式" hint="「默认」仅在未传参时生效；「强制」覆盖客户端传参。"><Select aria-label="本地默认返回方式" value={settings.response_delivery_policy} onValueChange={value => set('response_delivery_policy', value as Settings['response_delivery_policy'])} options={[{ value: 'REQUEST', label: '按请求决定' }, { value: 'DEFAULT_URL', label: '默认返回 URL' }, { value: 'DEFAULT_BASE64', label: '默认返回 Base64' }, { value: 'FORCE_URL', label: '强制返回 URL' }, { value: 'FORCE_BASE64', label: '强制返回 Base64' }]} /></Field>
+                  </div>
+                </div>}
+              </section>
+            </div>
+          </div>
+        </Card>
+
+        <Card className="m2-settings-card">
+          <div className="m2-settings-card-head">
+            <span className="m2-settings-icon"><Clock size={17} /></span>
+            <div className="m2-settings-card-head-copy">
+              <h2>运行超时</h2>
+              <p>单位为秒，保存后约 5 秒生效；前置反向代理超时需大于同步等待超时。</p>
+            </div>
+          </div>
+          <div className="m2-settings-card-body">
+            <div className="m2-settings-fields m2-settings-fields-4">
+              <Field label="同步等待超时（秒）" hint="客户端最长等待，默认 360">
                 <TextInput aria-label="同步等待超时（秒）" type="number" min={5} max={1800} step={1} value={settings.sync_wait_timeout_seconds} onChange={event => set('sync_wait_timeout_seconds', Number(event.target.value))} />
               </Field>
-              <Field label="参考图拉取超时（秒）" hint="拉取外部输入参考图 URL 的单次超时上限，范围 5–600 秒（默认 120 秒）。">
+              <Field label="上游请求超时（秒）" hint="单次请求上游，默认 300">
+                <TextInput aria-label="上游请求超时（秒）" type="number" min={5} max={1800} step={1} value={settings.upstream_timeout_seconds} onChange={event => set('upstream_timeout_seconds', Number(event.target.value))} />
+              </Field>
+              <Field label="参考图拉取超时（秒）" hint="下载外部参考图，默认 120">
                 <TextInput aria-label="参考图拉取超时（秒）" type="number" min={5} max={600} step={1} value={settings.input_download_timeout_seconds} onChange={event => set('input_download_timeout_seconds', Number(event.target.value))} />
               </Field>
-              <Field label="上传与转存超时（秒）" hint="API 接收输入图片与 Worker 落盘或上传云存储共用的超时上限，范围 1–600 秒（默认 60 秒）。">
+              <Field label="上传与转存超时（秒）" hint="写入本地或云存储，默认 60">
                 <TextInput aria-label="上传与转存超时（秒）" type="number" min={1} max={600} step={1} value={settings.upload_timeout_seconds} onChange={event => set('upload_timeout_seconds', Number(event.target.value))} />
               </Field>
             </div>
           </div>
         </Card>
-      </> : activeTab === 'storage' ? <Card className="m2-settings-card m2-settings-storage-card">
-        <div className="m2-settings-card-head"><span className="m2-settings-icon"><Database size={17} /></span><div><h2>存储配置</h2><p>配置默认存储位置和媒体保存策略。</p></div></div>
-        <div className="m2-settings-card-body">
-          <div className="m2-settings-fields">
-            <Field label="默认保存方式" hint={settings.output_save_mode === 'ON_DEMAND' ? onDemandHint : '渠道默认使用此方式；修改仅影响新任务。'}>
-              <Select aria-label="默认保存方式" value={settings.output_save_mode} options={outputSaveOptions} onValueChange={value => setSettings(current => ({ ...current, output_save_mode: value as OutputSaveMode, output_retention_hours: current.output_retention_hours ?? 0 }))} />
-            </Field>
-            <Field label="图片保留时间（小时）" hint="填 0 表示不自动删除；其他值到期后自动清理。">
-              <TextInput aria-label="图片保留时间（小时）" type="number" step={1} min={0} max={maxOutputRetentionHours} value={settings.output_retention_hours ?? ''} onChange={event => set('output_retention_hours', event.target.value === '' ? undefined : Number(event.target.value))} />
-            </Field>
-            <Field label="默认存储" hint="选择实际写入图片时使用的位置。"><Select aria-label="默认存储" value={selectedStorageValue} onValueChange={value => setSettings(current => withStorageSelection(current, value === 'LOCAL' ? null : value.slice('PROFILE:'.length)))} options={storageOptions} /></Field>
-            <Field label="平台媒体公开地址" hint="本地图片链接使用的 API 地址，需能被调用方访问；此处不是云存储 CDN 地址。"><TextInput value={settings.local_public_endpoint} onChange={event => set('local_public_endpoint', event.target.value)} placeholder="http://localhost:8080" /></Field>
-            <Field label="上传超时（秒）" hint="API 接收参考图和 Worker 保存结果共用。"><TextInput type="number" min={1} max={600} value={settings.upload_timeout_seconds} onChange={event => set('upload_timeout_seconds', Number(event.target.value))} /></Field>
-            <Field label="平台链接有效期（秒）" hint="控制平台生成的链接有效期；上游原链接的有效期由上游决定。"><TextInput type="number" min={1} max={604800} value={settings.artifact_url_ttl_seconds} onChange={event => set('artifact_url_ttl_seconds', Number(event.target.value))} /></Field>
+      </div> : activeTab === 'storage' ? <div className="m2-settings-stack">
+        <Card className="m2-settings-card m2-settings-storage-card">
+          <div className="m2-settings-card-head">
+            <span className="m2-settings-icon"><Database size={17} /></span>
+            <div className="m2-settings-card-head-copy">
+              <h2>保存策略与公开访问</h2>
+              <p>控制生成图片何时落盘保存、默认存储位置及签名链接有效期。</p>
+            </div>
           </div>
-          <div className="m2-storage-profiles-heading"><div><h3>已保存的云存储</h3><p>添加、编辑操作在弹窗中完成；所有服务统一按 S3 兼容配置保存。</p></div><Button type="button" variant="secondary" size="sm" onClick={openNewProfile}><Plus size={14} />添加存储</Button></div>
-          <p className="m2-settings-help">选择厂商预设可自动填入 Region 和寻址建议；Endpoint、Bucket、访问密钥按服务商控制台填写。</p>
-          {configuredProfiles.length > 0 ? <div className="m2-storage-profile-list">{configuredProfiles.map(profile => {
-            const testing = testingProfiles.includes(profile.id)
-            return <article className="m2-storage-profile-row" key={profile.id}>
-            <span className="m2-storage-profile-row-icon"><Database size={16} /></span>
-            <div className="m2-storage-profile-row-main"><div className="m2-storage-profile-row-title"><strong title={profile.name}>{profile.name || '未命名存储'}</strong><span>S3 兼容</span>{profile.in_use && <span className="m2-storage-profile-in-use">正在使用</span>}</div><p title={profile.endpoint}>{profile.endpoint || '未填写 Endpoint'}{profile.bucket ? ` · ${profile.bucket}` : ''}</p></div>
-            <div className="m2-storage-profile-row-actions">
-              <Button type="button" variant="secondary" size="sm" disabled={saving || testing} onClick={() => openEditProfile(profile)}><Pencil size={14} />编辑</Button>
-              <Button type="button" variant="secondary" size="sm" title="测试此存储配置的对象写入、读取和删除权限" disabled={saving || testing} onClick={() => void testProfile(profile)}><Cable size={14} />{testing ? '测试中…' : '测试'}</Button>
-              <Button type="button" variant="quiet" size="icon" aria-label={`移除 ${profile.name || '存储配置'}`} title={profile.in_use ? '已有媒体引用，不能移除' : '移除配置'} disabled={saving || testing || profile.in_use} onClick={() => setRemoveProfile(profile)}><Trash2 size={15} /></Button>
-            </div>
-          </article>})}</div> : <div className="m2-storage-profile-empty"><Database size={17} /><span>尚未添加云存储。添加成功后，这里会显示已保存的配置。</span></div>}
-        </div>
-      </Card> : <Card className="m2-settings-card m2-settings-retry-card">
-        <div className="m2-settings-card-head"><span className="m2-settings-icon"><RotateCcw size={17} /></span><div><h2>重试与冷却</h2><p>分别配置失败重试条件和渠道冷却条件。</p></div></div>
-        <div className="m2-settings-card-body">
-          <section className="m2-settings-policy" aria-label="重试策略">
-            <div className="m2-settings-policy-heading"><div><h3>失败重试</h3><p>只重试已确认未被上游受理的请求。</p></div><Switch checked={settings.retry_enabled} label="启用失败重试" onChange={value => set('retry_enabled', value)} /></div>
+          <div className="m2-settings-card-body">
             <div className="m2-settings-fields">
-              <Field label="允许重试的上游 HTTP 状态码" hint="逗号分隔状态码或范围；只在上游返回状态码且适配器确认可安全重试时生效。">
-                <TextInput aria-label="允许重试的上游 HTTP 状态码" value={settings.retry_status_codes} aria-invalid={!validStatusExpression(settings.retry_status_codes)} disabled={!settings.retry_enabled} onChange={event => set('retry_status_codes', event.target.value)} />
+              <Field label="默认保存方式" hint={settings.output_save_mode === 'ON_DEMAND' ? '仅在异步任务或格式转换需要时落盘保存，直通结果不占存储。' : '每张生成结果均落盘保存。'}>
+                <Select aria-label="默认保存方式" value={settings.output_save_mode} options={outputSaveOptions} onValueChange={value => setSettings(current => ({ ...current, output_save_mode: value as OutputSaveMode, output_retention_hours: current.output_retention_hours ?? 0 }))} />
               </Field>
-              <Field label="额外重试次数" hint="首次提交之外最多再提交的次数，范围 0–100。">
-                <TextInput aria-label="额外重试次数" type="number" min={0} max={100} step={1} value={settings.retry_max_retries} disabled={!settings.retry_enabled} onChange={event => set('retry_max_retries', Number(event.target.value))} />
-              </Field>
-              <Field label="重试渠道顺序" hint="优先级和权重仍决定候选渠道的实际分配。">
-                <Select aria-label="重试渠道顺序" value={settings.retry_route_preference} disabled={!settings.retry_enabled} onValueChange={value => set('retry_route_preference', value as Settings['retry_route_preference'])} options={[
-                  { value: 'ORIGINAL_CHANNEL_FIRST', label: '原渠道优先' },
-                  { value: 'OTHER_CHANNELS_FIRST', label: '其它渠道优先' },
-                  { value: 'PRIORITY_WEIGHT', label: '按优先级和权重' },
-                ]} />
+              <Field label="默认存储" hint="需要落盘保存图片时默认写入的目标位置。">
+                <Select aria-label="默认存储" value={selectedStorageValue} onValueChange={value => setSettings(current => withStorageSelection(current, value === 'LOCAL' ? null : value.slice('PROFILE:'.length)))} options={storageOptions} />
               </Field>
             </div>
-          </section>
-          <section className="m2-settings-policy" aria-label="冷却策略">
-            <div className="m2-settings-policy-heading"><div><h3>失败冷却</h3><p>命中状态码后，暂时跳过对应渠道或凭证。</p></div><Switch checked={settings.cooldown_enabled} label="启用失败冷却" onChange={value => set('cooldown_enabled', value)} /></div>
-            <div className="m2-settings-fields">
-              <Field label="触发冷却的上游 HTTP 状态码" hint="只对命中这些状态码的上游失败执行冷却。">
-                <TextInput aria-label="触发冷却的上游 HTTP 状态码" value={settings.cooldown_status_codes} aria-invalid={!validStatusExpression(settings.cooldown_status_codes)} disabled={!settings.cooldown_enabled} onChange={event => set('cooldown_status_codes', event.target.value)} />
+            <div className="m2-settings-fields m2-settings-fields-3">
+              <Field label="平台媒体公开地址" hint="本地磁盘模式对外拼接链接的公网地址。">
+                <TextInput aria-label="平台媒体公开地址" value={settings.local_public_endpoint} onChange={event => set('local_public_endpoint', event.target.value)} placeholder="http://localhost:8080" />
               </Field>
-              <Field label="冷却时间（秒）" hint="0 使用自动退避；上游 Retry-After 可以延长冷却时间。">
-                <TextInput aria-label="冷却时间（秒）" type="number" min={0} max={86400} step={1} value={settings.cooldown_seconds} disabled={!settings.cooldown_enabled} onChange={event => set('cooldown_seconds', Number(event.target.value))} />
+              <Field label="图片保留时间（小时）" hint="填 0 永久保留，大于 0 到期自动清理。">
+                <TextInput aria-label="图片保留时间（小时）" type="number" step={1} min={0} max={maxOutputRetentionHours} value={settings.output_retention_hours ?? ''} onChange={event => set('output_retention_hours', event.target.value === '' ? undefined : Number(event.target.value))} />
+              </Field>
+              <Field label="平台链接有效期（秒）" hint="平台签名链接有效时长（不含上游直链）。">
+                <TextInput aria-label="平台链接有效期（秒）" type="number" min={1} max={604800} value={settings.artifact_url_ttl_seconds} onChange={event => set('artifact_url_ttl_seconds', Number(event.target.value))} />
               </Field>
             </div>
-          </section>
-          <div className="m2-settings-note"><ShieldAlert size={15} /><span>HTTP 状态码是重试/冷却的配置条件；已受理或结果不明的请求仍会先查询核对，不会直接重发。</span></div>
-        </div>
-      </Card>}
+          </div>
+        </Card>
+
+        <Card className="m2-settings-card m2-settings-storage-profiles-card">
+          <div className="m2-settings-card-head">
+            <span className="m2-settings-icon"><HardDrive size={17} /></span>
+            <div className="m2-settings-card-head-copy">
+              <h2>云存储服务（S3 兼容）</h2>
+              <p>支持 Cloudflare R2、腾讯云 COS、阿里云 OSS、MinIO 及自定义 S3。</p>
+            </div>
+            <div className="m2-settings-card-head-action">
+              <Button type="button" variant="secondary" size="sm" onClick={openNewProfile}><Plus size={14} />添加存储</Button>
+            </div>
+          </div>
+          <div className="m2-settings-card-body">
+            {configuredProfiles.length > 0 ? <div className="m2-storage-profile-list">{configuredProfiles.map(profile => {
+              const testing = testingProfiles.includes(profile.id)
+              return <article className="m2-storage-profile-row" key={profile.id}>
+                <span className="m2-storage-profile-row-icon"><Database size={16} /></span>
+                <div className="m2-storage-profile-row-main"><div className="m2-storage-profile-row-title"><strong title={profile.name}>{profile.name || '未命名存储'}</strong><span>S3 兼容</span>{profile.in_use && <span className="m2-storage-profile-in-use">正在使用</span>}</div><p title={profile.endpoint}>{profile.endpoint || '未填写 Endpoint'}{profile.bucket ? ` / Bucket: ${profile.bucket}` : ''}</p></div>
+                <div className="m2-storage-profile-row-actions">
+                  <Button type="button" variant="secondary" size="sm" disabled={saving || testing} onClick={() => openEditProfile(profile)}><Pencil size={14} />编辑</Button>
+                  <Button type="button" variant="secondary" size="sm" title="测试此存储配置的对象写入、读取和删除权限" disabled={saving || testing} onClick={() => void testProfile(profile)}><Cable size={14} />{testing ? '测试中…' : '测试'}</Button>
+                  <Button type="button" variant="quiet" size="icon" aria-label={`移除 ${profile.name || '存储配置'}`} title={profile.in_use ? '已有媒体引用，不能移除' : '移除配置'} disabled={saving || testing || profile.in_use} onClick={() => setRemoveProfile(profile)}><Trash2 size={15} /></Button>
+                </div>
+              </article>})}</div> : <div className="m2-storage-profile-empty"><Database size={17} /><span>尚未添加云存储。点击右上角「添加存储」即可按厂商预设快速接入。</span></div>}
+          </div>
+        </Card>
+      </div> : <div className="m2-settings-stack">
+        <Card className="m2-settings-card m2-settings-retry-card">
+          <div className="m2-settings-card-head">
+            <span className="m2-settings-icon"><RotateCcw size={17} /></span>
+            <div className="m2-settings-card-head-copy">
+              <h2>重试与冷却策略</h2>
+              <p>上游未受理请求时自动切换渠道重试，并对连续异常渠道临时避让；结果不明时先后台核对不盲目重发。</p>
+            </div>
+          </div>
+          <div className="m2-settings-card-body">
+            <div className="m2-settings-rule-list">
+              <section className="m2-settings-rule-group" aria-label="重试策略">
+                <div className="m2-settings-rule-main">
+                  <div className="m2-settings-rule-info">
+                    <h3>失败自动重试</h3>
+                    <p>确认无重复扣费风险时，自动换渠道或重新发送请求。</p>
+                  </div>
+                  <div className="m2-settings-rule-toggle">
+                    <span className={`m2-settings-toggle-state${settings.retry_enabled ? ' is-on' : ''}`}>{settings.retry_enabled ? '已启用' : '已关闭'}</span>
+                    <Switch checked={settings.retry_enabled} label="启用失败重试" onChange={value => set('retry_enabled', value)} />
+                  </div>
+                </div>
+                {settings.retry_enabled && <div className="m2-settings-subfields">
+                  <div className="m2-settings-fields">
+                    <Field label="额外重试次数" hint="首次失败后最多再尝试几次（0–100）。">
+                      <TextInput aria-label="额外重试次数" type="number" min={0} max={100} step={1} value={settings.retry_max_retries} onChange={event => set('retry_max_retries', Number(event.target.value))} />
+                    </Field>
+                    <Field label="重试渠道顺序" hint="重试时优先切换其它渠道还是留在原渠道。">
+                      <Select aria-label="重试渠道顺序" value={settings.retry_route_preference} onValueChange={value => set('retry_route_preference', value as Settings['retry_route_preference'])} options={[
+                        { value: 'OTHER_CHANNELS_FIRST', label: '其它渠道优先' },
+                        { value: 'ORIGINAL_CHANNEL_FIRST', label: '原渠道优先' },
+                        { value: 'PRIORITY_WEIGHT', label: '按优先级和权重' },
+                      ]} />
+                    </Field>
+                  </div>
+                  <details className="m2-settings-advanced" open={settings.retry_status_codes !== defaultRetryStatusCodes || !validStatusExpression(settings.retry_status_codes)}>
+                    <summary>
+                      <ChevronRight size={14} className="m2-settings-advanced-chevron" aria-hidden="true" />
+                      <span>高级：触发重试的 HTTP 状态码</span>
+                      <span className="m2-settings-advanced-badge">{settings.retry_status_codes === defaultRetryStatusCodes ? '默认规则（429 / 5xx 等）' : '已自定义'}</span>
+                    </summary>
+                    <div className="m2-settings-advanced-body">
+                      <Field label="允许重试的上游 HTTP 状态码" hint="使用英文逗号分隔单个状态码或区间（如 429,500-503）。">
+                        <div className="m2-settings-status-row">
+                          <TextInput aria-label="允许重试的上游 HTTP 状态码" value={settings.retry_status_codes} aria-invalid={!validStatusExpression(settings.retry_status_codes)} onChange={event => set('retry_status_codes', event.target.value)} />
+                          {settings.retry_status_codes !== defaultRetryStatusCodes && <Button type="button" variant="secondary" size="sm" onClick={() => set('retry_status_codes', defaultRetryStatusCodes)}>恢复默认</Button>}
+                        </div>
+                      </Field>
+                    </div>
+                  </details>
+                </div>}
+              </section>
+
+              <section className="m2-settings-rule-group" aria-label="冷却策略">
+                <div className="m2-settings-rule-main">
+                  <div className="m2-settings-rule-info">
+                    <h3>渠道失败冷却</h3>
+                    <p>渠道或密钥命中限流或异常状态码时，冷却期内新请求自动绕开。</p>
+                  </div>
+                  <div className="m2-settings-rule-toggle">
+                    <span className={`m2-settings-toggle-state${settings.cooldown_enabled ? ' is-on' : ''}`}>{settings.cooldown_enabled ? '已启用' : '已关闭'}</span>
+                    <Switch checked={settings.cooldown_enabled} label="启用失败冷却" onChange={value => set('cooldown_enabled', value)} />
+                  </div>
+                </div>
+                {settings.cooldown_enabled && <div className="m2-settings-subfields">
+                  <div className="m2-settings-fields">
+                    <Field label="冷却时间（秒）" hint="填 0 使用阶梯自动退避；上游返回 Retry-After 时取更长值。">
+                      <TextInput aria-label="冷却时间（秒）" type="number" min={0} max={86400} step={1} value={settings.cooldown_seconds} onChange={event => set('cooldown_seconds', Number(event.target.value))} />
+                    </Field>
+                  </div>
+                  <details className="m2-settings-advanced" open={settings.cooldown_status_codes !== defaultCooldownStatusCodes || !validStatusExpression(settings.cooldown_status_codes)}>
+                    <summary>
+                      <ChevronRight size={14} className="m2-settings-advanced-chevron" aria-hidden="true" />
+                      <span>高级：触发冷却的 HTTP 状态码</span>
+                      <span className="m2-settings-advanced-badge">{settings.cooldown_status_codes === defaultCooldownStatusCodes ? '默认规则（401 / 429 / 5xx 等）' : '已自定义'}</span>
+                    </summary>
+                    <div className="m2-settings-advanced-body">
+                      <Field label="触发冷却的上游 HTTP 状态码" hint="使用英文逗号分隔状态码或区间（如 401-407,429,500-503）。">
+                        <div className="m2-settings-status-row">
+                          <TextInput aria-label="触发冷却的上游 HTTP 状态码" value={settings.cooldown_status_codes} aria-invalid={!validStatusExpression(settings.cooldown_status_codes)} onChange={event => set('cooldown_status_codes', event.target.value)} />
+                          {settings.cooldown_status_codes !== defaultCooldownStatusCodes && <Button type="button" variant="secondary" size="sm" onClick={() => set('cooldown_status_codes', defaultCooldownStatusCodes)}>恢复默认</Button>}
+                        </div>
+                      </Field>
+                    </div>
+                  </details>
+                </div>}
+              </section>
+            </div>
+          </div>
+        </Card>
+      </div>}
     </>}
     <Modal
       open={!!profileDialog}

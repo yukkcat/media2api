@@ -435,7 +435,7 @@ func TestResponsesAndFailuresAreNotReplayed(t *testing.T) {
 			if test.status == 429 && result.Failure.Retry != provider.RetryNewAttemptAny {
 				t.Fatal("429 not retryable")
 			}
-			if test.name == "business error" && (result.Failure.PublicMessage != "invalid_size: Unsupported resolution" || result.Failure.PublicStatus != 502) {
+			if test.name == "business error" && (result.Failure.PublicMessage != "Unsupported resolution" || result.Failure.PublicStatus != 502) {
 				t.Fatalf("upstream business error was lost: %+v", result.Failure)
 			}
 			if test.want == provider.SubmissionAmbiguous && result.Failure.Retry != provider.RetryReconcile {

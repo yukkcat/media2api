@@ -1640,6 +1640,7 @@ SELECT
     job.client_protocol,
     COALESCE(job.canonical_request->>'kind', 'unknown')::text AS media_kind,
     COALESCE(job.canonical_request->>'operation', 'unknown')::text AS operation,
+    (COALESCE(job.canonical_request #>> '{native_request,stream}', 'false') = 'true')::boolean AS is_stream,
     job.status,
     job.created_at,
     job.updated_at,
@@ -1833,7 +1834,7 @@ WHERE job.tenant_id = $1
 ORDER BY job.id DESC
 LIMIT $16
 )
-SELECT page.id, page.tenant_id, page.client_key_id, page.client_key_prefix, page.public_model_id, page.request_id, page.client_protocol, page.media_kind, page.operation, page.status, page.created_at, page.updated_at, page.terminal_at, page.expected_outputs, page.client_status_code, page.upstream_status_code, page.input_tokens, page.output_tokens, page.response_format, page.delivery_mode, page.upstream_delivery_format, page.storage_profile_name, page.channel_id, page.channel_name, page.provider_protocol, page.upstream_model_id, counts.artifact_count::integer AS artifact_count,
+SELECT page.id, page.tenant_id, page.client_key_id, page.client_key_prefix, page.public_model_id, page.request_id, page.client_protocol, page.media_kind, page.operation, page.is_stream, page.status, page.created_at, page.updated_at, page.terminal_at, page.expected_outputs, page.client_status_code, page.upstream_status_code, page.input_tokens, page.output_tokens, page.response_format, page.delivery_mode, page.upstream_delivery_format, page.storage_profile_name, page.channel_id, page.channel_name, page.provider_protocol, page.upstream_model_id, counts.artifact_count::integer AS artifact_count,
     CASE WHEN page.status <> 'SUCCEEDED' THEN 0
          ELSE GREATEST(
              counts.artifact_count,
@@ -1902,6 +1903,7 @@ type ListOperatorUsageLogsRow struct {
 	ClientProtocol         string             `json:"client_protocol"`
 	MediaKind              string             `json:"media_kind"`
 	Operation              string             `json:"operation"`
+	IsStream               bool               `json:"is_stream"`
 	Status                 string             `json:"status"`
 	CreatedAt              pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt              pgtype.Timestamptz `json:"updated_at"`
@@ -1961,6 +1963,7 @@ func (q *Queries) ListOperatorUsageLogs(ctx context.Context, arg ListOperatorUsa
 			&i.ClientProtocol,
 			&i.MediaKind,
 			&i.Operation,
+			&i.IsStream,
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,

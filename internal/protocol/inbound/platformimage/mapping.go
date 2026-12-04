@@ -224,7 +224,18 @@ func decodeValues(values map[string]json.RawMessage, preloaded []reference, prel
 	if fields.Model = strings.TrimSpace(fields.Model); fields.Model == "" {
 		return requestFields{}, fmt.Errorf("model must not be empty")
 	}
-	if strings.EqualFold(strings.TrimSpace(fields.Size), "auto") {
+	switch trimmedSize := strings.TrimSpace(fields.Size); {
+	case strings.EqualFold(trimmedSize, "auto"):
+		fields.Size = ""
+	case strings.EqualFold(trimmedSize, "512"), strings.EqualFold(trimmedSize, "1K"), strings.EqualFold(trimmedSize, "2K"), strings.EqualFold(trimmedSize, "4K"):
+		if strings.TrimSpace(fields.Resolution) == "" {
+			fields.Resolution = strings.ToUpper(trimmedSize)
+		}
+		fields.Size = ""
+	case strings.Contains(trimmedSize, ":") && !strings.ContainsAny(strings.ToLower(trimmedSize), "x*×"):
+		if strings.TrimSpace(fields.AspectRatio) == "" {
+			fields.AspectRatio = trimmedSize
+		}
 		fields.Size = ""
 	}
 	if strings.EqualFold(strings.TrimSpace(fields.AspectRatio), "auto") {
@@ -628,7 +639,8 @@ func geometryWithProvenance(geometry *ic.Geometry, source string) *ic.Geometry {
 }
 
 func parseSize(value string) (int, int, error) {
-	widthText, heightText, ok := strings.Cut(strings.ToLower(strings.TrimSpace(value)), "x")
+	normalized := strings.NewReplacer("*", "x", "×", "x").Replace(strings.ToLower(strings.TrimSpace(value)))
+	widthText, heightText, ok := strings.Cut(normalized, "x")
 	if !ok || strings.Contains(heightText, "x") {
 		return 0, 0, fmt.Errorf("must be WIDTHxHEIGHT")
 	}

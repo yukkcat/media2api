@@ -245,7 +245,7 @@ func (repository *OperatorRepository) ListUsageLogs(ctx context.Context, query c
 			ID: row.ID, TenantID: row.TenantID, ClientKeyID: row.ClientKeyID,
 			ClientKeyPrefix: row.ClientKeyPrefix, PublicModelID: row.PublicModelID,
 			RequestID: row.RequestID, ClientProtocol: row.ClientProtocol, Status: row.Status,
-			MediaKind: row.MediaKind, Operation: row.Operation,
+			MediaKind: row.MediaKind, Operation: row.Operation, IsStream: row.IsStream,
 			CreatedAt: createdAt, UpdatedAt: updatedAt, TerminalAt: terminalAt,
 			ExpectedOutputs: int(row.ExpectedOutputs), ArtifactCount: int(row.ArtifactCount), DeliveredOutputs: deliveredOutputs,
 			ClientStatusCode: usageHTTPStatus(row.ClientStatusCode), UpstreamStatusCode: usageHTTPStatus(row.UpstreamStatusCode),

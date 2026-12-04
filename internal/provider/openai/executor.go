@@ -930,6 +930,14 @@ func (executor *Executor) addOptions(body map[string]any, request media.Request)
 	if executor.protocol != "MEDIA2API" {
 		return
 	}
+	if _, hasResponseFormat := body["response_format"]; !hasResponseFormat {
+		switch strings.ToUpper(strings.TrimSpace(request.RequestedDelivery)) {
+		case "URL":
+			body["response_format"] = "url"
+		case "BASE64":
+			body["response_format"] = "b64_json"
+		}
+	}
 	if _, hasSize := body["size"]; !hasSize {
 		if request.Output.AspectRatio != "" {
 			body["aspect_ratio"] = request.Output.AspectRatio

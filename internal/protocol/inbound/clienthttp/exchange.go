@@ -36,9 +36,25 @@ type HTTPExchangeRecorder func(context.Context, HTTPExchange) error
 type exchangeContextKey struct{}
 
 type exchangeContext struct {
-	mu       sync.RWMutex
-	tenantID string
-	jobID    string
+	mu                 sync.RWMutex
+	tenantID           string
+	jobID              string
+	requestContentType string
+	requestCapture     *exchangeRequestBody
+}
+
+func sealExchangeRequest(ctx context.Context) {
+	state, _ := ctx.Value(exchangeContextKey{}).(*exchangeContext)
+	if state == nil {
+		return
+	}
+	state.mu.RLock()
+	capture := state.requestCapture
+	contentType := state.requestContentType
+	state.mu.RUnlock()
+	if capture != nil {
+		capture.seal(contentType)
+	}
 }
 
 func setExchangeTenant(ctx context.Context, tenantID string) {
@@ -95,10 +111,12 @@ func CaptureHTTPExchanges(next http.Handler, record HTTPExchangeRecorder, logger
 		logger = slog.Default()
 	}
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		state := &exchangeContext{}
+		requestContentType := boundedText(request.Header.Get("Content-Type"), 128)
+		state := &exchangeContext{requestContentType: requestContentType}
 		request = request.WithContext(context.WithValue(request.Context(), exchangeContextKey{}, state))
 		hasRequestBody := request.ContentLength != 0 || len(request.TransferEncoding) > 0
 		requestCapture := newExchangeRequestBody(request.Body, state, request.ContentLength, hasRequestBody)
+		state.requestCapture = requestCapture
 		request.Body = requestCapture
 		started := time.Now().UTC()
 		capture := &exchangeResponseWriter{ResponseWriter: writer, request: request, state: state}
@@ -115,7 +133,6 @@ func CaptureHTTPExchanges(next http.Handler, record HTTPExchangeRecorder, logger
 		if tenantID == "" || jobID == "" {
 			return
 		}
-		requestContentType := boundedText(request.Header.Get("Content-Type"), 128)
 		requestBody, requestBodyState := requestCapture.body(requestContentType)
 		contentType := boundedText(capture.Header().Get("Content-Type"), 128)
 		status := capture.status()
@@ -142,6 +159,7 @@ func CaptureHTTPExchanges(next http.Handler, record HTTPExchangeRecorder, logger
 }
 
 type exchangeRequestBody struct {
+	mu            sync.Mutex
 	source        io.ReadCloser
 	state         *exchangeContext
 	hasBody       bool
@@ -153,6 +171,9 @@ type exchangeRequestBody struct {
 	readBytes     int64
 	readErr       error
 	expectedBytes int64
+	sealed        bool
+	sealedBody    string
+	sealedState   string
 }
 
 func newExchangeRequestBody(source io.ReadCloser, state *exchangeContext, expectedBytes int64, hasBody bool) *exchangeRequestBody {
@@ -163,8 +184,10 @@ func newExchangeRequestBody(source io.ReadCloser, state *exchangeContext, expect
 }
 
 func (body *exchangeRequestBody) Read(p []byte) (int, error) {
-	body.readStarted = true
 	read, err := body.source.Read(p)
+	tenant := body.state.tenant()
+	body.mu.Lock()
+	body.readStarted = true
 	body.readBytes += int64(read)
 	if err == io.EOF {
 		body.readComplete = body.expectedBytes < 0 || body.readBytes == body.expectedBytes
@@ -174,7 +197,7 @@ func (body *exchangeRequestBody) Read(p []byte) (int, error) {
 	} else if body.expectedBytes >= 0 && body.readBytes == body.expectedBytes {
 		body.readComplete = true
 	}
-	if read > 0 && !body.tooLarge && body.state.tenant() != "" {
+	if read > 0 && !body.sealed && !body.tooLarge && tenant != "" {
 		if body.capturedBytes+int64(read) > httpcapture.MaxRequestBytes || !httpcapture.Reserve(int64(read)) {
 			body.tooLarge = true
 		} else {
@@ -185,31 +208,61 @@ func (body *exchangeRequestBody) Read(p []byte) (int, error) {
 	if err != nil && err != io.EOF {
 		body.readErr = err
 	}
+	body.mu.Unlock()
 	return read, err
 }
 
 func (body *exchangeRequestBody) Close() error { return body.source.Close() }
 
 func (body *exchangeRequestBody) release() {
-	if body.capturedBytes > 0 {
-		httpcapture.Release(body.capturedBytes)
+	body.mu.Lock()
+	captured := body.capturedBytes
+	body.capturedBytes = 0
+	body.buffer = bytes.Buffer{}
+	body.mu.Unlock()
+	if captured > 0 {
+		httpcapture.Release(captured)
+	}
+}
+
+func (body *exchangeRequestBody) seal(contentType string) {
+	body.mu.Lock()
+	if body.sealed {
+		body.mu.Unlock()
+		return
+	}
+	var outBody, outState string
+	switch {
+	case body.readErr != nil:
+		outBody, outState = "", "interrupted"
+	case !body.readStarted:
+		if body.hasBody {
+			outBody, outState = "", "not_recorded"
+		} else {
+			outBody, outState = "", "empty"
+		}
+	case !body.readComplete && (body.expectedBytes < 0 || body.readBytes != body.expectedBytes):
+		outBody, outState = "", "interrupted"
+	default:
+		outBody, outState = httpcapture.JSONBodyWithLimit(body.buffer.Bytes(), body.tooLarge, contentType, httpcapture.MaxRequestBytes)
+	}
+	captured := body.capturedBytes
+	body.capturedBytes = 0
+	body.buffer = bytes.Buffer{}
+	body.sealed = true
+	body.sealedBody = outBody
+	body.sealedState = outState
+	body.mu.Unlock()
+	if captured > 0 {
+		httpcapture.Release(captured)
 	}
 }
 
 func (body *exchangeRequestBody) body(contentType string) (string, string) {
-	if body.readErr != nil {
-		return "", "interrupted"
-	}
-	if !body.readStarted {
-		if body.hasBody {
-			return "", "not_recorded"
-		}
-		return "", "empty"
-	}
-	if !body.readComplete && (body.expectedBytes < 0 || body.readBytes != body.expectedBytes) {
-		return "", "interrupted"
-	}
-	return httpcapture.JSONBodyWithLimit(body.buffer.Bytes(), body.tooLarge, contentType, httpcapture.MaxRequestBytes)
+	body.seal(contentType)
+	body.mu.Lock()
+	defer body.mu.Unlock()
+	return body.sealedBody, body.sealedState
 }
 
 type exchangeResponseWriter struct {

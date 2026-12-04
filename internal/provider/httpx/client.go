@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -258,7 +259,12 @@ func (client *Client) Do(parent context.Context, request Request) (exchange Exch
 		body = &limitedReader{reader: body, remaining: client.maxRequestBytes + 1}
 	}
 	if requestCapture != nil {
-		body = io.TeeReader(body, requestCapture)
+		defer requestCapture.release()
+		body = &capturingRequestReader{
+			reader:        io.TeeReader(body, requestCapture),
+			capture:       requestCapture,
+			contentLength: request.ContentLength,
+		}
 	}
 	httpRequest, err := http.NewRequestWithContext(ctx, request.Method, request.URL, body)
 	if err != nil {
@@ -350,12 +356,31 @@ func (client *Client) Do(parent context.Context, request Request) (exchange Exch
 	return exchange, nil
 }
 
+type capturingRequestReader struct {
+	reader        io.Reader
+	capture       *requestCapture
+	contentLength int64
+}
+
+func (r *capturingRequestReader) Read(p []byte) (int, error) {
+	n, err := r.reader.Read(p)
+	if err == io.EOF && r.capture != nil {
+		r.capture.seal(true, r.contentLength)
+	}
+	return n, err
+}
+
 type requestCapture struct {
+	mu          sync.Mutex
 	contentType string
 	json        bool
 	body        []byte
+	readBytes   int64
 	tooLarge    bool
 	reserved    int64
+	sealed      bool
+	sealedBody  string
+	sealedState string
 }
 
 func newRequestCapture(request Request, enabled bool) *requestCapture {
@@ -372,7 +397,10 @@ func newRequestCapture(request Request, enabled bool) *requestCapture {
 }
 
 func (capture *requestCapture) Write(value []byte) (int, error) {
-	if !capture.json || capture.tooLarge {
+	capture.mu.Lock()
+	defer capture.mu.Unlock()
+	capture.readBytes += int64(len(value))
+	if !capture.json || capture.sealed || capture.tooLarge {
 		return len(value), nil
 	}
 	remaining := httpcapture.MaxRequestBytes - int64(len(capture.body))
@@ -389,6 +417,42 @@ func (capture *requestCapture) Write(value []byte) (int, error) {
 	return len(value), nil
 }
 
+func (capture *requestCapture) release() {
+	if capture == nil {
+		return
+	}
+	capture.mu.Lock()
+	reserved := capture.reserved
+	capture.reserved = 0
+	capture.body = nil
+	capture.mu.Unlock()
+	httpcapture.Release(reserved)
+}
+
+func (capture *requestCapture) seal(hasBody bool, contentLength int64) (string, string) {
+	capture.mu.Lock()
+	if capture.sealed {
+		body, state := capture.sealedBody, capture.sealedState
+		capture.mu.Unlock()
+		return body, state
+	}
+	requestBody, requestState := httpcapture.JSONBodyWithLimit(capture.body, capture.tooLarge, capture.contentType, httpcapture.MaxRequestBytes)
+	if !hasBody {
+		requestState = "empty"
+	} else if capture.json && contentLength >= 0 && capture.readBytes < contentLength && !capture.tooLarge {
+		requestBody, requestState = "", "interrupted"
+	}
+	reserved := capture.reserved
+	capture.reserved = 0
+	capture.body = nil
+	capture.sealed = true
+	capture.sealedBody = requestBody
+	capture.sealedState = requestState
+	capture.mu.Unlock()
+	httpcapture.Release(reserved)
+	return requestBody, requestState
+}
+
 func (client *Client) recordProviderExchange(parent context.Context, capture provider.HTTPExchangeCapture, request Request, body *requestCapture, exchange Exchange) {
 	if capture.Recorder == nil {
 		return
@@ -396,13 +460,7 @@ func (client *Client) recordProviderExchange(parent context.Context, capture pro
 	if body == nil {
 		body = &requestCapture{contentType: request.Header.Get("Content-Type")}
 	}
-	defer httpcapture.Release(body.reserved)
-	requestBody, requestState := httpcapture.JSONBodyWithLimit(body.body, body.tooLarge, body.contentType, httpcapture.MaxRequestBytes)
-	if request.Body == nil {
-		requestState = "empty"
-	} else if body.json && request.ContentLength >= 0 && int64(len(body.body)) < request.ContentLength && !body.tooLarge {
-		requestBody, requestState = "", "interrupted"
-	}
+	requestBody, requestState := body.seal(request.Body != nil, request.ContentLength)
 	responseType := exchange.Header.Get("Content-Type")
 	responseBody, responseState := httpcapture.ResponseJSONBody(exchange.Body, exchange.BodyLimited || errors.Is(exchange.Err, ErrResponseTooLarge), responseType)
 	if exchange.StatusCode == 0 {

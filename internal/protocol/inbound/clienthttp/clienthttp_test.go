@@ -548,6 +548,59 @@ func TestBodyAdmissionRejectsInvalidReaderCountsWithoutLeakingCapacity(t *testin
 	}
 }
 
+func TestReleaseAdmissionFreesBodyAdmissionDuringSyncWait(t *testing.T) {
+	t.Parallel()
+
+	admission, err := NewBodyAdmission(4, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodyGate, err := admission.Middleware(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusServiceUnavailable)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan struct{})
+	unblock := make(chan struct{})
+	firstDone := make(chan struct{})
+	handler := bodyGate(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		_, _ = io.ReadAll(request.Body)
+		ReleaseAdmission(request.Context())
+		ReleaseAdmission(request.Context())
+		select {
+		case <-released:
+		default:
+			close(released)
+		}
+		<-unblock
+		writer.WriteHeader(http.StatusOK)
+	}))
+	go func() {
+		defer close(firstDone)
+		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("1234"))
+		req.ContentLength = 4
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+	}()
+	<-released
+
+	secondReq := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("5678"))
+	secondReq.ContentLength = 4
+	secondRes := httptest.NewRecorder()
+	bodyGate(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		_, _ = io.ReadAll(request.Body)
+		writer.WriteHeader(http.StatusCreated)
+	})).ServeHTTP(secondRes, secondReq)
+	close(unblock)
+	<-firstDone
+	if secondRes.Code != http.StatusCreated {
+		t.Fatalf("second request during first sync wait got %d, want 201", secondRes.Code)
+	}
+	if admission.inFlight.Load() != 0 {
+		t.Fatalf("inFlight leaked bytes = %d", admission.inFlight.Load())
+	}
+}
+
 func validPrincipal() intake.AuthenticatedClient {
 	return intake.AuthenticatedClient{
 		TenantID: "ten_test", ClientKeyID: "ck_test",

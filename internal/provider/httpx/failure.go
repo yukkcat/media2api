@@ -125,12 +125,12 @@ func responseErrorMessage(body []byte, httpFailure bool) string {
 		}
 		for _, key := range []string{"message", "Message", "error_description", "detail", "msg", "status_msg"} {
 			var message string
-			if json.Unmarshal(object[key], &message) == nil && message != "" {
-				if code != "" && code != "0" && len(code) <= 80 {
-					return code + ": " + message
-				}
-				return message
+			if json.Unmarshal(object[key], &message) == nil && strings.TrimSpace(message) != "" {
+				return strings.TrimSpace(message)
 			}
+		}
+		if explicitError && code != "" && code != "0" && len(code) <= 80 {
+			return code
 		}
 		return ""
 	}

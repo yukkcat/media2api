@@ -46,9 +46,7 @@ func (r Request) DownstreamImageSemantics(protocol string) ImageSemantics {
 		return *r.ImageSemantics
 	}
 	switch protocol {
-	case "MEDIA2API", "":
-		return ImageSemantics{Count: true, Formats: RasterFormats, Delivery: true}
-	case "OPENAI":
+	case "MEDIA2API", "OPENAI", "":
 		if r.NativeRequest != nil && r.NativeRequest.Stream {
 			// Live preview events have fixed inline bytes and cannot be
 			// aggregated or transcoded after artifact completion.
