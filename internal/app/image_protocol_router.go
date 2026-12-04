@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -11,19 +12,20 @@ import (
 )
 
 // imageProtocolRouter is the single public image entry point. OpenAI Images
-// and Media2API Images deliberately share /v1/images/*; the Client Key's
-// protocol selector decides which request decoder owns the call, subject to
-// the Client Key's protocol permissions.
+// and Media2API Images deliberately share /v1/images/*; the system setting or
+// Client Key protocol selector decides which request decoder owns the call,
+// subject to the Client Key's protocol permissions.
 //
 // The selected principal is only used for dispatch. The target adapter still
 // performs its own authentication and protocol authorization, so this router
 // cannot weaken the normal per-adapter security checks. That second check also
 // keeps the adapter's native error envelope intact.
 type imageProtocolRouter struct {
-	openAI   http.Handler
-	platform http.Handler
-	auth     clienthttp.Authenticator
-	logger   *slog.Logger
+	openAI          http.Handler
+	platform        http.Handler
+	auth            clienthttp.Authenticator
+	logger          *slog.Logger
+	defaultProtocol func(context.Context) string
 }
 
 func newImageProtocolRouter(
@@ -31,6 +33,16 @@ func newImageProtocolRouter(
 	platform http.Handler,
 	authenticator clienthttp.Authenticator,
 	logger *slog.Logger,
+) (http.Handler, error) {
+	return newImageProtocolRouterWithDefault(openAI, platform, authenticator, logger, nil)
+}
+
+func newImageProtocolRouterWithDefault(
+	openAI http.Handler,
+	platform http.Handler,
+	authenticator clienthttp.Authenticator,
+	logger *slog.Logger,
+	defaultProtocol func(context.Context) string,
 ) (http.Handler, error) {
 	if openAI == nil || platform == nil {
 		return nil, &missingImageProtocolHandlerError{}
@@ -41,10 +53,16 @@ func newImageProtocolRouter(
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &imageProtocolRouter{openAI: openAI, platform: platform, auth: authenticator, logger: logger}, nil
+	return &imageProtocolRouter{
+		openAI:          openAI,
+		platform:        platform,
+		auth:            authenticator,
+		logger:          logger,
+		defaultProtocol: defaultProtocol,
+	}, nil
 }
 
-// An explicit selector wins over the key's default, but never its permissions.
+// An explicit selector wins over the configured default, but never key permissions.
 // Missing or invalid authentication uses the established OpenAI error response.
 func (router *imageProtocolRouter) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	if router == nil || router.openAI == nil {
@@ -86,6 +104,14 @@ func (router *imageProtocolRouter) ServeHTTP(writer http.ResponseWriter, request
 		router.platform.ServeHTTP(writer, request)
 		return
 	}
+	if openAIOnly(principal) {
+		router.openAI.ServeHTTP(writer, request)
+		return
+	}
+	if router.defaultProtocol != nil && router.defaultProtocol(request.Context()) == "MEDIA2API" {
+		router.platform.ServeHTTP(writer, request)
+		return
+	}
 	router.openAI.ServeHTTP(writer, request)
 }
 
@@ -109,6 +135,13 @@ func media2APIOnly(client intake.AuthenticatedClient) bool {
 		return false
 	}
 	return client.ProtocolAllowed("MEDIA2API") && !client.ProtocolAllowed("OPENAI")
+}
+
+func openAIOnly(client intake.AuthenticatedClient) bool {
+	if client.ProtocolMode != "SELECTED" {
+		return false
+	}
+	return client.ProtocolAllowed("OPENAI") && !client.ProtocolAllowed("MEDIA2API")
 }
 
 // Small private error types keep construction failures descriptive without

@@ -202,3 +202,54 @@ func TestPostgresValidateSchemaIsReadOnly(t *testing.T) {
 		t.Fatalf("validation changed schema marker: marker=%q err=%v", marker, err)
 	}
 }
+
+func TestPostgresMigratesRC7SchemaOnlineWithoutBreakingPreflight(t *testing.T) {
+	pool := emptySchemaPool(t)
+	if err := initializeTestSchema(t, pool); err != nil {
+		t.Fatal(err)
+	}
+	var schema string
+	if err := pool.QueryRow(t.Context(), `SELECT current_schema()`).Scan(&schema); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an existing v0.1.0-rc.7 database before the new timeout columns exist.
+	if _, err := pool.Exec(t.Context(), `
+		ALTER TABLE system_settings
+			DROP COLUMN upstream_timeout_seconds,
+			DROP COLUMN input_download_timeout_seconds,
+			DROP COLUMN sync_wait_timeout_seconds;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), "COMMENT ON SCHEMA "+pgx.Identifier{schema}.Sanitize()+" IS '"+previousRC7SchemaMarker+"'"); err != nil {
+		t.Fatal(err)
+	}
+
+	dsn := os.Getenv(testDatabaseEnvironment)
+	connectionURL := dsn
+	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
+		parsed, err := url.Parse(dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		query := parsed.Query()
+		query.Set("search_path", pgx.Identifier{schema}.Sanitize())
+		parsed.RawQuery = query.Encode()
+		connectionURL = parsed.String()
+	} else {
+		connectionURL += " search_path='" + pgx.Identifier{schema}.Sanitize() + "'"
+	}
+
+	if err := ValidateSchema(t.Context(), connectionURL, 5*time.Second); err != nil {
+		t.Fatalf("read-only preflight rejected migratable rc.7 schema: %v", err)
+	}
+	if err := MigrateCompatibleSchema(t.Context(), pool); err != nil {
+		t.Fatalf("MigrateCompatibleSchema failed: %v", err)
+	}
+	if err := CheckSystemSettingsSchema(t.Context(), pool); err != nil {
+		t.Fatalf("CheckSystemSettingsSchema after migration failed: %v", err)
+	}
+	if err := ValidateSchema(t.Context(), connectionURL, 5*time.Second); err != nil {
+		t.Fatalf("ValidateSchema after migration failed: %v", err)
+	}
+}

@@ -13,9 +13,10 @@ import (
 
 const getSystemSettings = `-- name: GetSystemSettings :one
 
-SELECT id, config_version, storage_mode, default_storage_profile_id, response_delivery_policy, default_output_format,
-    image_count_mode, default_image_count, max_image_count, local_count_limit, output_format_mode, response_format_mode,
-    upload_timeout_seconds, artifact_url_ttl_seconds, output_save_mode, output_retention_hours,
+SELECT id, config_version, storage_mode, default_storage_profile_id, images_endpoint_protocol, response_delivery_policy, default_output_format,
+    image_count_mode, default_image_count, max_image_count, local_count_limit, local_count_overflow_mode, output_format_mode, response_format_mode,
+    upload_timeout_seconds, upstream_timeout_seconds, input_download_timeout_seconds, sync_wait_timeout_seconds,
+    artifact_url_ttl_seconds, output_save_mode, output_retention_hours,
     local_public_endpoint, outbound_proxy_url_envelope, outbound_proxy_url_version,
     retry_enabled, retry_status_codes, retry_max_retries, retry_route_preference,
     cooldown_enabled, cooldown_status_codes, cooldown_seconds,
@@ -25,34 +26,39 @@ WHERE id = 1
 `
 
 type GetSystemSettingsRow struct {
-	ID                       int16              `json:"id"`
-	ConfigVersion            int64              `json:"config_version"`
-	StorageMode              string             `json:"storage_mode"`
-	DefaultStorageProfileID  *string            `json:"default_storage_profile_id"`
-	ResponseDeliveryPolicy   string             `json:"response_delivery_policy"`
-	DefaultOutputFormat      string             `json:"default_output_format"`
-	ImageCountMode           string             `json:"image_count_mode"`
-	DefaultImageCount        int32              `json:"default_image_count"`
-	MaxImageCount            int32              `json:"max_image_count"`
-	LocalCountLimit          int32              `json:"local_count_limit"`
-	OutputFormatMode         string             `json:"output_format_mode"`
-	ResponseFormatMode       string             `json:"response_format_mode"`
-	UploadTimeoutSeconds     int32              `json:"upload_timeout_seconds"`
-	ArtifactUrlTtlSeconds    int32              `json:"artifact_url_ttl_seconds"`
-	OutputSaveMode           string             `json:"output_save_mode"`
-	OutputRetentionHours     int32              `json:"output_retention_hours"`
-	LocalPublicEndpoint      string             `json:"local_public_endpoint"`
-	OutboundProxyUrlEnvelope []byte             `json:"outbound_proxy_url_envelope"`
-	OutboundProxyUrlVersion  *string            `json:"outbound_proxy_url_version"`
-	RetryEnabled             bool               `json:"retry_enabled"`
-	RetryStatusCodes         string             `json:"retry_status_codes"`
-	RetryMaxRetries          int32              `json:"retry_max_retries"`
-	RetryRoutePreference     string             `json:"retry_route_preference"`
-	CooldownEnabled          bool               `json:"cooldown_enabled"`
-	CooldownStatusCodes      string             `json:"cooldown_status_codes"`
-	CooldownSeconds          int32              `json:"cooldown_seconds"`
-	CreatedAt                pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
+	ID                          int16              `json:"id"`
+	ConfigVersion               int64              `json:"config_version"`
+	StorageMode                 string             `json:"storage_mode"`
+	DefaultStorageProfileID     *string            `json:"default_storage_profile_id"`
+	ImagesEndpointProtocol      string             `json:"images_endpoint_protocol"`
+	ResponseDeliveryPolicy      string             `json:"response_delivery_policy"`
+	DefaultOutputFormat         string             `json:"default_output_format"`
+	ImageCountMode              string             `json:"image_count_mode"`
+	DefaultImageCount           int32              `json:"default_image_count"`
+	MaxImageCount               int32              `json:"max_image_count"`
+	LocalCountLimit             int32              `json:"local_count_limit"`
+	LocalCountOverflowMode      string             `json:"local_count_overflow_mode"`
+	OutputFormatMode            string             `json:"output_format_mode"`
+	ResponseFormatMode          string             `json:"response_format_mode"`
+	UploadTimeoutSeconds        int32              `json:"upload_timeout_seconds"`
+	UpstreamTimeoutSeconds      int32              `json:"upstream_timeout_seconds"`
+	InputDownloadTimeoutSeconds int32              `json:"input_download_timeout_seconds"`
+	SyncWaitTimeoutSeconds      int32              `json:"sync_wait_timeout_seconds"`
+	ArtifactUrlTtlSeconds       int32              `json:"artifact_url_ttl_seconds"`
+	OutputSaveMode              string             `json:"output_save_mode"`
+	OutputRetentionHours        int32              `json:"output_retention_hours"`
+	LocalPublicEndpoint         string             `json:"local_public_endpoint"`
+	OutboundProxyUrlEnvelope    []byte             `json:"outbound_proxy_url_envelope"`
+	OutboundProxyUrlVersion     *string            `json:"outbound_proxy_url_version"`
+	RetryEnabled                bool               `json:"retry_enabled"`
+	RetryStatusCodes            string             `json:"retry_status_codes"`
+	RetryMaxRetries             int32              `json:"retry_max_retries"`
+	RetryRoutePreference        string             `json:"retry_route_preference"`
+	CooldownEnabled             bool               `json:"cooldown_enabled"`
+	CooldownStatusCodes         string             `json:"cooldown_status_codes"`
+	CooldownSeconds             int32              `json:"cooldown_seconds"`
+	CreatedAt                   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                   pgtype.Timestamptz `json:"updated_at"`
 }
 
 // System settings are a singleton because object storage is shared by the
@@ -65,15 +71,20 @@ func (q *Queries) GetSystemSettings(ctx context.Context) (GetSystemSettingsRow, 
 		&i.ConfigVersion,
 		&i.StorageMode,
 		&i.DefaultStorageProfileID,
+		&i.ImagesEndpointProtocol,
 		&i.ResponseDeliveryPolicy,
 		&i.DefaultOutputFormat,
 		&i.ImageCountMode,
 		&i.DefaultImageCount,
 		&i.MaxImageCount,
 		&i.LocalCountLimit,
+		&i.LocalCountOverflowMode,
 		&i.OutputFormatMode,
 		&i.ResponseFormatMode,
 		&i.UploadTimeoutSeconds,
+		&i.UpstreamTimeoutSeconds,
+		&i.InputDownloadTimeoutSeconds,
+		&i.SyncWaitTimeoutSeconds,
 		&i.ArtifactUrlTtlSeconds,
 		&i.OutputSaveMode,
 		&i.OutputRetentionHours,
@@ -97,36 +108,42 @@ const updateSystemSettings = `-- name: UpdateSystemSettings :one
 UPDATE system_settings
 SET storage_mode = $1,
     default_storage_profile_id = $2,
-    response_delivery_policy = $3,
-    default_output_format = $4,
-    image_count_mode = $5,
-    default_image_count = $6,
-    max_image_count = $7,
-    local_count_limit = $8,
-    output_format_mode = $9,
-    response_format_mode = $10,
-    upload_timeout_seconds = $11,
-    artifact_url_ttl_seconds = $12,
-    output_save_mode = $13,
-    output_retention_hours = COALESCE($14::integer, output_retention_hours),
-    local_public_endpoint = $15,
-    outbound_proxy_url_envelope = CASE WHEN $16::boolean
-        THEN $17 ELSE outbound_proxy_url_envelope END,
-    outbound_proxy_url_version = CASE WHEN $16::boolean
-        THEN $18 ELSE outbound_proxy_url_version END,
-    retry_enabled = $19,
-    retry_status_codes = $20,
-    retry_max_retries = $21,
-    retry_route_preference = $22,
-    cooldown_enabled = $23,
-    cooldown_status_codes = $24,
-    cooldown_seconds = $25,
+    images_endpoint_protocol = $3,
+    response_delivery_policy = $4,
+    default_output_format = $5,
+    image_count_mode = $6,
+    default_image_count = $7,
+    max_image_count = $8,
+    local_count_limit = $9,
+    local_count_overflow_mode = $10,
+    output_format_mode = $11,
+    response_format_mode = $12,
+    upload_timeout_seconds = $13,
+    upstream_timeout_seconds = $14,
+    input_download_timeout_seconds = $15,
+    sync_wait_timeout_seconds = $16,
+    artifact_url_ttl_seconds = $17,
+    output_save_mode = $18,
+    output_retention_hours = COALESCE($19::integer, output_retention_hours),
+    local_public_endpoint = $20,
+    outbound_proxy_url_envelope = CASE WHEN $21::boolean
+        THEN $22 ELSE outbound_proxy_url_envelope END,
+    outbound_proxy_url_version = CASE WHEN $21::boolean
+        THEN $23 ELSE outbound_proxy_url_version END,
+    retry_enabled = $24,
+    retry_status_codes = $25,
+    retry_max_retries = $26,
+    retry_route_preference = $27,
+    cooldown_enabled = $28,
+    cooldown_status_codes = $29,
+    cooldown_seconds = $30,
     config_version = config_version + 1,
     updated_at = clock_timestamp()
-WHERE id = 1 AND config_version = $26
-RETURNING id, config_version, storage_mode, default_storage_profile_id, response_delivery_policy, default_output_format,
-    image_count_mode, default_image_count, max_image_count, local_count_limit, output_format_mode, response_format_mode,
-    upload_timeout_seconds, artifact_url_ttl_seconds, output_save_mode, output_retention_hours,
+WHERE id = 1 AND config_version = $31
+RETURNING id, config_version, storage_mode, default_storage_profile_id, images_endpoint_protocol, response_delivery_policy, default_output_format,
+    image_count_mode, default_image_count, max_image_count, local_count_limit, local_count_overflow_mode, output_format_mode, response_format_mode,
+    upload_timeout_seconds, upstream_timeout_seconds, input_download_timeout_seconds, sync_wait_timeout_seconds,
+    artifact_url_ttl_seconds, output_save_mode, output_retention_hours,
     local_public_endpoint, outbound_proxy_url_envelope, outbound_proxy_url_version,
     retry_enabled, retry_status_codes, retry_max_retries, retry_route_preference,
     cooldown_enabled, cooldown_status_codes, cooldown_seconds,
@@ -134,78 +151,93 @@ RETURNING id, config_version, storage_mode, default_storage_profile_id, response
 `
 
 type UpdateSystemSettingsParams struct {
-	StorageMode              string  `json:"storage_mode"`
-	DefaultStorageProfileID  *string `json:"default_storage_profile_id"`
-	ResponseDeliveryPolicy   string  `json:"response_delivery_policy"`
-	DefaultOutputFormat      string  `json:"default_output_format"`
-	ImageCountMode           string  `json:"image_count_mode"`
-	DefaultImageCount        int32   `json:"default_image_count"`
-	MaxImageCount            int32   `json:"max_image_count"`
-	LocalCountLimit          int32   `json:"local_count_limit"`
-	OutputFormatMode         string  `json:"output_format_mode"`
-	ResponseFormatMode       string  `json:"response_format_mode"`
-	UploadTimeoutSeconds     int32   `json:"upload_timeout_seconds"`
-	ArtifactUrlTtlSeconds    int32   `json:"artifact_url_ttl_seconds"`
-	OutputSaveMode           string  `json:"output_save_mode"`
-	OutputRetentionHours     *int32  `json:"output_retention_hours"`
-	LocalPublicEndpoint      string  `json:"local_public_endpoint"`
-	OutboundProxySet         bool    `json:"outbound_proxy_set"`
-	OutboundProxyUrlEnvelope []byte  `json:"outbound_proxy_url_envelope"`
-	OutboundProxyUrlVersion  *string `json:"outbound_proxy_url_version"`
-	RetryEnabled             bool    `json:"retry_enabled"`
-	RetryStatusCodes         string  `json:"retry_status_codes"`
-	RetryMaxRetries          int32   `json:"retry_max_retries"`
-	RetryRoutePreference     string  `json:"retry_route_preference"`
-	CooldownEnabled          bool    `json:"cooldown_enabled"`
-	CooldownStatusCodes      string  `json:"cooldown_status_codes"`
-	CooldownSeconds          int32   `json:"cooldown_seconds"`
-	ExpectedVersion          int64   `json:"expected_version"`
+	StorageMode                 string  `json:"storage_mode"`
+	DefaultStorageProfileID     *string `json:"default_storage_profile_id"`
+	ImagesEndpointProtocol      string  `json:"images_endpoint_protocol"`
+	ResponseDeliveryPolicy      string  `json:"response_delivery_policy"`
+	DefaultOutputFormat         string  `json:"default_output_format"`
+	ImageCountMode              string  `json:"image_count_mode"`
+	DefaultImageCount           int32   `json:"default_image_count"`
+	MaxImageCount               int32   `json:"max_image_count"`
+	LocalCountLimit             int32   `json:"local_count_limit"`
+	LocalCountOverflowMode      string  `json:"local_count_overflow_mode"`
+	OutputFormatMode            string  `json:"output_format_mode"`
+	ResponseFormatMode          string  `json:"response_format_mode"`
+	UploadTimeoutSeconds        int32   `json:"upload_timeout_seconds"`
+	UpstreamTimeoutSeconds      int32   `json:"upstream_timeout_seconds"`
+	InputDownloadTimeoutSeconds int32   `json:"input_download_timeout_seconds"`
+	SyncWaitTimeoutSeconds      int32   `json:"sync_wait_timeout_seconds"`
+	ArtifactUrlTtlSeconds       int32   `json:"artifact_url_ttl_seconds"`
+	OutputSaveMode              string  `json:"output_save_mode"`
+	OutputRetentionHours        *int32  `json:"output_retention_hours"`
+	LocalPublicEndpoint         string  `json:"local_public_endpoint"`
+	OutboundProxySet            bool    `json:"outbound_proxy_set"`
+	OutboundProxyUrlEnvelope    []byte  `json:"outbound_proxy_url_envelope"`
+	OutboundProxyUrlVersion     *string `json:"outbound_proxy_url_version"`
+	RetryEnabled                bool    `json:"retry_enabled"`
+	RetryStatusCodes            string  `json:"retry_status_codes"`
+	RetryMaxRetries             int32   `json:"retry_max_retries"`
+	RetryRoutePreference        string  `json:"retry_route_preference"`
+	CooldownEnabled             bool    `json:"cooldown_enabled"`
+	CooldownStatusCodes         string  `json:"cooldown_status_codes"`
+	CooldownSeconds             int32   `json:"cooldown_seconds"`
+	ExpectedVersion             int64   `json:"expected_version"`
 }
 
 type UpdateSystemSettingsRow struct {
-	ID                       int16              `json:"id"`
-	ConfigVersion            int64              `json:"config_version"`
-	StorageMode              string             `json:"storage_mode"`
-	DefaultStorageProfileID  *string            `json:"default_storage_profile_id"`
-	ResponseDeliveryPolicy   string             `json:"response_delivery_policy"`
-	DefaultOutputFormat      string             `json:"default_output_format"`
-	ImageCountMode           string             `json:"image_count_mode"`
-	DefaultImageCount        int32              `json:"default_image_count"`
-	MaxImageCount            int32              `json:"max_image_count"`
-	LocalCountLimit          int32              `json:"local_count_limit"`
-	OutputFormatMode         string             `json:"output_format_mode"`
-	ResponseFormatMode       string             `json:"response_format_mode"`
-	UploadTimeoutSeconds     int32              `json:"upload_timeout_seconds"`
-	ArtifactUrlTtlSeconds    int32              `json:"artifact_url_ttl_seconds"`
-	OutputSaveMode           string             `json:"output_save_mode"`
-	OutputRetentionHours     int32              `json:"output_retention_hours"`
-	LocalPublicEndpoint      string             `json:"local_public_endpoint"`
-	OutboundProxyUrlEnvelope []byte             `json:"outbound_proxy_url_envelope"`
-	OutboundProxyUrlVersion  *string            `json:"outbound_proxy_url_version"`
-	RetryEnabled             bool               `json:"retry_enabled"`
-	RetryStatusCodes         string             `json:"retry_status_codes"`
-	RetryMaxRetries          int32              `json:"retry_max_retries"`
-	RetryRoutePreference     string             `json:"retry_route_preference"`
-	CooldownEnabled          bool               `json:"cooldown_enabled"`
-	CooldownStatusCodes      string             `json:"cooldown_status_codes"`
-	CooldownSeconds          int32              `json:"cooldown_seconds"`
-	CreatedAt                pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
+	ID                          int16              `json:"id"`
+	ConfigVersion               int64              `json:"config_version"`
+	StorageMode                 string             `json:"storage_mode"`
+	DefaultStorageProfileID     *string            `json:"default_storage_profile_id"`
+	ImagesEndpointProtocol      string             `json:"images_endpoint_protocol"`
+	ResponseDeliveryPolicy      string             `json:"response_delivery_policy"`
+	DefaultOutputFormat         string             `json:"default_output_format"`
+	ImageCountMode              string             `json:"image_count_mode"`
+	DefaultImageCount           int32              `json:"default_image_count"`
+	MaxImageCount               int32              `json:"max_image_count"`
+	LocalCountLimit             int32              `json:"local_count_limit"`
+	LocalCountOverflowMode      string             `json:"local_count_overflow_mode"`
+	OutputFormatMode            string             `json:"output_format_mode"`
+	ResponseFormatMode          string             `json:"response_format_mode"`
+	UploadTimeoutSeconds        int32              `json:"upload_timeout_seconds"`
+	UpstreamTimeoutSeconds      int32              `json:"upstream_timeout_seconds"`
+	InputDownloadTimeoutSeconds int32              `json:"input_download_timeout_seconds"`
+	SyncWaitTimeoutSeconds      int32              `json:"sync_wait_timeout_seconds"`
+	ArtifactUrlTtlSeconds       int32              `json:"artifact_url_ttl_seconds"`
+	OutputSaveMode              string             `json:"output_save_mode"`
+	OutputRetentionHours        int32              `json:"output_retention_hours"`
+	LocalPublicEndpoint         string             `json:"local_public_endpoint"`
+	OutboundProxyUrlEnvelope    []byte             `json:"outbound_proxy_url_envelope"`
+	OutboundProxyUrlVersion     *string            `json:"outbound_proxy_url_version"`
+	RetryEnabled                bool               `json:"retry_enabled"`
+	RetryStatusCodes            string             `json:"retry_status_codes"`
+	RetryMaxRetries             int32              `json:"retry_max_retries"`
+	RetryRoutePreference        string             `json:"retry_route_preference"`
+	CooldownEnabled             bool               `json:"cooldown_enabled"`
+	CooldownStatusCodes         string             `json:"cooldown_status_codes"`
+	CooldownSeconds             int32              `json:"cooldown_seconds"`
+	CreatedAt                   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                   pgtype.Timestamptz `json:"updated_at"`
 }
 
 func (q *Queries) UpdateSystemSettings(ctx context.Context, arg UpdateSystemSettingsParams) (UpdateSystemSettingsRow, error) {
 	row := q.db.QueryRow(ctx, updateSystemSettings,
 		arg.StorageMode,
 		arg.DefaultStorageProfileID,
+		arg.ImagesEndpointProtocol,
 		arg.ResponseDeliveryPolicy,
 		arg.DefaultOutputFormat,
 		arg.ImageCountMode,
 		arg.DefaultImageCount,
 		arg.MaxImageCount,
 		arg.LocalCountLimit,
+		arg.LocalCountOverflowMode,
 		arg.OutputFormatMode,
 		arg.ResponseFormatMode,
 		arg.UploadTimeoutSeconds,
+		arg.UpstreamTimeoutSeconds,
+		arg.InputDownloadTimeoutSeconds,
+		arg.SyncWaitTimeoutSeconds,
 		arg.ArtifactUrlTtlSeconds,
 		arg.OutputSaveMode,
 		arg.OutputRetentionHours,
@@ -228,15 +260,20 @@ func (q *Queries) UpdateSystemSettings(ctx context.Context, arg UpdateSystemSett
 		&i.ConfigVersion,
 		&i.StorageMode,
 		&i.DefaultStorageProfileID,
+		&i.ImagesEndpointProtocol,
 		&i.ResponseDeliveryPolicy,
 		&i.DefaultOutputFormat,
 		&i.ImageCountMode,
 		&i.DefaultImageCount,
 		&i.MaxImageCount,
 		&i.LocalCountLimit,
+		&i.LocalCountOverflowMode,
 		&i.OutputFormatMode,
 		&i.ResponseFormatMode,
 		&i.UploadTimeoutSeconds,
+		&i.UpstreamTimeoutSeconds,
+		&i.InputDownloadTimeoutSeconds,
+		&i.SyncWaitTimeoutSeconds,
 		&i.ArtifactUrlTtlSeconds,
 		&i.OutputSaveMode,
 		&i.OutputRetentionHours,

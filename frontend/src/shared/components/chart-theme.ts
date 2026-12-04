@@ -34,16 +34,42 @@ function formatTooltipLabel(value: unknown): string {
 function tooltipSurface(palette: ChartPalette) {
   return {
     confine: true,
-    // Keep HTML tooltips out of chart/scroll containers that clip overflow.
+    // Keep HTML tooltips out of chart/scroll containers that clip overflow,
+    // while flipping left near the right edge and disabling transform tweening
+    // so document scrollbars and ResizeObserver jitter can never occur.
     appendTo: 'body',
-    enterable: true,
-    transitionDuration: 0.12,
+    enterable: false,
+    transitionDuration: 0,
+    displayTransition: false,
+    position: (
+      point: number[],
+      _params: unknown,
+      _dom: unknown,
+      _rect: unknown,
+      size: { contentSize: number[]; viewSize: number[] },
+    ) => {
+      const [tipWidth, tipHeight] = size.contentSize
+      const [viewWidth, viewHeight] = size.viewSize
+      const gap = 14
+      const margin = 8
+      let x = point[0] + gap + tipWidth <= viewWidth - margin
+        ? point[0] + gap
+        : point[0] - gap - tipWidth
+      x = Math.max(margin, Math.min(x, Math.max(margin, viewWidth - tipWidth - margin)))
+      let y = point[1] - tipHeight / 2
+      if (tipHeight + margin * 2 <= viewHeight) {
+        y = Math.max(margin, Math.min(y, viewHeight - tipHeight - margin))
+      } else {
+        y = Math.max(4, (viewHeight - tipHeight) / 2)
+      }
+      return [Math.round(x), Math.round(y)]
+    },
     backgroundColor: palette.surface,
     borderColor: palette.border,
     borderWidth: 1,
     padding: [7, 10],
     textStyle: { color: palette.text, fontFamily: 'inherit', fontSize: 11, fontWeight: 400 },
-    extraCssText: 'box-sizing:border-box;min-width:120px;max-width:min(280px,calc(100% - 24px));max-height:min(60vh,calc(100dvh - 32px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:var(--m2-radius-tooltip);white-space:normal;overflow-wrap:anywhere;box-shadow:var(--m2-shadow-tooltip);',
+    extraCssText: 'box-sizing:border-box;pointer-events:none;min-width:120px;max-width:min(280px,calc(100vw - 24px));max-height:min(60vh,calc(100dvh - 32px));overflow:hidden;border-radius:var(--m2-radius-tooltip);white-space:normal;overflow-wrap:anywhere;box-shadow:var(--m2-shadow-tooltip);',
   }
 }
 
@@ -82,10 +108,10 @@ export function chartTooltip(palette: ChartPalette, formatValue: (value: number,
     ...tooltipSurface(palette),
     trigger: 'axis',
     className: 'm2-chart-tooltip',
-    transitionDuration: compact ? 0.16 : 0.12,
+    transitionDuration: 0,
     ...(compact ? {
       padding: [7, 9],
-      extraCssText: 'box-sizing:border-box;min-width:104px;max-width:min(240px,calc(100% - 16px));max-height:min(60vh,calc(100dvh - 32px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:var(--m2-radius-tooltip);white-space:normal;overflow-wrap:anywhere;box-shadow:var(--m2-shadow-tooltip);',
+      extraCssText: 'box-sizing:border-box;pointer-events:none;min-width:104px;max-width:min(248px,calc(100vw - 20px));max-height:min(60vh,calc(100dvh - 32px));overflow:hidden;border-radius:var(--m2-radius-tooltip);white-space:normal;overflow-wrap:anywhere;box-shadow:var(--m2-shadow-tooltip);',
     } : {}),
     axisPointer: pointer === 'shadow'
       ? { type: 'shadow', shadowStyle: { color: palette.text, opacity: 0.035 } }

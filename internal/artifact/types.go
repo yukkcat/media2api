@@ -595,6 +595,18 @@ func (request MarkAvailableRequest) Validate() error {
 	return nil
 }
 
+func imageCompletionPolicyForPlan(plan execution.Plan) media.ImageCompletionPolicy {
+	if plan.Attempt == nil {
+		return media.ImageCompletionPolicy{}
+	}
+	mediaPolicy := plan.Attempt.Route.ProcessingPolicy.Media
+	return media.ImageCompletionPolicy{
+		OutputMIME:  mediaPolicy.OutputMIME(),
+		RelaxCount:  mediaPolicy.CountMode == "NATIVE" || mediaPolicy.LocalImageTotal > 0,
+		RelaxFormat: mediaPolicy.OutputFormatMode == "NATIVE",
+	}
+}
+
 type MarkFailedRequest struct {
 	TransitionRequest
 	Code    string
@@ -619,7 +631,7 @@ func (request CommitRequest) Validate() error {
 	if err != nil {
 		return err
 	}
-	if err := effective.ValidateProcessedImageCompletion(request.Result, request.Plan.Attempt.Route.Protocol, request.Plan.Attempt.Route.ProcessingPolicy.Media.OutputMIME()); err != nil {
+	if err := effective.ValidateProcessedImageCompletionWithPolicy(request.Result, request.Plan.Attempt.Route.Protocol, imageCompletionPolicyForPlan(request.Plan)); err != nil {
 		return fmt.Errorf("image result contract: %w", err)
 	}
 	if err := request.Plan.Validate(); err != nil {

@@ -242,6 +242,99 @@ func (repository *OperatorRepository) ListUsageArtifacts(ctx context.Context, te
 	return result, nil
 }
 
+// ListUsagePreviewURLs extracts sanitized public image URLs for succeeded
+// direct-URL Jobs that intentionally stored no Output Artifacts.
+func (repository *OperatorRepository) ListUsagePreviewURLs(ctx context.Context, tenant string, jobIDs []string) (map[string][]string, error) {
+	if repository == nil || repository.pool == nil || tenant == "" || len(jobIDs) > controlplane.MaxPageLimit {
+		return nil, fmt.Errorf("usage preview URL projection requires a repository, tenant and bounded job page")
+	}
+	if len(jobIDs) == 0 {
+		return map[string][]string{}, nil
+	}
+	result := make(map[string][]string, len(jobIDs))
+	appendJobURLs := func(jobID string, candidates []string) {
+		existing := result[jobID]
+		for _, candidate := range candidates {
+			if len(existing) >= 8 {
+				break
+			}
+			duplicate := false
+			for _, item := range existing {
+				if item == candidate {
+					duplicate = true
+					break
+				}
+			}
+			if !duplicate {
+				existing = append(existing, candidate)
+			}
+		}
+		if len(existing) > 0 {
+			result[jobID] = existing
+		}
+	}
+	clientRows, err := repository.pool.Query(ctx, `
+		SELECT job_id, response_body, response_body_state
+		FROM operator_usage_http_exchanges
+		WHERE tenant_id = $1 AND job_id = ANY($2::text[])
+		  AND response_status BETWEEN 200 AND 299
+		  AND response_body_state = 'complete'
+		ORDER BY job_id, created_at DESC, request_id DESC
+		LIMIT 200`, tenant, jobIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list operator usage client preview URLs: %w", err)
+	}
+	for clientRows.Next() {
+		var jobID, body, bodyState string
+		if scanErr := clientRows.Scan(&jobID, &body, &bodyState); scanErr != nil {
+			clientRows.Close()
+			return nil, fmt.Errorf("scan operator usage client preview URLs: %w", scanErr)
+		}
+		appendJobURLs(jobID, controlplane.ExtractUsagePreviewURLs(body, bodyState))
+	}
+	if err := clientRows.Err(); err != nil {
+		clientRows.Close()
+		return nil, fmt.Errorf("iterate operator usage client preview URLs: %w", err)
+	}
+	clientRows.Close()
+
+	missing := make([]string, 0, len(jobIDs))
+	for _, jobID := range jobIDs {
+		if len(result[jobID]) == 0 {
+			missing = append(missing, jobID)
+		}
+	}
+	if len(missing) == 0 {
+		return result, nil
+	}
+	providerRows, err := repository.pool.Query(ctx, `
+		SELECT job_id, response_body, response_body_state
+		FROM operator_usage_provider_http_exchanges
+		WHERE tenant_id = $1 AND job_id = ANY($2::text[])
+		  AND operation <> 'cancel'
+		  AND response_status BETWEEN 200 AND 299
+		  AND response_body_state = 'complete'
+		ORDER BY job_id, created_at DESC, request_id DESC
+		LIMIT 200`, tenant, missing)
+	if err != nil {
+		return nil, fmt.Errorf("list operator usage provider preview URLs: %w", err)
+	}
+	for providerRows.Next() {
+		var jobID, body, bodyState string
+		if scanErr := providerRows.Scan(&jobID, &body, &bodyState); scanErr != nil {
+			providerRows.Close()
+			return nil, fmt.Errorf("scan operator usage provider preview URLs: %w", scanErr)
+		}
+		appendJobURLs(jobID, controlplane.ExtractUsagePreviewURLs(body, bodyState))
+	}
+	if err := providerRows.Err(); err != nil {
+		providerRows.Close()
+		return nil, fmt.Errorf("iterate operator usage provider preview URLs: %w", err)
+	}
+	providerRows.Close()
+	return result, nil
+}
+
 func (repository *OperatorRepository) DeleteUsageArtifacts(ctx context.Context, tenant string, artifacts []controlplane.UsageArtifactIdentity) (int, error) {
 	if repository == nil || repository.pool == nil || repository.queries == nil || tenant == "" || len(artifacts) < 1 || len(artifacts) > controlplane.MaxPageLimit {
 		return 0, fmt.Errorf("usage artifact delete requires a repository, tenant and bounded item list")

@@ -334,6 +334,9 @@ func (handler *Handler) create(writer http.ResponseWriter, request *http.Request
 		// Async templates return after durable acceptance and do not consume the
 		// bounded native response wait pool.
 		accepted, err = handler.creator.CreateJob(request.Context(), principal, command)
+		if accepted.Job.ID != "" {
+			clienthttp.BindExchangeJob(request.Context(), accepted.Job.ID)
+		}
 	} else {
 		// Reserve synchronous presentation capacity before creating a durable Job.
 		accepted, reservation, err = nativebridge.AcceptJob(request.Context(), handler.creator, handler.waiter, principal, command)

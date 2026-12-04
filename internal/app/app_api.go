@@ -143,7 +143,8 @@ func (a *Application) buildAPI(pool *pgxpool.Pool, systemClock clock.Clock) (htt
 		TransientOutputs:        a.progressStore,
 		MaxTransientOutputBytes: (a.config.Base64TotalMaxBytes+2)/3*4 + (1 << 20),
 		Progress:                a.progressStore,
-		Timeout:                 a.config.NativeSyncWaitTimeout,
+		Timeout:                 a.effectiveSyncWaitTimeout(nil),
+		TimeoutResolver:         a.effectiveSyncWaitTimeout,
 		MinimumPollInterval:     a.config.NativeSyncPollMinInterval,
 		MaximumPollInterval:     a.config.NativeSyncPollMaxInterval,
 	})
@@ -208,9 +209,9 @@ func (a *Application) buildAPI(pool *pgxpool.Pool, systemClock clock.Clock) (htt
 		return nil, fmt.Errorf("build OpenAI Images platform adapter: %w", err)
 	}
 	// OpenAI Images and Media2API Images intentionally share the public
-	// /v1/images/* entry point. The router selects the adapter from the Client
-	// Key policy; no /v1/platform URL is exposed to callers.
-	sharedImageHandler, err := newImageProtocolRouter(openAIImagesHandler, platformImagesHandler, authenticator, a.logger)
+	// /v1/images/* entry point. The router selects the adapter from the
+	// configured default protocol and Client Key policy; no /v1/platform URL is exposed.
+	sharedImageHandler, err := newImageProtocolRouterWithDefault(openAIImagesHandler, platformImagesHandler, authenticator, a.logger, a.effectiveImagesEndpointProtocol)
 	if err != nil {
 		return nil, fmt.Errorf("build shared image protocol router: %w", err)
 	}
@@ -294,11 +295,59 @@ func (a *Application) effectiveArtifactURLTTL() time.Duration {
 	return a.config.ArtifactURLTTL
 }
 
+func (a *Application) currentSystemSettings(ctx context.Context) *controlplane.SystemSettingsRuntime {
+	if a.systemSettingsStore != nil {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		if current, err := a.systemSettingsStore.GetSystemSettings(ctx); err == nil {
+			return &current
+		}
+	}
+	return a.runtimeSettings
+}
+
 func (a *Application) effectiveUploadTimeout() time.Duration {
-	if a.runtimeSettings != nil && a.runtimeSettings.UploadTimeoutSeconds > 0 {
-		return time.Duration(a.runtimeSettings.UploadTimeoutSeconds) * time.Second
+	if settings := a.currentSystemSettings(context.Background()); settings != nil && settings.UploadTimeoutSeconds > 0 {
+		return time.Duration(settings.UploadTimeoutSeconds) * time.Second
 	}
 	return 30 * time.Second
+}
+
+func (a *Application) effectiveUpstreamTimeout(ctx context.Context) time.Duration {
+	if settings := a.currentSystemSettings(ctx); settings != nil && settings.UpstreamTimeoutSeconds > 0 {
+		return time.Duration(settings.UpstreamTimeoutSeconds) * time.Second
+	}
+	return a.config.ProviderHTTPTimeout
+}
+
+func (a *Application) effectiveWorkerActionTimeout(ctx context.Context) time.Duration {
+	upstream := a.effectiveUpstreamTimeout(ctx)
+	if upstream > 0 {
+		return max(upstream+30*time.Second, a.config.WorkerActionTimeout)
+	}
+	return a.config.WorkerActionTimeout
+}
+
+func (a *Application) effectiveInputDownloadTimeout(ctx context.Context) time.Duration {
+	if settings := a.currentSystemSettings(ctx); settings != nil && settings.InputDownloadTimeoutSeconds > 0 {
+		return time.Duration(settings.InputDownloadTimeoutSeconds) * time.Second
+	}
+	return a.config.InputPreparationTimeout
+}
+
+func (a *Application) effectiveSyncWaitTimeout(ctx context.Context) time.Duration {
+	if settings := a.currentSystemSettings(ctx); settings != nil && settings.SyncWaitTimeoutSeconds > 0 {
+		return time.Duration(settings.SyncWaitTimeoutSeconds) * time.Second
+	}
+	return a.config.NativeSyncWaitTimeout
+}
+
+func (a *Application) effectiveImagesEndpointProtocol(ctx context.Context) string {
+	if settings := a.currentSystemSettings(ctx); settings != nil && settings.ImagesEndpointProtocol == controlplane.ImagesProtocolOpenAI {
+		return controlplane.ImagesProtocolOpenAI
+	}
+	return controlplane.ImagesProtocolMedia2API
 }
 
 func (a *Application) mediaDefaultsResolver() func(context.Context) (channelpolicy.Media, error) {
@@ -340,6 +389,7 @@ func (a *Application) mediaDefaultsResolver() func(context.Context) (channelpoli
 			defaults.OutputFormat = settings.DefaultOutputFormat
 			defaults.CountMode = settings.ImageCountMode
 			defaults.LocalCountLimit = settings.LocalCountLimit
+			defaults.LocalCountOverflowMode = settings.LocalCountOverflowMode
 			defaults.DefaultCount = settings.DefaultImageCount
 			defaults.MaxCount = settings.MaxImageCount
 			defaults.OutputFormatMode = settings.OutputFormatMode

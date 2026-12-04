@@ -12,5 +12,25 @@ func RenderImageResult(current jobcontrol.Job, artifacts []jobcontrol.Artifact, 
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"created": response.Created, "model": current.Snapshot.CanonicalRequest.PublicModelID, "data": response.Data}, nil
+	result := map[string]any{
+		"created": response.Created,
+		"model":   current.Snapshot.CanonicalRequest.PublicModelID,
+		"data":    response.Data,
+	}
+	if response.Background != nil {
+		result["background"] = *response.Background
+	}
+	if response.OutputFormat != nil {
+		result["output_format"] = *response.OutputFormat
+	}
+	if response.Quality != nil {
+		result["quality"] = *response.Quality
+	}
+	if response.Size != nil {
+		result["size"] = *response.Size
+	}
+	if response.Usage != nil {
+		result["usage"] = *response.Usage
+	}
+	return result, nil
 }

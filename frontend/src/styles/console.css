@@ -1,6 +1,7 @@
 /* Approved channel preview system, shared by the live Operator console. */
 * { box-sizing:border-box; scrollbar-width:thin; scrollbar-color:var(--m2-border-strong) transparent; }
 html,body,#root { min-width:320px; min-height:100%; margin:0; }
+html,body { overflow-x:clip; }
 body { background:var(--m2-canvas); color:var(--m2-ink); font-size:14px; line-height:1.5; }
 button,input,select,textarea { font:inherit; }
 button { cursor:pointer; color:inherit; }

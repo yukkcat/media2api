@@ -29,10 +29,11 @@ type Media struct {
 	OutputFormat   string `json:"output_format,omitempty"`
 	// CountMode controls final-image count semantics. INHERIT uses system
 	// settings; NATIVE delegates mapping; LOCAL freezes serial single-image calls.
-	CountMode         string `json:"count_mode,omitempty"`
-	DefaultImageCount int    `json:"default_image_count,omitempty"`
-	MaxImageCount     int    `json:"max_image_count,omitempty"`
-	LocalCountLimit   int    `json:"local_count_limit,omitempty"`
+	CountMode              string `json:"count_mode,omitempty"`
+	DefaultImageCount      int    `json:"default_image_count,omitempty"`
+	MaxImageCount          int    `json:"max_image_count,omitempty"`
+	LocalCountLimit        int    `json:"local_count_limit,omitempty"`
+	LocalCountOverflowMode string `json:"local_count_overflow_mode,omitempty"`
 	// New Attempts freeze the number of serial image calls and their one-based
 	// position. Absence preserves historical LOCAL snapshots (one capped call).
 	LocalImageTotal int `json:"local_image_total,omitempty"`
@@ -133,6 +134,7 @@ func (m Media) Validate() error {
 		{"delivery", m.Delivery, []string{"", "INHERIT", "REQUEST", "DEFAULT_URL", "DEFAULT_BASE64", "FORCE_URL", "FORCE_BASE64"}},
 		{"output_format", m.OutputFormat, []string{"", "INHERIT", "NONE", "REQUEST", "PNG", "JPEG", "WEBP"}},
 		{"count_mode", m.CountMode, []string{"", "INHERIT", "NATIVE", "LOCAL"}},
+		{"local_count_overflow_mode", m.LocalCountOverflowMode, []string{"", "INHERIT", "TRUNCATE", "KEEP_ALL"}},
 		{"output_format_mode", m.OutputFormatMode, []string{"", "INHERIT", "NATIVE", "LOCAL"}},
 		{"response_format_mode", m.ResponseFormatMode, []string{"", "INHERIT", "NATIVE", "LOCAL"}},
 		{"storage", m.Storage, []string{"", "INHERIT", "LOCAL", "S3"}},

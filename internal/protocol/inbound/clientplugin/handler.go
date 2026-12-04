@@ -257,6 +257,9 @@ func (handler *Handler) create(writer http.ResponseWriter, request *http.Request
 		accepted, reservation, err = nativebridge.AcceptJob(request.Context(), handler.creator, handler.waiter, principal, result.Command)
 	} else {
 		accepted, err = handler.creator.CreateJob(request.Context(), principal, result.Command)
+		if accepted.Job.ID != "" {
+			clienthttp.BindExchangeJob(request.Context(), accepted.Job.ID)
+		}
 	}
 	if err != nil {
 		if errors.Is(err, nativebridge.ErrCapacity) {

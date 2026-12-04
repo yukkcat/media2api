@@ -12,6 +12,7 @@ import { useToast } from '@/shared/components/toasts'
 import { keepPreviousDataWithinScope, useVisibleRefetchInterval } from '@/shared/query-policy'
 import { ResourceDirectory, ResourceDirectoryPaginationFooter } from '@/shared/components/resource-directory'
 import { RefreshButton } from '@/shared/components/refresh-button'
+import { DirectUrlTableThumbnail } from '@/shared/components/undelivered-image-preview'
 import { UsageDetailContent } from './detail'
 import { ProtocolIcon } from '@/shared/components/protocol-icon'
 import { OverflowDetails } from '@/shared/components/overflow-details'
@@ -24,7 +25,7 @@ import { emptyPlaygroundDraft, playgroundDraftKey, rememberPlaygroundSelection, 
 const statusFilters = [{ value: 'all', label: '全部' }, { value: 'active', label: '进行中' }, { value: 'SUCCEEDED', label: '成功' }, { value: 'FAILED', label: '失败' }]
 const deliveryFilterOptions: { value: '' | UsageDeliveryMode; label: string }[] = [
   { value: '', label: '全部' },
-  { value: 'UPSTREAM_URL', label: 'URL 直通（上游链接）' },
+  { value: 'UPSTREAM_URL', label: '上游 URL（未落盘直通）' },
   { value: 'LOCAL_URL', label: '本地 URL（转存 / 托管）' },
   { value: 'OBJECT_URL', label: '对象存储 URL（转存 / 托管）' },
   { value: 'BASE64_DIRECT', label: 'Base64 直通（未落盘）' },
@@ -257,8 +258,7 @@ function UsageRow({ item, showCompletedTime, artifactBasePath, selected, onSelec
   const resultState = item.status === 'SUCCEEDED' ? 'success' : item.status === 'FAILED' ? 'failed' : isTerminal(item.status) ? 'warning' : 'running'
   const stageDetail = !isTerminal(item.status) ? statusDetailLabel(item.status, item.created_at) : ''
   const delivery = resolveUsageDelivery(item)
-  const durationTone = usageDurationTone(item.duration_ms)
-  const outputCount = item.delivered_outputs ?? item.output_count
+  const durationTone = usageDurationTone(item.duration_ms, item.status)
   const httpCodeClass = (code?: number) => code === undefined ? 'is-missing' : code >= 400 ? 'is-error' : code >= 300 ? 'is-warning' : 'is-ok'
   const hasTokens = item.input_tokens !== undefined || item.output_tokens !== undefined
   return <tr className={`m2-usage-row${selected ? ' is-selected' : ''}`}>
@@ -270,7 +270,6 @@ function UsageRow({ item, showCompletedTime, artifactBasePath, selected, onSelec
     <td className="m2-usage-metrics-cell" data-label="耗时 / 交付" title={`下游格式偏好：${responseFormatLabel(item.response_format)}；${outputStorageLabel(item)}`}>
       <div className="m2-usage-metrics">
         <strong className={`m2-usage-duration is-${durationTone}`}>{formatDuration(item.duration_ms)}</strong>
-        <span className="m2-usage-output-count">{outputCount}/{item.expected_outputs} 张</span>
         {delivery && <span className={`m2-usage-delivery-badge is-${delivery.tone}`} title={delivery.detail}>{delivery.shortLabel}</span>}
       </div>
       <div className={`m2-usage-token-line${hasTokens ? '' : ' is-empty'}`} title={hasTokens ? `输入 Token ${formatTokenCount(item.input_tokens)} / 输出 Token ${formatTokenCount(item.output_tokens)}` : undefined}>
@@ -298,22 +297,41 @@ const previewableImageTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 
 function UsageArtifactStrip({ item, artifactBasePath, onOpen }: { item: UsageJob; artifactBasePath: string; onOpen: () => void }) {
   if (item.artifacts === undefined) return <span className="m2-usage-preview-note">读取中…</span>
   const artifacts = item.artifacts.filter(artifact => previewableImageTypes.has(artifact.media_type))
-  if (artifacts.length === 0) return <span className="m2-usage-preview-note">{item.output_count > 0 ? `${item.output_count} 个结果` : '—'}</span>
-  const visible = artifacts.slice(0, 3)
-  const extraCount = artifacts.length - visible.length
-  return <div className={`m2-usage-preview-strip${extraCount > 0 ? ' is-stacked' : ''}`} aria-label={`${artifacts.length} 个图片结果`}>
-    {visible.map((artifact, index) => <UsageArtifactThumbnail key={artifact.id} artifact={artifact} index={index} total={artifacts.length} basePath={artifactBasePath} onOpen={onOpen} />)}
-    {extraCount > 0 && <button type="button" className="m2-usage-preview-more" onClick={onOpen} title={`还有 ${extraCount} 张图片，点击查看全部 ${artifacts.length} 张`}>+{extraCount}</button>}
-  </div>
+  const directUrls = item.preview_urls ?? []
+  const count = Math.max(item.delivered_outputs ?? 0, item.output_count, artifacts.length, directUrls.length)
+  if (artifacts.length > 0) {
+    const total = Math.max(count, artifacts.length)
+    const extraCount = total - 1
+    return <div className="m2-usage-preview-strip" aria-label={`${total} 个图片结果`}>
+      <UsageArtifactThumbnail key={artifacts[0].id} artifact={artifacts[0]} index={0} total={total} basePath={artifactBasePath} onOpen={onOpen} />
+      {extraCount > 0 && <button type="button" className="m2-usage-preview-more" onClick={onOpen} title={`共 ${total} 张图片，点击查看全部`}>+{extraCount}</button>}
+    </div>
+  }
+  if (directUrls.length > 0) {
+    const total = Math.max(count, directUrls.length)
+    const extraCount = total - 1
+    return <div className="m2-usage-preview-strip" aria-label={`${total} 个直通图片链接`}>
+      <DirectUrlTableThumbnail key={directUrls[0]} rawUrl={directUrls[0]} index={0} total={total} onOpen={onOpen} />
+      {extraCount > 0 && <button type="button" className="m2-usage-preview-more" onClick={onOpen} title={`共 ${total} 张图片，点击查看全部`}>+{extraCount}</button>}
+    </div>
+  }
+  if (count > 0) {
+    const extraCount = count - 1
+    return <button type="button" className="m2-usage-preview-empty is-clickable" onClick={onOpen} title={`共 ${count} 张图片（未落盘保存）`}>
+      <Image size={14} aria-hidden="true" />
+      {extraCount > 0 && <span>+{extraCount}</span>}
+    </button>
+  }
+  return <span className="m2-usage-preview-empty" aria-label="无图片"><Image size={14} aria-hidden="true" /><span>-</span></span>
 }
 
 function UsageArtifactThumbnail({ artifact, index, total, basePath, onOpen }: { artifact: UsageArtifact; index: number; total: number; basePath: string; onOpen: () => void }) {
   const preview = useArtifactPreview(artifact, basePath, { rootMargin: '64px' })
-  const label = total > 1 ? `查看第 ${index + 1} / ${total} 张图片` : `查看第 ${index + 1} 张图片`
+  const label = total > 1 ? `预览图片（共 ${total} 张）` : '预览图片'
   const retryLabel = `重试读取第 ${index + 1} 张图片`
-  return <div ref={preview.frame} className="m2-usage-preview-frame" style={{ zIndex: index + 1 }}>
+  return <div ref={preview.frame} className="m2-usage-preview-frame">
     {preview.url ? <button type="button" className="m2-usage-preview-thumb" onClick={onOpen} aria-label={label} title={label}><img src={preview.url} alt="" /></button> : <button type="button" className="m2-usage-preview-thumb is-placeholder" onClick={preview.error ? preview.retry : onOpen} aria-label={preview.error ? retryLabel : label} title={preview.error ? `${preview.error}，点击重试` : label}>
-      {preview.loading ? <span aria-hidden="true">…</span> : preview.error ? <RefreshCw size={14} aria-hidden="true" /> : !preview.available ? <span aria-hidden="true">—</span> : <Image size={15} aria-hidden="true" />}
+      {preview.loading ? <span aria-hidden="true">…</span> : preview.error ? <RefreshCw size={14} aria-hidden="true" /> : !preview.available ? <span aria-hidden="true">-</span> : <Image size={14} aria-hidden="true" />}
     </button>}
   </div>
 }
@@ -324,8 +342,8 @@ function UsageDetail({ jobID, onClose }: { jobID: string; onClose: () => void })
   const notify = useToast()
   const query = useUsageDetail(jobID)
   const detail = query.data
-  async function copyText(value: string) {
-    try { await navigator.clipboard.writeText(value); notify({ message: '已复制提示词', tone: 'success' }) }
+  async function copyText(value: string, message = '已复制') {
+    try { await navigator.clipboard.writeText(value); notify({ message, tone: 'success' }) }
     catch { notify({ message: '复制失败，请手动选中文本复制。', tone: 'error' }) }
   }
   function openInPlayground() {
@@ -346,7 +364,7 @@ function UsageDetail({ jobID, onClose }: { jobID: string; onClose: () => void })
   return <Modal open title="请求详情" onClose={onClose} width="1160px" className="m2-detail-workspace-dialog">
     {detail ? <>
       {query.error && <div className="m2-usage-refresh-error" role="alert"><span>更新详情失败，保留上次读取的内容。</span><Button size="sm" variant="quiet" onClick={() => void query.refetch()}>重试更新</Button></div>}
-      <UsageDetailContent key={jobID} detail={detail} refreshing={query.isFetching} onRefresh={() => void query.refetch()} onOpenInPlayground={openInPlayground} onCopy={value => void copyText(value)} artifacts={detail.artifacts.length === 0 ? null : <UsageArtifactGallery artifacts={detail.artifacts} basePath={`/operator/v1/tenants/${tenant!.id}/jobs/${jobID}`} />} />
+      <UsageDetailContent key={jobID} detail={detail} refreshing={query.isFetching} onRefresh={() => void query.refetch()} onOpenInPlayground={openInPlayground} onCopy={(value, message) => void copyText(value, message)} artifacts={detail.artifacts.length === 0 ? null : <UsageArtifactGallery artifacts={detail.artifacts} basePath={`/operator/v1/tenants/${tenant!.id}/jobs/${jobID}`} />} />
     </> : query.isPending ? <LoadingState label="正在读取请求详情…" /> : <ErrorState message={query.error instanceof Error ? query.error.message : '读取详情失败。'} onRetry={() => void query.refetch()} />}
   </Modal>
 }

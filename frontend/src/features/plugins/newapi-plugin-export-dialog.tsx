@@ -61,7 +61,7 @@ export function NewApiPluginExportDialog({ onClose }: { onClose: () => void }) {
         <TextArea aria-label="异步模型名" rows={3} value={models} onChange={event => { setModels(event.target.value); setError(''); setStatus('') }} placeholder="media2api-async" spellCheck={false} />
       </Field>}
 
-      {protocols.includes('m2a-openai-images') && <p className="m2-newapi-export-note">OpenAI Images 和 M2A OpenAI 共用请求路径。M2A 客户端需传 <code>X-Media2API-Protocol: MEDIA2API</code>；同一渠道还接标准 OpenAI 时，请在 New API 请求头覆盖中透传客户端请求头。</p>}
+      {protocols.includes('m2a-openai-images') && <p className="m2-newapi-export-note">OpenAI 官方与 M2A OpenAI 共用请求路径，可在「系统设置 - 基础配置」的「OpenAI 默认协议」中直接切换默认模式；也可由客户端显式传递 <code>X-Media2API-Protocol: MEDIA2API</code> 指定协议。</p>}
       {asyncEnabled && <p className="m2-newapi-export-note">异步结果使用 URL 交付；Base64 投影和远程取消暂不支持。Media2API 渠道若强制返回 Base64，异步取图会失败。</p>}
       {error && <p className="m2-newapi-export-message is-error" role="alert">{error}</p>}
       {status && <p className="m2-newapi-export-message" role="status">{status}</p>}

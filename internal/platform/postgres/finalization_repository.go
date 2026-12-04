@@ -66,7 +66,7 @@ func (repository *ExecutionRepository) Finalize(ctx context.Context, request exe
 		return execution.FinalizeResult{}, execution.ErrStateConflict
 	}
 	finalStatus := finalJobStatusFor(attemptStatus)
-	if cancelRequested && finalStatus == job.StatusSucceeded && localImageIndex > 0 && localImageIndex < localImageTotal {
+	if cancelRequested && finalStatus == job.StatusSucceeded && localImageIndex > 0 && completionFinalImages(completion) < localImageTotal {
 		finalStatus = job.StatusCanceled
 	}
 	if job.Status(status).IsTerminal() {

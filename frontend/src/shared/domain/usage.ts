@@ -12,7 +12,7 @@ export type UsageJob = {
   channel_id?: string; channel_name?: string; media_kind: string; operation: string; status: string
   created_at: string; updated_at: string; completed_at?: string; duration_ms?: number
   expected_outputs: number; output_count: number; delivered_outputs?: number; delivery_mode?: UsageDeliveryMode
-  upstream_delivery_format?: UsageUpstreamFormat; storage_profile_name?: string; artifacts?: UsageArtifact[]
+  upstream_delivery_format?: UsageUpstreamFormat; storage_profile_name?: string; artifacts?: UsageArtifact[]; preview_urls?: string[]
   client_status_code?: number; upstream_status_code?: number
   input_tokens?: string; output_tokens?: string; response_format?: string
 }
@@ -82,6 +82,16 @@ function readUsageArtifact(value: unknown): UsageArtifact {
 function readUsageArtifacts(value: unknown): UsageArtifact[] {
   if (!Array.isArray(value) || value.length > 100) throw new Error('invalid artifacts')
   return value.map(readUsageArtifact)
+}
+
+function readPreviewURLs(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length > 8) throw new Error('invalid preview_urls')
+  return value.map(entry => {
+    const raw = text(entry)
+    if (raw.length > 2048 || !/^https?:\/\//i.test(raw)) throw new Error('invalid preview_url')
+    return raw
+  })
 }
 
 function readContractDocument(value: unknown): UsageContractDocument | undefined {
@@ -199,6 +209,7 @@ export function readUsageJob(value: unknown, tenant: string): UsageJob {
       input_tokens: optionalTokenCount(item, 'input_tokens'), output_tokens: optionalTokenCount(item, 'output_tokens'),
       response_format: optionalText(item, 'response_format'),
       artifacts: item.artifacts === undefined ? undefined : readUsageArtifacts(item.artifacts),
+      preview_urls: readPreviewURLs(item.preview_urls),
     }
   })
 }
@@ -252,8 +263,10 @@ export function operationLabel(operation: string): string { return ({ GENERATE: 
 
 // Matches New API UsageLogsColumnDefs.jsx renderUseTime(seconds):
 // < 101s -> green ('fast'), < 300s -> orange/yellow ('medium'), >= 300s -> red ('slow').
-export function usageDurationTone(durationMs?: number): UsageDurationTone {
+// Failed or canceled Jobs always highlight duration in red ('slow').
+export function usageDurationTone(durationMs?: number, status?: string): UsageDurationTone {
   if (durationMs === undefined || !Number.isFinite(durationMs) || durationMs < 0) return 'neutral'
+  if (status === 'FAILED' || status === 'CANCELED') return 'slow'
   const seconds = Math.floor(durationMs / 1000)
   if (seconds < 101) return 'fast'
   if (seconds < 300) return 'medium'
@@ -325,11 +338,11 @@ export function resolveUsageDelivery(item: DeliveryInput): UsageDeliveryBadge | 
     case 'UPSTREAM_URL':
       return {
         mode,
-        shortLabel: 'URL 直通',
-        label: 'URL 直通（上游链接）',
+        shortLabel: '上游 URL',
+        label: '上游 URL（未落盘直通）',
         tone: 'upstream',
         converted: false,
-        stageSubtitle: '响应转换（URL 直通无落盘）',
+        stageSubtitle: '响应转换（上游 URL 无落盘）',
         detail: '上下游均为 URL，直接返回上游图片链接，平台未落盘保存',
       }
     case 'BASE64_DIRECT':

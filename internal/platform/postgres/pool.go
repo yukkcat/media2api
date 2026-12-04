@@ -269,9 +269,17 @@ func CheckSystemSettingsSchema(ctx context.Context, pool *pgxpool.Pool) error {
 		AND EXISTS (SELECT 1 FROM information_schema.columns
 			WHERE table_schema = current_schema() AND table_name = 'system_settings'
 			AND column_name = 'default_output_format')
-		AND (SELECT count(*) = 2 FROM information_schema.columns
+		AND (SELECT count(*) = 7 FROM information_schema.columns
 			WHERE table_schema = current_schema() AND table_name = 'system_settings'
-			AND column_name IN ('outbound_proxy_url_envelope', 'outbound_proxy_url_version'))`).Scan(&ready)
+			AND column_name IN (
+				'outbound_proxy_url_envelope',
+				'outbound_proxy_url_version',
+				'images_endpoint_protocol',
+				'local_count_overflow_mode',
+				'upstream_timeout_seconds',
+				'input_download_timeout_seconds',
+				'sync_wait_timeout_seconds'
+			))`).Scan(&ready)
 	if err != nil {
 		return fmt.Errorf("inspect PostgreSQL System Settings schema: %w", err)
 	}

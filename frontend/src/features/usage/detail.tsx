@@ -1,6 +1,7 @@
 import { ArrowRight, ChevronDown, Copy, Image, Play } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, StatusBadge } from '@/shared/components/primitives'
+import { CodeBlock } from '@/shared/components/code-block'
 import { RefreshButton } from '@/shared/components/refresh-button'
 import { DetailRow } from '@/shared/components/structure'
 import { EmptyState } from '@/shared/components/feedback'
@@ -84,6 +85,53 @@ function buildSynthesizedRequestBody(detail: UsageDetail): string {
     }
   }
   return JSON.stringify(summary, null, 2)
+}
+
+function buildSynthesizedFailureResult(detail: UsageDetail): string {
+  const { job, attempts } = detail
+  const last = [...attempts].sort((a, b) => a.sequence - b.sequence).at(-1)
+  const code = detail.error_code || last?.error_code || (job.status === 'CANCELED' ? 'job_canceled' : 'media_execution_failed')
+  const message = detail.error_message || last?.error_message || (job.status === 'CANCELED' ? '任务已被取消' : '媒体任务执行失败')
+  const payload: Record<string, unknown> = {
+    kind: job.media_kind || 'image',
+    outcome: job.status === 'CANCELED' ? 'canceled' : 'failed',
+    status: job.status.toLowerCase(),
+    error: {
+      code,
+      message,
+      ...(last?.failure_class ? { failure_class: last.failure_class } : {}),
+      ...(last?.retry_scope ? { retry_scope: last.retry_scope } : {}),
+      ...(last?.provider_liability ? { provider_liability: last.provider_liability } : {}),
+      ...(last?.upstream_status ? { upstream_status: last.upstream_status } : {}),
+    },
+    attempts_count: attempts.length,
+    assets: [],
+  }
+  return JSON.stringify(payload, null, 2)
+}
+
+function buildSynthesizedClientErrorResponse(detail: UsageDetail): { status: number; body: string } {
+  const { job, attempts } = detail
+  const last = [...attempts].sort((a, b) => a.sequence - b.sequence).at(-1)
+  const code = detail.error_code || last?.error_code || (job.status === 'CANCELED' ? 'job_canceled' : 'media_execution_failed')
+  const message = detail.error_message || last?.error_message || (job.status === 'CANCELED' ? 'The durable image Job was canceled' : 'Media execution failed')
+  const status = job.client_status_code
+    ?? (job.status === 'CANCELED' ? 409 : last?.upstream_status && last.upstream_status >= 400 ? last.upstream_status : 502)
+  const type = last?.failure_class === 'invalid_request'
+    ? 'invalid_request_error'
+    : last?.failure_class === 'rate_limited'
+      ? 'rate_limit_error'
+      : 'provider_error'
+  return {
+    status,
+    body: JSON.stringify({
+      error: {
+        code,
+        message,
+        type,
+      },
+    }, null, 2),
+  }
 }
 
 type StageSlice = {
@@ -185,7 +233,7 @@ function computeStageSlices(detail: UsageDetail, delivery: UsageDeliveryBadge | 
 
 function UsageStageTiming({ detail, delivery, total, now }: { detail: UsageDetail; delivery: UsageDeliveryBadge | null; total: TimelineSpan; now: number }) {
   const slices = useMemo(() => computeStageSlices(detail, delivery, now), [detail, delivery, now])
-  const totalTone = usageDurationTone(total.state === 'missing' || total.state === 'invalid' ? undefined : total.duration)
+  const totalTone = usageDurationTone(total.state === 'missing' || total.state === 'invalid' ? undefined : total.duration, detail.job.status)
   return <section className="m2-usage-overview-card m2-usage-stage-card" aria-label="阶段耗时拆解">
     <div className="m2-usage-section-heading">
       <h3>阶段耗时</h3>
@@ -244,7 +292,7 @@ function UsageAttempts({ detail, now }: { detail: UsageDetail; now: number }) {
               <span className="m2-usage-attempt-icon" aria-hidden="true"><ProtocolIcon protocol={attempt.protocol} size={18} /></span>
               <span><strong>第 {attempt.sequence} 次调用 / {attempt.channel_name}</strong><small>{protocolLabel(attempt.protocol)} / {attempt.upstream_model_id}</small></span>
             </span>
-            <span className="m2-usage-attempt-duration">{spanLabel(span)}{attempt.upstream_status ? ` · HTTP ${attempt.upstream_status}` : ''}</span>
+            <span className="m2-usage-attempt-duration">{spanLabel(span)}{attempt.upstream_status ? ` / HTTP ${attempt.upstream_status}` : ''}</span>
             <StatusBadge status={attempt.status === 'SUCCEEDED' ? 'online' : isTerminalAttempt(attempt.status) ? 'error' : 'warning'}>{attemptLabel(attempt.status)}</StatusBadge>
           </summary>
           <div className="m2-usage-attempt-body"><AttemptDetails attempt={attempt} span={span} /></div>
@@ -254,7 +302,7 @@ function UsageAttempts({ detail, now }: { detail: UsageDetail; now: number }) {
   </section>
 }
 
-function UsageOverview({ detail, total, now, artifacts, onSelectSection, onCopy }: { detail: UsageDetail; total: TimelineSpan; now: number; artifacts: ReactNode; onSelectSection: (section: DetailSection) => void; onCopy?: (value: string) => void }) {
+function UsageOverview({ detail, total, now, artifacts, onSelectSection, onCopy }: { detail: UsageDetail; total: TimelineSpan; now: number; artifacts: ReactNode; onSelectSection: (section: DetailSection) => void; onCopy?: (value: string, message?: string) => void }) {
   const { job } = detail
   const delivery = resolveUsageDelivery({ ...job, artifacts: detail.artifacts.length ? detail.artifacts : job.artifacts })
   const outputCount = job.delivered_outputs ?? job.output_count
@@ -284,10 +332,10 @@ function UsageOverview({ detail, total, now, artifacts, onSelectSection, onCopy 
       <div className="m2-usage-kpi-item">
         <span>交付与 HTTP</span>
         <strong className="m2-usage-kpi-badges">
-          <span>{outputCount} / {job.expected_outputs} 张</span>
+          <span title={job.expected_outputs > 0 && outputCount !== job.expected_outputs ? `请求 ${job.expected_outputs} 张，实际交付 ${outputCount} 张` : undefined}>{outputCount} 张</span>
           {delivery && <span className={`m2-usage-detail-delivery is-${delivery.tone}`} title={delivery.detail}>{delivery.shortLabel}</span>}
         </strong>
-        <small>下游 {job.client_status_code ?? '—'} / 上游 {job.upstream_status_code ?? '—'}</small>
+        <small>下游 {job.client_status_code ?? '—'} / 上游 {job.upstream_status_code ?? '—'}{job.expected_outputs > 0 && outputCount !== job.expected_outputs ? `（请求 ${job.expected_outputs} 张）` : ''}</small>
       </div>
       <div className="m2-usage-kpi-item">
         <span>Token 用量</span>
@@ -311,7 +359,7 @@ function UsageOverview({ detail, total, now, artifacts, onSelectSection, onCopy 
     {detail.prompt && <section className="m2-usage-overview-card" aria-label="提示词">
       <div className="m2-usage-section-heading">
         <h3>提示词</h3>
-        {onCopy && <Button size="sm" variant="quiet" onClick={() => onCopy(detail.prompt)}><Copy size={13} />复制</Button>}
+        {onCopy && <Button size="sm" variant="quiet" onClick={() => onCopy(detail.prompt, '已复制提示词')}><Copy size={13} />复制</Button>}
       </div>
       <p className="m2-usage-overview-prompt">{detail.prompt}</p>
       {detail.prompt_truncated && <small className="m2-usage-note">仅显示前 65,536 个字符</small>}
@@ -324,7 +372,7 @@ function UsageOverview({ detail, total, now, artifacts, onSelectSection, onCopy 
       </div>
       {detail.artifacts.length > 0
         ? artifacts
-        : <DirectExternalImagePreview exchanges={detail.exchanges} providerExchanges={detail.provider_exchanges} deliveryLabel={delivery?.label ?? '直通模式'} />}
+        : <DirectExternalImagePreview previewUrls={job.preview_urls} exchanges={detail.exchanges} providerExchanges={detail.provider_exchanges} deliveryLabel={delivery?.label ?? '直通模式'} onCopy={onCopy ? url => onCopy(url, '已复制图片链接') : undefined} />}
     </section>}
 
     <UsageAttempts detail={detail} now={now} />
@@ -368,7 +416,19 @@ function UsageClientRequest({ detail, exchange }: { detail: UsageDetail; exchang
 }
 
 function UsageProtocolStage({ node, detail, latestAttempt, now }: { node: ConversionNodeId; detail: UsageDetail; latestAttempt?: UsageAttempt; now: number }) {
-  if (node === 'image_request' || node === 'image_result') return <RecordedImageDocument stage={node} document={detail[node]} />
+  const failedTerminal = detail.job.status === 'FAILED' || detail.job.status === 'CANCELED'
+  if (node === 'image_request') return <RecordedImageDocument stage={node} document={detail.image_request} />
+  if (node === 'image_result') {
+    if (!detail.image_result && failedTerminal) {
+      return <ProtocolStageDocument stage="image_result" className="m2-usage-panel">
+        <div className="m2-usage-direct-delivery-bar">
+          <span>任务在生成有效图片前已终止，以下为根据持久化错误记录生成的 <strong>失败结果中间态</strong></span>
+        </div>
+        <CodeBlock title="失败结果中间态 JSON" value={buildSynthesizedFailureResult(detail)} format="json" />
+      </ProtocolStageDocument>
+    }
+    return <RecordedImageDocument stage={node} document={detail.image_result} />
+  }
   const clientRequest = detail.exchanges?.find(exchange => exchange.request_body_state === 'complete' && exchange.request_body !== '')
     ?? detail.exchanges?.find(exchange => exchange.method === 'POST')
     ?? detail.exchanges?.[0]
@@ -378,17 +438,33 @@ function UsageProtocolStage({ node, detail, latestAttempt, now }: { node: Conver
     return <ProtocolStageDocument stage={node} className="m2-usage-panel"><UsageClientRequest detail={detail} exchange={clientRequest} /></ProtocolStageDocument>
   }
   if (node === 'client_response') {
+    if (!latestResponse && failedTerminal) {
+      const synthesized = buildSynthesizedClientErrorResponse(detail)
+      return <ProtocolStageDocument stage={node} className="m2-usage-panel">
+        <div className="m2-usage-direct-delivery-bar">
+          <span>未采集到原始下游 HTTP 响应报文（可能为历史记录、客户端提前断开连接或异步任务尚未轮询），以下为平台错误响应摘要（预估 <strong>HTTP {synthesized.status}</strong>）</span>
+        </div>
+        <CodeBlock title="下游错误响应摘要 JSON" value={synthesized.body} format="json" />
+      </ProtocolStageDocument>
+    }
     return <ProtocolStageDocument stage={node} className="m2-usage-panel">
-      {latestResponse ? <HttpResponseDocument response={{
-        method: latestResponse.method,
-        path: latestResponse.path,
-        status: latestResponse.status,
-        headers: latestResponse.headers,
-        body: latestResponse.body,
-        bodyState: latestResponse.body_state,
-        contentType: latestResponse.content_type,
-        createdAt: latestResponse.created_at,
-      }} jsonTitle="响应体" /> : <EmptyState title="未采集下游响应" description="此任务尚未返回或未记录下游 HTTP 响应。" />}
+      {latestResponse ? <>
+        {latestResponse.status === 499 && latestResponse.body_state === 'interrupted' && (
+          <div className="m2-usage-direct-delivery-bar">
+            <span>客户端在服务端写回响应前已主动断开连接（<strong>HTTP 499</strong>），后台任务仍按既定生命周期结束</span>
+          </div>
+        )}
+        <HttpResponseDocument response={{
+          method: latestResponse.method,
+          path: latestResponse.path,
+          status: latestResponse.status,
+          headers: latestResponse.headers,
+          body: latestResponse.body,
+          bodyState: latestResponse.body_state,
+          contentType: latestResponse.content_type,
+          createdAt: latestResponse.created_at,
+        }} jsonTitle="响应体" />
+      </> : <EmptyState title="未采集下游响应" description="此任务尚未返回或未记录下游 HTTP 响应。" />}
     </ProtocolStageDocument>
   }
   if (detail.provider_exchanges?.length) {
@@ -406,7 +482,7 @@ function UsageProtocolStage({ node, detail, latestAttempt, now }: { node: Conver
   </ProtocolStageDocument>
 }
 
-export function UsageDetailContent({ detail, artifacts, refreshing, onRefresh, onOpenInPlayground, onCopy }: { detail: UsageDetail; artifacts: ReactNode; refreshing?: boolean; onRefresh?: () => void; onOpenInPlayground?: () => void; onCopy?: (value: string) => void }) {
+export function UsageDetailContent({ detail, artifacts, refreshing, onRefresh, onOpenInPlayground, onCopy }: { detail: UsageDetail; artifacts: ReactNode; refreshing?: boolean; onRefresh?: () => void; onOpenInPlayground?: () => void; onCopy?: (value: string, message?: string) => void }) {
   const { job, attempts } = detail
   const latestAttempt = attempts.reduce<UsageAttempt | undefined>((latest, item) => !latest || item.sequence > latest.sequence ? item : latest, undefined)
   const providerProtocol = latestAttempt?.protocol ?? job.upstream_protocol
@@ -423,13 +499,22 @@ export function UsageDetailContent({ detail, artifacts, refreshing, onRefresh, o
   const title = current === 'overview' ? '概览' : node ? conversionNodes[node].title : '概览'
   const badge = job.status === 'SUCCEEDED' ? 'online' : isTerminalUsage(job.status) ? 'error' : 'warning'
   const stageDetail = active ? statusDetailLabel(job.status, job.created_at, now) : ''
+  const failedTerminal = job.status === 'FAILED' || job.status === 'CANCELED'
   const states: Partial<Record<ConversionNodeId, ConversionNodeState>> = {
     client_request: { state: 'ready', label: 'JSON' },
     image_request: { state: detail.image_request ? 'ready' : 'unavailable', label: detail.image_request ? 'JSON' : '未记录' },
     provider_request: { state: detail.provider_exchanges?.length ? 'ready' : 'unavailable', label: detail.provider_exchanges?.length ? `${detail.provider_exchanges.length} 次` : '未记录' },
     provider_response: { state: detail.provider_exchanges?.length ? 'ready' : 'unavailable', label: detail.provider_exchanges?.length ? `${detail.provider_exchanges.length} 次` : '未记录' },
-    image_result: { state: detail.image_result ? 'ready' : 'unavailable', label: detail.image_result ? 'JSON' : '未记录' },
-    client_response: latestResponse ? { state: latestResponse.status >= 400 ? 'error' : 'ready', label: `HTTP ${latestResponse.status}` } : { state: 'unavailable', label: '未记录' },
+    image_result: detail.image_result
+      ? { state: 'ready', label: 'JSON' }
+      : failedTerminal
+        ? { state: 'error', label: '失败结果' }
+        : { state: 'unavailable', label: '未记录' },
+    client_response: latestResponse
+      ? { state: latestResponse.status >= 400 ? 'error' : 'ready', label: `HTTP ${latestResponse.status}` }
+      : failedTerminal
+        ? { state: 'error', label: job.client_status_code ? `HTTP ${job.client_status_code}` : '失败摘要' }
+        : { state: 'unavailable', label: '未记录' },
   }
   const providerSummaryLabel = job.channel_name
     ? `${providerProtocol ? protocolLabel(providerProtocol) : '上游渠道'} / ${job.channel_name}`

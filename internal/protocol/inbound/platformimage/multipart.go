@@ -36,6 +36,7 @@ func decodeMultipart(reader *multipart.Reader, maxArtifact, maxTotal int64) (req
 
 	values := make(map[string]any)
 	refs := make([]reference, 0, 1)
+	var preloadedMask *reference
 	var total int64
 	for partCount := 0; ; partCount++ {
 		part, err := reader.NextPart()
@@ -52,10 +53,33 @@ func decodeMultipart(reader *multipart.Reader, maxArtifact, maxTotal int64) (req
 		if name == "" {
 			return requestFields{}, fmt.Errorf("multipart field name is required")
 		}
-		if isMultipartReferenceFileField(name) {
-			if part.FileName() == "" {
-				return requestFields{}, fmt.Errorf("%s must be a file upload", name)
+		if name == "mask" && part.FileName() != "" {
+			if preloadedMask != nil || values["mask"] != nil {
+				return requestFields{}, fmt.Errorf("duplicate multipart field %q", name)
 			}
+			limit := min(maxArtifact, int64(4<<20))
+			if remaining := maxTotal - total; remaining < limit {
+				limit = remaining
+			}
+			if limit < 1 {
+				return requestFields{}, fmt.Errorf("reference images exceed byte limit")
+			}
+			data, err := readMultipartBytes(part, limit)
+			if err != nil {
+				return requestFields{}, err
+			}
+			if len(data) == 0 {
+				return requestFields{}, fmt.Errorf("mask file must not be empty")
+			}
+			mediaType, err := multipartImageType(part.Header.Get("Content-Type"), data)
+			if err != nil || mediaType != "image/png" {
+				return requestFields{}, fmt.Errorf("mask must be a PNG image")
+			}
+			preloadedMask = &reference{Inline: data, MediaType: mediaType}
+			total += int64(len(data))
+			continue
+		}
+		if isMultipartReferenceFileField(name) && part.FileName() != "" {
 			limit := maxArtifact
 			if remaining := maxTotal - total; remaining < limit {
 				limit = remaining
@@ -81,10 +105,17 @@ func decodeMultipart(reader *multipart.Reader, maxArtifact, maxTotal int64) (req
 		if part.FileName() != "" {
 			return requestFields{}, fmt.Errorf("unsupported multipart file field %q", name)
 		}
-		if _, exists := values[name]; exists {
-			return requestFields{}, fmt.Errorf("duplicate multipart field %q", name)
+		isReferenceAlias := isMultipartReferenceAliasField(name)
+		if !isReferenceAlias {
+			if _, exists := values[name]; exists || (name == "mask" && preloadedMask != nil) {
+				return requestFields{}, fmt.Errorf("duplicate multipart field %q", name)
+			}
 		}
-		data, err := readMultipartBytes(part, maxMultipartFieldSize)
+		fieldLimit := maxMultipartFieldSize
+		if (isReferenceAlias || name == "mask") && maxArtifact > fieldLimit {
+			fieldLimit = maxArtifact
+		}
+		data, err := readMultipartBytes(part, fieldLimit)
 		if err != nil {
 			return requestFields{}, err
 		}
@@ -92,27 +123,31 @@ func decodeMultipart(reader *multipart.Reader, maxArtifact, maxTotal int64) (req
 			return requestFields{}, fmt.Errorf("multipart field %q must contain valid UTF-8", name)
 		}
 		value := string(data)
-		switch name {
-		case "n", "output_compression":
+		switch {
+		case name == "n" || name == "output_compression" || name == "partial_images":
 			parsed, parseErr := strconv.Atoi(strings.TrimSpace(value))
 			if parseErr != nil {
 				return requestFields{}, fmt.Errorf("%s must be an integer", name)
 			}
 			values[name] = parsed
-		case "stream":
+		case name == "stream":
 			parsed, parseErr := strconv.ParseBool(strings.TrimSpace(value))
 			if parseErr != nil {
 				return requestFields{}, fmt.Errorf("stream must be a boolean")
 			}
 			values[name] = parsed
-		case "image_url", "image_url[]", "images", "images[]", "reference_images", "reference_images[]", "input_image", "input_image[]", "input_images", "input_images[]":
+		case isReferenceAlias:
 			var parsed any
 			if err := json.Unmarshal(data, &parsed); err != nil {
-				// A scalar URL is a valid convenience form for image_url.
-				values[name] = value
-			} else {
-				values[name] = parsed
+				parsed = value
 			}
+			appendMultipartReferenceValue(values, name, parsed)
+		case name == "mask":
+			var parsed any
+			if err := json.Unmarshal(data, &parsed); err != nil {
+				parsed = value
+			}
+			values[name] = parsed
 		default:
 			values[name] = value
 		}
@@ -122,7 +157,40 @@ func decodeMultipart(reader *multipart.Reader, maxArtifact, maxTotal int64) (req
 	if err != nil {
 		return requestFields{}, fmt.Errorf("encode multipart fields: %w", err)
 	}
-	return decodeValues(rawMessageMap(encoded), refs)
+	return decodeValues(rawMessageMap(encoded), refs, preloadedMask)
+}
+
+func appendMultipartReferenceValue(values map[string]any, name string, item any) {
+	existing, exists := values[name]
+	if !exists {
+		if slice, ok := item.([]any); ok {
+			values[name] = slice
+			return
+		}
+		values[name] = item
+		return
+	}
+	var list []any
+	if prevSlice, ok := existing.([]any); ok {
+		list = append(list, prevSlice...)
+	} else {
+		list = append(list, existing)
+	}
+	if nextSlice, ok := item.([]any); ok {
+		list = append(list, nextSlice...)
+	} else {
+		list = append(list, item)
+	}
+	values[name] = list
+}
+
+func isMultipartReferenceAliasField(name string) bool {
+	switch name {
+	case "image", "image[]", "images", "images[]", "reference_images", "reference_images[]", "input_image", "input_image[]", "input_images", "input_images[]", "image_url", "image_url[]":
+		return true
+	default:
+		return false
+	}
 }
 
 // isMultipartReferenceFileField mirrors the JSON reference aliases. OpenAI

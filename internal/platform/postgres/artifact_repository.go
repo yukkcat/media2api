@@ -116,8 +116,10 @@ func (repository *ArtifactRepository) CommitCompletion(
 	if !sameMediaResult(expectedResult, request.Result) {
 		return execution.CompletionProcessingResult{}, artifactapp.ErrStateConflict
 	}
-	if local := storedPlan.Attempt.Route.ProcessingPolicy.Media; local.LocalImageTotal > 1 && local.LocalImageIndex == local.LocalImageTotal {
-		expectedResult, err = aggregateLocalImageResult(ctx, tx, storedPlan, expectedResult)
+	local := storedPlan.Attempt.Route.ProcessingPolicy.Media
+	needsMoreLocalUnits := false
+	if local.LocalImageTotal > 0 {
+		expectedResult, needsMoreLocalUnits, err = resolveLocalImageCompletion(ctx, tx, storedPlan, expectedResult)
 		if err != nil {
 			return execution.CompletionProcessingResult{}, err
 		}
@@ -161,8 +163,7 @@ func (repository *ArtifactRepository) CommitCompletion(
 		return execution.CompletionProcessingResult{}, execution.ErrStateConflict
 	}
 	nextJobStatus := job.StatusFinalizing
-	local := storedPlan.Attempt.Route.ProcessingPolicy.Media
-	if local.LocalImageIndex > 0 && local.LocalImageIndex < local.LocalImageTotal && !storedPlan.Job.CancelRequested {
+	if needsMoreLocalUnits {
 		nextJobStatus = job.StatusRunning
 	}
 	if err := storedPlan.Job.Status.ValidateTransition(nextJobStatus); err != nil {

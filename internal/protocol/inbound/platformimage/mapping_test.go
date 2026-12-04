@@ -1,8 +1,10 @@
 package platformimage
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"mime/multipart"
 	"strings"
 	"testing"
 
@@ -111,10 +113,60 @@ func TestBuildCanonicalPreservesOpenAIExtensionFields(t *testing.T) {
 	}
 }
 
-func TestDecodeBodyRejectsPlatformStreamingUntilSSEIsImplemented(t *testing.T) {
-	_, err := decodeBody([]byte(`{"model":"gpt-image-1","prompt":"cat","stream":true}`))
-	if err == nil || !strings.Contains(err.Error(), "stream=true") {
-		t.Fatalf("stream error = %v", err)
+func TestDecodeBodySupportsPlatformStreamingAndPartialImages(t *testing.T) {
+	fields, err := decodeBody([]byte(`{"model":"gpt-image-1","prompt":"cat","stream":true,"partial_images":2}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fields.Stream || fields.PartialImages == nil || *fields.PartialImages != 2 {
+		t.Fatalf("decoded stream fields = %+v", fields)
+	}
+	canonical, err := buildCanonical(fields, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if canonical.NativeRequest == nil || !canonical.NativeRequest.Stream {
+		t.Fatalf("expected streaming NativeRequest, got %+v", canonical.NativeRequest)
+	}
+	if _, err := decodeBody([]byte(`{"model":"gpt-image-1","prompt":"cat","partial_images":1}`)); err == nil {
+		t.Fatal("expected partial_images without stream=true to fail")
+	}
+	if _, err := decodeBody([]byte(`{"model":"gpt-image-1","prompt":"cat","stream":true,"response_format":"url"}`)); err == nil {
+		t.Fatal("expected stream=true with response_format=url to fail")
+	}
+}
+
+func TestMultipartSupportsURLReferencesAndMask(t *testing.T) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	_ = writer.WriteField("model", "gpt-image-2")
+	_ = writer.WriteField("prompt", "edit sky")
+	_ = writer.WriteField("image", "https://images.example.test/ref1.png")
+	_ = writer.WriteField("image", "https://images.example.test/ref2.png")
+	_ = writer.WriteField("mask", "https://images.example.test/mask.png")
+	_ = writer.Close()
+
+	fields, err := decodeMultipart(multipart.NewReader(&body, writer.Boundary()), 0, 0)
+	if err != nil {
+		t.Fatalf("decodeMultipart() = %v", err)
+	}
+	if len(fields.References) != 2 || fields.Mask == nil || fields.Mask.Source != "https://images.example.test/mask.png" {
+		t.Fatalf("decoded multipart refs=%+v mask=%+v", fields.References, fields.Mask)
+	}
+	maskArtifact := media.ArtifactReference{ArtifactID: "mask-1", MediaType: "image/png", SourceFormat: "URL"}
+	canonical, err := buildCanonical(fields, []media.ArtifactReference{
+		{ArtifactID: "ref-1", MediaType: "image/png", SourceFormat: "URL"},
+		{ArtifactID: "ref-2", MediaType: "image/png", SourceFormat: "URL"},
+	}, &maskArtifact)
+	if err != nil {
+		t.Fatalf("buildCanonical() = %v", err)
+	}
+	if canonical.Operation != media.OperationEdit || canonical.Mask == nil || canonical.Mask.ArtifactID != "mask-1" {
+		t.Fatalf("canonical edit+mask = %+v", canonical)
+	}
+	projected, err := canonical.ProjectImageProtocol("MEDIA2API", "gpt-image-2")
+	if err != nil || projected.Mask == nil || projected.Mask.ArtifactID != "mask-1" {
+		t.Fatalf("ProjectImageProtocol(MEDIA2API) = %+v, err=%v", projected, err)
 	}
 }
 
@@ -413,8 +465,10 @@ func TestValidateEndpointOperationKeepsExplicitAliasesDirectional(t *testing.T) 
 		{name: "generic edit", path: ClientPrefix, references: 1},
 		{name: "generation alias", path: ClientPrefix + "/generations", references: 0},
 		{name: "edit alias", path: ClientPrefix + "/edits", references: 1},
-		{name: "generation alias rejects references", path: ClientPrefix + "/generations", references: 1, wantErr: true},
+		{name: "variation alias", path: ClientPrefix + "/variations", references: 1},
+		{name: "generation alias promotes references to edit", path: ClientPrefix + "/generations", references: 1, wantErr: false},
 		{name: "edit alias requires references", path: ClientPrefix + "/edits", references: 0, wantErr: true},
+		{name: "variation alias requires references", path: ClientPrefix + "/variations", references: 0, wantErr: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

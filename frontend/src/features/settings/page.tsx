@@ -1,6 +1,6 @@
 import { useToast } from '@/shared/components/toasts'
 import { useEffect, useState } from 'react'
-import { Cable, Database, LockKeyhole, Pencil, Plus, RotateCcw, Save, Settings2, ShieldAlert, Trash2 } from 'lucide-react'
+import { Cable, Clock, Database, LockKeyhole, Pencil, Plus, RotateCcw, Save, Settings2, ShieldAlert, Trash2 } from 'lucide-react'
 import { useOperatorSession } from '@/app/session'
 import { Button, Card, ConnectionNotice, ConsolePage, ErrorState, Field, PageHeader, Select, Switch, TextInput } from '@/shared/ui'
 import { ConfirmDialog, Modal } from '@/shared/components/structure'
@@ -17,13 +17,18 @@ type Settings = {
   storage_profiles: StorageProfile[]
   response_delivery_policy: 'REQUEST' | 'DEFAULT_URL' | 'DEFAULT_BASE64' | 'FORCE_URL' | 'FORCE_BASE64'
   default_output_format: 'NONE' | 'PNG' | 'JPEG' | 'WEBP'
+  images_endpoint_protocol: 'MEDIA2API' | 'OPENAI'
   image_count_mode: 'NATIVE' | 'LOCAL'
   default_image_count: number
   max_image_count: number
   local_count_limit: number
+  local_count_overflow_mode: 'TRUNCATE' | 'KEEP_ALL'
   output_format_mode: 'NATIVE' | 'LOCAL'
   response_format_mode: 'NATIVE' | 'LOCAL'
   upload_timeout_seconds: number
+  upstream_timeout_seconds: number
+  input_download_timeout_seconds: number
+  sync_wait_timeout_seconds: number
   artifact_url_ttl_seconds: number
   output_save_mode: OutputSaveMode
   output_retention_hours?: number
@@ -62,9 +67,13 @@ const initial: Settings = {
   storage_profiles: [],
   response_delivery_policy: 'REQUEST',
   default_output_format: 'NONE',
-  image_count_mode: 'NATIVE', default_image_count: 1, max_image_count: 100, local_count_limit: 10,
+  images_endpoint_protocol: 'MEDIA2API',
+  image_count_mode: 'NATIVE', default_image_count: 1, max_image_count: 100, local_count_limit: 10, local_count_overflow_mode: 'TRUNCATE',
   output_format_mode: 'NATIVE', response_format_mode: 'NATIVE',
   upload_timeout_seconds: 60,
+  upstream_timeout_seconds: 300,
+  input_download_timeout_seconds: 120,
+  sync_wait_timeout_seconds: 360,
   artifact_url_ttl_seconds: 900,
   output_save_mode: 'ON_DEMAND',
   output_retention_hours: 0,
@@ -83,12 +92,18 @@ function normalizeSettings(value: Settings): Settings {
   // value out of the write payload so credentials remain write-only.
   return {
     ...value,
+    images_endpoint_protocol: value.images_endpoint_protocol || 'MEDIA2API',
     image_count_mode: value.image_count_mode || 'NATIVE',
     default_image_count: value.default_image_count || 1,
     max_image_count: value.max_image_count || 100,
     local_count_limit: value.local_count_limit || 10,
+    local_count_overflow_mode: value.local_count_overflow_mode || 'TRUNCATE',
     output_format_mode: value.output_format_mode || 'NATIVE',
     response_format_mode: value.response_format_mode || 'NATIVE',
+    upload_timeout_seconds: value.upload_timeout_seconds || 60,
+    upstream_timeout_seconds: value.upstream_timeout_seconds || 300,
+    input_download_timeout_seconds: value.input_download_timeout_seconds || 120,
+    sync_wait_timeout_seconds: value.sync_wait_timeout_seconds || 360,
     outbound_proxy_display: display,
     outbound_proxy_url: display,
   }
@@ -284,6 +299,10 @@ function ConnectedSettings() {
     if (!Number.isInteger(settings.default_image_count) || settings.default_image_count < 1 || settings.default_image_count > 100) { setError('默认图片数量应为 1–100 的整数。'); setSaving(false); return }
     if (!Number.isInteger(settings.max_image_count) || settings.max_image_count < settings.default_image_count || settings.max_image_count > 100) { setError('最大图片数量应不小于默认图片数量，且不超过 100。'); setSaving(false); return }
     if (!Number.isInteger(settings.local_count_limit) || settings.local_count_limit < 1 || settings.local_count_limit > 100) { setError('本地数量上限应为 1–100 的整数。'); setSaving(false); return }
+    if (!Number.isInteger(settings.upload_timeout_seconds) || settings.upload_timeout_seconds < 1 || settings.upload_timeout_seconds > 600) { setError('上传与转存超时应为 1–600 秒的整数。'); setSaving(false); return }
+    if (!Number.isInteger(settings.upstream_timeout_seconds) || settings.upstream_timeout_seconds < 5 || settings.upstream_timeout_seconds > 1800) { setError('上游请求超时应为 5–1800 秒的整数。'); setSaving(false); return }
+    if (!Number.isInteger(settings.input_download_timeout_seconds) || settings.input_download_timeout_seconds < 5 || settings.input_download_timeout_seconds > 600) { setError('参考图拉取超时应为 5–600 秒的整数。'); setSaving(false); return }
+    if (!Number.isInteger(settings.sync_wait_timeout_seconds) || settings.sync_wait_timeout_seconds < 5 || settings.sync_wait_timeout_seconds > 1800) { setError('同步等待超时应为 5–1800 秒的整数。'); setSaving(false); return }
     if (!validStatusExpression(settings.retry_status_codes)) { setError('重试状态码格式不正确；使用逗号和范围，例如 429,500-503。'); setSaving(false); return }
     if (!validStatusExpression(settings.cooldown_status_codes)) { setError('冷却状态码格式不正确；使用逗号和范围，例如 429,500-503。'); setSaving(false); return }
     if (!Number.isInteger(settings.retry_max_retries) || settings.retry_max_retries < 0 || settings.retry_max_retries > 100) { setError('额外重试次数应为 0–100 的整数。'); setSaving(false); return }
@@ -324,11 +343,13 @@ function ConnectedSettings() {
         <div className="m2-settings-card-body">
           <div className="m2-settings-fields">
             <div className="m2-settings-field-wide"><Field label="全局代理" hint="已保存地址会直接显示；输入新地址并保存即可替换，清空并保存会移除代理。"><div className="m2-settings-proxy-field"><TextInput aria-label="全局代理" autoComplete="off" value={settings.outbound_proxy_url} onChange={event => { setProxyTouched(true); set('outbound_proxy_url', event.target.value) }} placeholder="http://127.0.0.1:7890" /></div></Field></div>
+            <Field label="OpenAI 默认协议" hint="未显式携带协议请求头时，OpenAI 兼容接口默认按此处所选协议解析（M2A 扩展或官方严格模式）。"><Select aria-label="OpenAI 默认协议" value={settings.images_endpoint_protocol} onValueChange={value => set('images_endpoint_protocol', value as Settings['images_endpoint_protocol'])} options={[{ value: 'MEDIA2API', label: 'M2A OpenAI（默认，兼容官方并支持 URL 与扩展参数）' }, { value: 'OPENAI', label: 'OpenAI 官方（严格模式）' }]} /></Field>
             <Field label="图片数量处理" hint="原生模式由上游映射成图数量；本地模式按目标张数逐次生成并汇总。"><Select aria-label="图片数量处理" value={settings.image_count_mode} onValueChange={value => set('image_count_mode', value as Settings['image_count_mode'])} options={[{ value: 'NATIVE', label: '跟随上游原生' }, { value: 'LOCAL', label: 'Media2API 本地处理' }]} /></Field>
             {settings.image_count_mode === 'LOCAL' && <>
               <Field label="默认图片数量" hint="本地处理且客户端未指定成图数量时使用，范围 1–100。"><TextInput aria-label="默认图片数量" type="number" min={1} max={100} step={1} value={settings.default_image_count} onChange={event => set('default_image_count', Number(event.target.value))} /></Field>
               <Field label="最大图片数量" hint="限制一条客户任务的目标张数，范围 1–100。"><TextInput aria-label="最大图片数量" type="number" min={1} max={100} step={1} value={settings.max_image_count} onChange={event => set('max_image_count', Number(event.target.value))} /></Field>
               <Field label="本地数量上限" hint="平台逐次生成并汇总，目标张数不超过此上限；范围 1–100。"><TextInput aria-label="本地数量上限" type="number" min={1} max={100} step={1} value={settings.local_count_limit} onChange={event => set('local_count_limit', Number(event.target.value))} /></Field>
+              <Field label="超出目标张数处理" hint="当上游单次或累计返回图片多于目标张数时的处理方式。"><Select aria-label="超出目标张数处理" value={settings.local_count_overflow_mode} onValueChange={value => set('local_count_overflow_mode', value as Settings['local_count_overflow_mode'])} options={[{ value: 'TRUNCATE', label: '截断至目标张数（默认）' }, { value: 'KEEP_ALL', label: '保留上游多返回的全部图片' }]} /></Field>
             </>}
             <Field label="图片格式处理" hint="原生模式由上游映射编码要求；本地模式转换实际图片，适用于支持编码选择的下游。"><Select aria-label="图片格式处理" value={settings.output_format_mode} onValueChange={value => set('output_format_mode', value as Settings['output_format_mode'])} options={[{ value: 'NATIVE', label: '跟随上游原生' }, { value: 'LOCAL', label: 'Media2API 本地处理' }]} /></Field>
             {settings.output_format_mode === 'LOCAL' && <Field label="本地输出格式" hint="按请求决定时，有 output_format 就转换为请求格式；未指定时保留上游原格式。"><Select aria-label="本地输出格式" value={settings.default_output_format} onValueChange={value => set('default_output_format', value as Settings['default_output_format'])} options={[{ value: 'NONE', label: '按请求决定' }, { value: 'PNG', label: 'PNG' }, { value: 'JPEG', label: 'JPEG' }, { value: 'WEBP', label: 'WebP' }]} /></Field>}
@@ -337,6 +358,25 @@ function ConnectedSettings() {
           </div>
           <div className="m2-settings-note"><LockKeyhole size={15} /><span>三项独立设置；渠道明确选择优先于系统默认，仅对下游支持的参数语义生效。</span></div>
         </div>
+        </Card>
+        <Card className="m2-settings-card">
+          <div className="m2-settings-card-head"><span className="m2-settings-icon"><Clock size={17} /></span><div><h2>运行超时</h2><p>控制上游生图请求、同步响应等待、外部参考图下载和对象存储上传超时；保存后约 5 秒内对新任务生效。</p></div></div>
+          <div className="m2-settings-card-body">
+            <div className="m2-settings-fields">
+              <Field label="上游请求超时（秒）" hint="单次请求上游渠道接口的 HTTP 超时上限，范围 5–1800 秒（默认 300 秒）。">
+                <TextInput aria-label="上游请求超时（秒）" type="number" min={5} max={1800} step={1} value={settings.upstream_timeout_seconds} onChange={event => set('upstream_timeout_seconds', Number(event.target.value))} />
+              </Field>
+              <Field label="同步等待超时（秒）" hint="客户端调用同步生图接口时网关等待完成的最长时间，超时返回 504 但后台任务继续；范围 5–1800 秒（默认 360 秒）。">
+                <TextInput aria-label="同步等待超时（秒）" type="number" min={5} max={1800} step={1} value={settings.sync_wait_timeout_seconds} onChange={event => set('sync_wait_timeout_seconds', Number(event.target.value))} />
+              </Field>
+              <Field label="参考图拉取超时（秒）" hint="拉取外部输入参考图 URL 的单次超时上限，范围 5–600 秒（默认 120 秒）。">
+                <TextInput aria-label="参考图拉取超时（秒）" type="number" min={5} max={600} step={1} value={settings.input_download_timeout_seconds} onChange={event => set('input_download_timeout_seconds', Number(event.target.value))} />
+              </Field>
+              <Field label="上传与转存超时（秒）" hint="API 接收输入图片与 Worker 落盘或上传云存储共用的超时上限，范围 1–600 秒（默认 60 秒）。">
+                <TextInput aria-label="上传与转存超时（秒）" type="number" min={1} max={600} step={1} value={settings.upload_timeout_seconds} onChange={event => set('upload_timeout_seconds', Number(event.target.value))} />
+              </Field>
+            </div>
+          </div>
         </Card>
       </> : activeTab === 'storage' ? <Card className="m2-settings-card m2-settings-storage-card">
         <div className="m2-settings-card-head"><span className="m2-settings-icon"><Database size={17} /></span><div><h2>存储配置</h2><p>配置默认存储位置和媒体保存策略。</p></div></div>

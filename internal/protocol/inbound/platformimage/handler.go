@@ -151,7 +151,7 @@ func (h *Handler) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveJob(w, r)
 		return
 	}
-	if r.Method != http.MethodPost || (r.URL.Path != ClientPrefix && r.URL.Path != ClientPrefix+"/" && r.URL.Path != ClientPrefix+"/generations" && r.URL.Path != ClientPrefix+"/edits") {
+	if r.Method != http.MethodPost || (r.URL.Path != ClientPrefix && r.URL.Path != ClientPrefix+"/" && r.URL.Path != ClientPrefix+"/generations" && r.URL.Path != ClientPrefix+"/edits" && r.URL.Path != ClientPrefix+"/variations") {
 		w.Header().Set("Allow", http.MethodPost)
 		writeError(w, r, http.StatusNotFound, "route_not_found", "Unknown platform image endpoint", false)
 		return
@@ -201,12 +201,15 @@ func (h *Handler) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, "invalid_response_format", err.Error(), false)
 		return
 	}
-	refs, preparations, err := materializeReferences(r.Context(), h.options.InputIngress, principal, fields.References, r.URL.Path, submissionID, h.options.MaxArtifactBytes, h.options.MaxTotalBytes)
+	if fields.Stream {
+		delivery = intake.DeliveryBase64
+	}
+	refs, maskRef, preparations, err := materializeReferences(r.Context(), h.options.InputIngress, principal, fields.References, fields.Mask, r.URL.Path, submissionID, h.options.MaxArtifactBytes, h.options.MaxTotalBytes)
 	if err != nil {
 		writeFailure(w, r, err)
 		return
 	}
-	canonical, err := buildCanonical(fields, refs)
+	canonical, err := buildCanonical(fields, refs, maskRef)
 	if err != nil {
 		writeError(w, r, http.StatusBadRequest, "invalid_request", err.Error(), false)
 		return
@@ -221,9 +224,13 @@ func (h *Handler) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, r, err)
 		return
 	}
+	clienthttp.ReleaseAdmission(r.Context())
+	if command.CanonicalRequest.NativeRequest != nil && command.CanonicalRequest.NativeRequest.Stream {
+		h.stream(w, r, principal, accepted.Job.ID, command.CanonicalRequest.Operation, reservation)
+		return
+	}
 	defer reservation.Release()
 	w.Header().Set("X-Media2API-Job-ID", accepted.Job.ID)
-	clienthttp.ReleaseAdmission(r.Context())
 	current, err := reservation.Wait(r.Context(), principal, identity(), accepted.Job.ID)
 	if err != nil {
 		if errors.Is(err, nativebridge.ErrTimeout) {
@@ -239,18 +246,12 @@ func (h *Handler) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r.WithContext(reservation.ProjectionContext(r.Context())), principal, current, delivery)
 }
 
-// validateEndpointOperation keeps the two descriptive platform aliases honest.
-// The generic /v1/images endpoint remains intentionally polymorphic:
-// it infers generation versus editing from the presence of reference images.
-// The explicit /generations and /edits paths, however, must not silently run
-// the opposite operation when a caller sends the wrong payload.
+// validateEndpointOperation keeps explicit edit/variation endpoints honest while
+// allowing /v1/images and /v1/images/generations to promote to editing when a
+// caller attaches reference images.
 func validateEndpointOperation(path string, referenceCount int) error {
 	switch path {
-	case ClientPrefix + "/generations":
-		if referenceCount > 0 {
-			return fmt.Errorf("generations endpoint does not accept reference images; use /edits")
-		}
-	case ClientPrefix + "/edits":
+	case ClientPrefix + "/edits", ClientPrefix + "/variations":
 		if referenceCount == 0 {
 			return fmt.Errorf("edits endpoint requires at least one reference image")
 		}

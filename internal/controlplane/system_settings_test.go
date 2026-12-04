@@ -80,6 +80,12 @@ func TestSaveSystemSettingsRejectsInvalidValuesBeforeStore(t *testing.T) {
 		{name: "missing save mode", mutate: func(request *SystemSettingsUpdate) { request.OutputSaveMode = "" }},
 		{name: "legacy mode", mutate: func(request *SystemSettingsUpdate) { request.OutputSaveMode = "LEGACY" }},
 		{name: "timeout", mutate: func(request *SystemSettingsUpdate) { request.UploadTimeoutSeconds = 0 }},
+		{name: "upstream timeout low", mutate: func(request *SystemSettingsUpdate) { request.UpstreamTimeoutSeconds = 4 }},
+		{name: "upstream timeout high", mutate: func(request *SystemSettingsUpdate) { request.UpstreamTimeoutSeconds = 1801 }},
+		{name: "input download timeout low", mutate: func(request *SystemSettingsUpdate) { request.InputDownloadTimeoutSeconds = 4 }},
+		{name: "input download timeout high", mutate: func(request *SystemSettingsUpdate) { request.InputDownloadTimeoutSeconds = 601 }},
+		{name: "sync wait timeout low", mutate: func(request *SystemSettingsUpdate) { request.SyncWaitTimeoutSeconds = 4 }},
+		{name: "sync wait timeout high", mutate: func(request *SystemSettingsUpdate) { request.SyncWaitTimeoutSeconds = 1801 }},
 		{name: "ttl", mutate: func(request *SystemSettingsUpdate) { request.ArtifactURLTTLSeconds = 604801 }},
 	}
 	for _, test := range tests {

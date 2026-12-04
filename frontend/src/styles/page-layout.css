@@ -30,6 +30,10 @@
 /* Opt-in viewport layouts keep only designated work surfaces inside the
    available height. Other routes retain normal document scrolling. */
 @media (min-width: 801px) {
+  html:has(.m2-console-page.is-viewport-workspace),
+  body:has(.m2-console-page.is-viewport-workspace) {
+    overflow: clip;
+  }
   .m2-app:has(.m2-console-page.is-viewport-workspace) {
     height: 100dvh;
     min-height: 0;

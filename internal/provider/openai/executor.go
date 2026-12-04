@@ -735,17 +735,20 @@ func (executor *Executor) completion(response imageResponse, snapshot provider.E
 }
 
 func outputSource(item imageData, maxBytes int64, requestedMediaType string, snapshot provider.ExecutionSnapshot) (provider.OutputSource, error) {
-	// Official image responses do not require the relay-specific mime_type
-	// field. Preserve the requested format; Artifact validation still compares
-	// this declaration with the actual bytes before publishing an image.
-	// An explicit output_format is a caller requirement. A relay must not
-	// override it with mime_type and quietly deliver a different file format.
+	nativeFormat := snapshot.ProcessingPolicy.Media.OutputFormatMode == "NATIVE"
 	mediaType := imageMediaType(firstNonEmpty(requestedMediaType, item.MediaType))
+	if nativeFormat {
+		mediaType = imageMediaType(firstNonEmpty(item.MediaType, requestedMediaType))
+	}
 	link := strings.TrimSpace(item.URL)
 	hasBytes := strings.TrimSpace(item.B64JSON) != ""
 	if link != "" && (!hasBytes || snapshot.CanReturnImageURL(mediaType)) {
 		if media.ValidDirectImageURL(link) {
-			return provider.OutputSource{Kind: provider.OutputSourceRemoteURL, MediaType: mediaType, URL: link}, nil
+			remoteMediaType := mediaType
+			if nativeFormat && strings.TrimSpace(item.MediaType) == "" && !snapshot.CanReturnImageURL(mediaType) {
+				remoteMediaType = "image/unknown"
+			}
+			return provider.OutputSource{Kind: provider.OutputSourceRemoteURL, MediaType: remoteMediaType, URL: link}, nil
 		}
 		if !hasBytes {
 			return provider.OutputSource{}, errors.New("provider output URL is invalid")
@@ -755,6 +758,11 @@ func outputSource(item imageData, maxBytes int64, requestedMediaType string, sna
 		decoded, err := decodeBase64(item.B64JSON, maxBytes)
 		if err != nil {
 			return provider.OutputSource{}, err
+		}
+		if nativeFormat && strings.TrimSpace(item.MediaType) == "" {
+			if detected := http.DetectContentType(decoded); strings.HasPrefix(detected, "image/") {
+				mediaType = detected
+			}
 		}
 		return provider.OutputSource{Kind: provider.OutputSourceInline, MediaType: mediaType, Inline: io.NopCloser(bytes.NewReader(decoded))}, nil
 	}

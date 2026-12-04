@@ -299,6 +299,9 @@ func (a *Application) Run(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
+	if err := postgresplatform.MigrateCompatibleSchema(ctx, pool); err != nil {
+		return err
+	}
 	systemClock := clock.System{}
 	// Storage and response delivery settings are shared by the API, Worker,
 	// Reconciler and Operator roles. Load one cached snapshot before building

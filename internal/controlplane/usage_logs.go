@@ -324,10 +324,128 @@ func (catalog *Catalog) GetUsageLog(ctx context.Context, request UsageLogDetailR
 	if err != nil {
 		return UsageLogDetail{}, err
 	}
+	if item.Status == "SUCCEEDED" && len(encodedArtifacts) == 0 {
+		item.PreviewURLs = collectUsageDetailPreviewURLs(row.Exchanges, row.ProviderExchanges)
+	}
 	return UsageLogDetail{UsageLog: item, Prompt: row.Prompt, PromptTruncated: row.PromptTruncated,
 		ErrorCode: safeUsageText(row.ErrorCode, 128), ErrorMessage: safeUsageText(row.ErrorMessage, 2048),
 		Attempts: row.Attempts, Artifacts: encodedArtifacts, Exchanges: row.Exchanges, ProviderExchanges: row.ProviderExchanges, AttemptsTruncated: row.AttemptsTruncated, ArtifactsTruncated: row.ArtifactsTruncated,
 		ImageRequest: projectUsageContract(row.ImageRequest, false), ImageResult: projectUsageContract(row.ImageResult, true)}, nil
+}
+
+// ExtractUsagePreviewURLs extracts up to 8 sanitized HTTP(S) image URLs from a
+// recorded client or provider JSON response body.
+func ExtractUsagePreviewURLs(body, bodyState string) []string {
+	if bodyState != "complete" || strings.TrimSpace(body) == "" {
+		return nil
+	}
+	var root map[string]any
+	if err := json.Unmarshal([]byte(body), &root); err != nil {
+		return nil
+	}
+	seen := make(map[string]struct{}, 8)
+	urls := make([]string, 0, 4)
+	add := func(raw any) {
+		if len(urls) >= 8 {
+			return
+		}
+		text, ok := raw.(string)
+		if !ok {
+			return
+		}
+		sanitized := strings.TrimSpace(httpcapture.SanitizeURL(text))
+		if sanitized == "" || sanitized == "[redacted]" {
+			return
+		}
+		lower := strings.ToLower(sanitized)
+		if !strings.HasPrefix(lower, "https://") && !strings.HasPrefix(lower, "http://") {
+			return
+		}
+		if len(sanitized) > 2048 {
+			return
+		}
+		if _, exists := seen[sanitized]; exists {
+			return
+		}
+		seen[sanitized] = struct{}{}
+		urls = append(urls, sanitized)
+	}
+	asObject := func(v any) map[string]any {
+		m, _ := v.(map[string]any)
+		return m
+	}
+	asSlice := func(v any) []any {
+		s, _ := v.([]any)
+		return s
+	}
+	for _, entry := range asSlice(root["data"]) {
+		add(asObject(entry)["url"])
+	}
+	for _, entry := range asSlice(root["images"]) {
+		if _, ok := entry.(string); ok {
+			add(entry)
+		} else {
+			add(asObject(entry)["url"])
+		}
+	}
+	for _, entry := range asSlice(root["image_urls"]) {
+		add(entry)
+	}
+	for _, entry := range asSlice(asObject(root["output"])["results"]) {
+		add(asObject(entry)["url"])
+	}
+	for _, candidate := range asSlice(root["candidates"]) {
+		for _, part := range asSlice(asObject(asObject(candidate)["content"])["parts"]) {
+			p := asObject(part)
+			file := asObject(p["fileData"])
+			if len(file) == 0 {
+				file = asObject(p["file_data"])
+			}
+			mime, _ := file["mimeType"].(string)
+			if mime == "" {
+				mime, _ = file["mime_type"].(string)
+			}
+			if strings.HasPrefix(strings.ToLower(mime), "image/") {
+				if uri, ok := file["fileUri"]; ok {
+					add(uri)
+				} else {
+					add(file["file_uri"])
+				}
+			}
+		}
+	}
+	return urls
+}
+
+func collectUsageDetailPreviewURLs(exchanges []UsageHTTPExchange, providerExchanges []UsageProviderHTTPExchange) []string {
+	seen := make(map[string]struct{}, 8)
+	urls := make([]string, 0, 4)
+	appendAll := func(items []string) {
+		for _, u := range items {
+			if len(urls) >= 8 {
+				return
+			}
+			if _, exists := seen[u]; !exists {
+				seen[u] = struct{}{}
+				urls = append(urls, u)
+			}
+		}
+	}
+	for i := len(exchanges) - 1; i >= 0; i-- {
+		if exchanges[i].Status >= 200 && exchanges[i].Status < 300 {
+			appendAll(ExtractUsagePreviewURLs(exchanges[i].Body, exchanges[i].BodyState))
+		}
+	}
+	if len(urls) == 0 {
+		for i := len(providerExchanges) - 1; i >= 0; i-- {
+			ex := providerExchanges[i]
+			if ex.Operation == "cancel" || ex.ResponseStatus == nil || *ex.ResponseStatus < 200 || *ex.ResponseStatus >= 300 {
+				continue
+			}
+			appendAll(ExtractUsagePreviewURLs(ex.ResponseBody, ex.ResponseBodyState))
+		}
+	}
+	return urls
 }
 
 var usageSensitiveText = []*regexp.Regexp{

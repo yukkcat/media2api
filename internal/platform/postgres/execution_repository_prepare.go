@@ -94,15 +94,18 @@ func (repository *ExecutionRepository) Prepare(ctx context.Context, request exec
 		return execution.Plan{}, err
 	}
 	if snapshot.Status == job.StatusRunning && attemptSnapshot.Status == attempt.StatusSucceeded &&
-		attemptSnapshot.Route.ProcessingPolicy.Media.LocalImageIndex < attemptSnapshot.Route.ProcessingPolicy.Media.LocalImageTotal {
-		plan, err := prepareNextLocalImage(ctx, queries, request, snapshot, attemptSnapshot)
-		if err != nil {
-			return execution.Plan{}, err
+		attemptSnapshot.Route.ProcessingPolicy.Media.LocalImageTotal > 0 {
+		prevFinals := max(1, completionFinalImages(latest.Completion))
+		if attemptSnapshot.Route.ProcessingPolicy.Media.LocalImageIndex-1+prevFinals < attemptSnapshot.Route.ProcessingPolicy.Media.LocalImageTotal {
+			plan, err := prepareNextLocalImage(ctx, queries, request, snapshot, attemptSnapshot, prevFinals)
+			if err != nil {
+				return execution.Plan{}, err
+			}
+			if err := tx.Commit(ctx); err != nil {
+				return execution.Plan{}, translateExecutionDatabaseError("commit next local image", err)
+			}
+			return plan, nil
 		}
-		if err := tx.Commit(ctx); err != nil {
-			return execution.Plan{}, translateExecutionDatabaseError("commit next local image", err)
-		}
-		return plan, nil
 	}
 	if snapshot.Status == job.StatusRetryWait && attemptSnapshot.Status == attempt.StatusRetryableFailed {
 		if !attemptSnapshot.NextActionAt.IsZero() && request.Now.Before(attemptSnapshot.NextActionAt) {

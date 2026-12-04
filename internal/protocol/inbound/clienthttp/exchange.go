@@ -38,6 +38,7 @@ type exchangeContextKey struct{}
 type exchangeContext struct {
 	mu       sync.RWMutex
 	tenantID string
+	jobID    string
 }
 
 func setExchangeTenant(ctx context.Context, tenantID string) {
@@ -50,10 +51,37 @@ func setExchangeTenant(ctx context.Context, tenantID string) {
 	state.mu.Unlock()
 }
 
+// BindExchangeJob associates the current HTTP exchange with an accepted Job even
+// when a later terminal error response omits the X-Media2API-Job-ID wire header.
+func BindExchangeJob(ctx context.Context, jobID string) {
+	state, _ := ctx.Value(exchangeContextKey{}).(*exchangeContext)
+	if state == nil {
+		return
+	}
+	normalized := storedJobID(jobID)
+	if normalized == "" && len(jobID) == 26 {
+		if parsed, err := ulid.ParseStrict(jobID); err == nil && parsed.String() == jobID {
+			normalized = jobID
+		}
+	}
+	if normalized == "" {
+		return
+	}
+	state.mu.Lock()
+	state.jobID = normalized
+	state.mu.Unlock()
+}
+
 func (state *exchangeContext) tenant() string {
 	state.mu.RLock()
 	defer state.mu.RUnlock()
 	return state.tenantID
+}
+
+func (state *exchangeContext) job() string {
+	state.mu.RLock()
+	defer state.mu.RUnlock()
+	return state.jobID
 }
 
 // CaptureHTTPExchanges stores bounded, redacted request/response evidence for
@@ -80,15 +108,21 @@ func CaptureHTTPExchanges(next http.Handler, record HTTPExchangeRecorder, logger
 		}()
 		next.ServeHTTP(capture, request)
 		tenantID := state.tenant()
-		jobID := exchangeJobID(request, capture.Header().Get("X-Media2API-Job-ID"), capture.body.Bytes())
+		jobID := state.job()
+		if jobID == "" {
+			jobID = exchangeJobID(request, capture.Header().Get("X-Media2API-Job-ID"), capture.body.Bytes())
+		}
 		if tenantID == "" || jobID == "" {
 			return
 		}
 		requestContentType := boundedText(request.Header.Get("Content-Type"), 128)
 		requestBody, requestBodyState := requestCapture.body(requestContentType)
 		contentType := boundedText(capture.Header().Get("Content-Type"), 128)
+		status := capture.status()
 		body, bodyState := "", "interrupted"
-		if !capture.writeFailed {
+		if !capture.wroteHead && request.Context().Err() != nil {
+			status = 499
+		} else if !capture.writeFailed {
 			body, bodyState = httpcapture.JSONBodyWithLimit(capture.body.Bytes(), capture.tooLarge, contentType, httpcapture.MaxResponseBytes)
 		}
 		exchange := HTTPExchange{
@@ -96,7 +130,7 @@ func CaptureHTTPExchanges(next http.Handler, record HTTPExchangeRecorder, logger
 			Method: boundedText(strings.ToUpper(request.Method), 16), Path: boundedText(request.URL.EscapedPath(), 2048),
 			RequestContentType: requestContentType, RequestHeaders: safeRequestHeaders(request.Header),
 			RequestBody: requestBody, RequestBodyState: requestBodyState,
-			Status: capture.status(), ContentType: contentType, Headers: safeExchangeHeaders(capture.Header()),
+			Status: status, ContentType: contentType, Headers: safeExchangeHeaders(capture.Header()),
 			Body: body, BodyState: bodyState, CreatedAt: started,
 		}
 		recordContext, cancel := context.WithTimeout(context.WithoutCancel(request.Context()), 2*time.Second)
@@ -225,7 +259,7 @@ func (writer *exchangeResponseWriter) captureEligible() bool {
 	if writer.state.tenant() == "" || writer.request == nil || writer.request.URL == nil {
 		return false
 	}
-	if storedJobID(writer.Header().Get("X-Media2API-Job-ID")) != "" {
+	if writer.state.job() != "" || storedJobID(writer.Header().Get("X-Media2API-Job-ID")) != "" {
 		return true
 	}
 	for _, segment := range strings.Split(writer.request.URL.Path, "/") {

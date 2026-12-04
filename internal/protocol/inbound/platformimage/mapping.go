@@ -64,8 +64,10 @@ type requestFields struct {
 	InputFidelity     string
 	User              string
 	OutputCompression *int
+	PartialImages     *int
 	Stream            bool
 	References        []reference
+	Mask              *reference
 	Extras            *media.ProtocolExtras
 }
 
@@ -91,7 +93,7 @@ func decodeBody(raw []byte) (requestFields, error) {
 	return decodeValues(values, nil)
 }
 
-func decodeValues(values map[string]json.RawMessage, preloaded []reference) (requestFields, error) {
+func decodeValues(values map[string]json.RawMessage, preloaded []reference, preloadedMask ...*reference) (requestFields, error) {
 	if values == nil {
 		return requestFields{}, fmt.Errorf("request body must be a JSON object")
 	}
@@ -105,6 +107,10 @@ func decodeValues(values map[string]json.RawMessage, preloaded []reference) (req
 	}
 	fields := requestFields{Count: 1, Extras: extras}
 	fields.References = append(fields.References, preloaded...)
+	if len(preloadedMask) > 0 && preloadedMask[0] != nil {
+		maskCopy := *preloadedMask[0]
+		fields.Mask = &maskCopy
+	}
 	readString := func(name string, target *string) error {
 		if raw, ok := values[name]; ok {
 			if err := json.Unmarshal(raw, target); err != nil {
@@ -158,12 +164,35 @@ func decodeValues(values map[string]json.RawMessage, preloaded []reference) (req
 		if err := json.Unmarshal(raw, &fields.Stream); err != nil {
 			return requestFields{}, fmt.Errorf("stream must be a boolean")
 		}
-		if fields.Stream {
-			return requestFields{}, fmt.Errorf("stream=true is not supported on the platform image endpoint yet")
-		}
 	}
-	if _, ok := values["mask"]; ok {
-		return requestFields{}, fmt.Errorf("mask is not supported by Media2API Images")
+	if raw, ok := values["partial_images"]; ok {
+		var partial int
+		if err := json.Unmarshal(raw, &partial); err != nil || partial < 0 || partial > 3 {
+			return requestFields{}, fmt.Errorf("partial_images must be an integer between 0 and 3")
+		}
+		if !fields.Stream {
+			return requestFields{}, fmt.Errorf("partial_images requires stream=true")
+		}
+		fields.PartialImages = &partial
+	}
+	if fields.Stream && strings.EqualFold(strings.TrimSpace(fields.Response), "url") {
+		return requestFields{}, fmt.Errorf("streaming image events return Base64 image data")
+	}
+	if raw, ok := values["mask"]; ok {
+		if fields.Mask != nil {
+			return requestFields{}, fmt.Errorf("duplicate mask field")
+		}
+		maskRef, err := decodeReference(raw)
+		if err != nil {
+			return requestFields{}, fmt.Errorf("mask: %w", err)
+		}
+		if len(maskRef.Inline) > 0 && maskRef.MediaType != "image/png" {
+			return requestFields{}, fmt.Errorf("mask must be a PNG image")
+		}
+		if maskRef.Source != "" && maskRef.MediaType != "" && maskRef.MediaType != "image/png" {
+			return requestFields{}, fmt.Errorf("mask must be a PNG image")
+		}
+		fields.Mask = &maskRef
 	}
 	for _, key := range []string{"images", "images[]", "reference_images", "reference_images[]", "input_images", "input_images[]", "input_image", "input_image[]", "image_url", "image_url[]"} {
 		if raw, ok := values[key]; ok {
@@ -185,6 +214,9 @@ func decodeValues(values map[string]json.RawMessage, preloaded []reference) (req
 	}
 	if len(fields.References) > maxReferences {
 		return requestFields{}, fmt.Errorf("at most %d reference images are supported", maxReferences)
+	}
+	if fields.Mask != nil && len(fields.References) == 0 {
+		return requestFields{}, fmt.Errorf("mask requires at least one reference image")
 	}
 	if strings.TrimSpace(fields.Prompt) == "" && len(fields.References) == 0 {
 		return requestFields{}, fmt.Errorf("prompt or reference image is required")
@@ -377,10 +409,18 @@ func normalizeImageType(value string) string {
 	return canonical
 }
 
-func buildCanonical(fields requestFields, refs []media.ArtifactReference) (media.Request, error) {
+func buildCanonical(fields requestFields, refs []media.ArtifactReference, maskRefs ...*media.ArtifactReference) (media.Request, error) {
+	var mask *media.ArtifactReference
+	if len(maskRefs) > 0 && maskRefs[0] != nil {
+		maskCopy := *maskRefs[0]
+		mask = &maskCopy
+	}
 	operation := media.OperationGenerate
 	if len(refs) > 0 {
 		operation = media.OperationEdit
+	}
+	if mask != nil && len(refs) == 0 {
+		return media.Request{}, fmt.Errorf("mask requires at least one reference image")
 	}
 	count := fields.Count
 	countIntent := ic.Count{Mode: "auto"}
@@ -403,6 +443,20 @@ func buildCanonical(fields requestFields, refs []media.ArtifactReference) (media
 		c.Assets = append(c.Assets, ic.Asset{ID: assetID, Source: ic.AssetSource{Kind: "artifact", ArtifactID: ref.ArtifactID}, MediaType: mediaType})
 		c.Bindings = append(c.Bindings, ic.Binding{ID: bindingID, AssetID: assetID, Role: "source"})
 		c.Messages[0].Parts = append(c.Messages[0].Parts, ic.Part{Type: "image", BindingID: bindingID})
+	}
+	if mask != nil {
+		maskMediaType := mask.MediaType
+		if maskMediaType == "" {
+			maskMediaType = "image/png"
+		}
+		c.Assets = append(c.Assets, ic.Asset{ID: "asset-mask", Source: ic.AssetSource{Kind: "artifact", ArtifactID: mask.ArtifactID}, MediaType: maskMediaType})
+		c.Bindings = append(c.Bindings, ic.Binding{
+			ID:              "binding-mask",
+			AssetID:         "asset-mask",
+			Role:            "mask",
+			TargetBindingID: "binding-0",
+			Mask:            &ic.Mask{Channel: "alpha", Selected: "zero", Purpose: "editable_region", CoordinateSpace: "target_pixels"},
+		})
 	}
 	if fields.Negative != "" || fields.Quality != "" {
 		generation := &ic.Generation{}
@@ -471,8 +525,36 @@ func buildCanonical(fields requestFields, refs []media.ArtifactReference) (media
 	if err != nil {
 		return media.Request{}, err
 	}
-	canonical.RestoreInputMetadata(media.Request{Inputs: refs})
+	canonical.RestoreInputMetadata(media.Request{Inputs: refs, Mask: mask})
 	canonical.ExtraParameters = fields.Extras.Clone()
+	if fields.Stream {
+		projected, err := canonical.ProjectImageProtocol("MEDIA2API", fields.Model)
+		if err != nil {
+			return media.Request{}, err
+		}
+		projected.PublicModelID = fields.Model
+		projected.ImageContract = nil
+		projected.ImageCodecRevision = ""
+		projected.CountExplicit = fields.CountProvided
+		projected.ExtraParameters = fields.Extras.Clone()
+		native := map[string]any{"stream": true}
+		if fields.PartialImages != nil {
+			native["partial_images"] = *fields.PartialImages
+		}
+		if len(refs) > 0 {
+			images := make([]map[string]any, len(refs))
+			for i := range refs {
+				images[i] = map[string]any{"artifact_index": i}
+			}
+			native["images"] = images
+		}
+		if mask != nil {
+			native["mask"] = map[string]any{"artifact_mask": true}
+		}
+		encoded, _ := json.Marshal(native)
+		projected.NativeRequest = &media.ProtocolPayload{Protocol: "OPENAI", Body: encoded, Stream: true}
+		canonical = projected
+	}
 	semantics := canonical.DownstreamImageSemantics("MEDIA2API")
 	canonical.ImageSemantics = &semantics
 	if fields.Response != "" {
@@ -487,7 +569,7 @@ func buildCanonical(fields requestFields, refs []media.ArtifactReference) (media
 
 func platformRequestField(name string) bool {
 	switch name {
-	case "model", "prompt", "n", "negative_prompt", "size", "aspect_ratio", "aspectRatio", "resolution", "image_size", "imageSize", "response_format", "output_format", "quality", "background", "style", "moderation", "input_fidelity", "user", "output_compression", "stream", "mask",
+	case "model", "prompt", "n", "negative_prompt", "size", "aspect_ratio", "aspectRatio", "resolution", "image_size", "imageSize", "response_format", "output_format", "quality", "background", "style", "moderation", "input_fidelity", "user", "output_compression", "stream", "partial_images", "mask",
 		"images", "images[]", "reference_images", "reference_images[]", "input_images", "input_images[]", "input_image", "input_image[]", "image_url", "image_url[]", "image", "image[]":
 		return true
 	default:
@@ -558,9 +640,9 @@ func parseSize(value string) (int, int, error) {
 	return width, height, nil
 }
 
-func materializeReferences(ctx context.Context, ingress artifactingress.Manager, principal intake.AuthenticatedClient, refs []reference, scope, key string, maxArtifact, maxTotal int64) ([]media.ArtifactReference, []intake.InputPreparationRequest, error) {
-	if len(refs) == 0 {
-		return nil, nil, nil
+func materializeReferences(ctx context.Context, ingress artifactingress.Manager, principal intake.AuthenticatedClient, refs []reference, mask *reference, scope, key string, maxArtifact, maxTotal int64) ([]media.ArtifactReference, *media.ArtifactReference, []intake.InputPreparationRequest, error) {
+	if len(refs) == 0 && mask == nil {
+		return nil, nil, nil, nil
 	}
 	if maxArtifact < 1 {
 		maxArtifact = 50 << 20
@@ -575,17 +657,17 @@ func materializeReferences(ctx context.Context, ingress artifactingress.Manager,
 		placeholder := fmt.Sprintf("platform-image-%d", index)
 		if len(ref.Inline) > 0 {
 			if ingress == nil {
-				return nil, nil, fmt.Errorf("reference image storage is unavailable")
+				return nil, nil, nil, fmt.Errorf("reference image storage is unavailable")
 			}
 			if int64(len(ref.Inline)) > maxArtifact || int64(len(ref.Inline)) > remaining {
-				return nil, nil, &artifactingress.Fault{Kind: artifactingress.FaultTooLarge, Message: "Reference image exceeds the byte limit"}
+				return nil, nil, nil, &artifactingress.Fault{Kind: artifactingress.FaultTooLarge, Message: "Reference image exceeds the byte limit"}
 			}
-			payload, _ := json.Marshal([]any{scope, key, index, ref.MediaType})
+			payload, _ := json.Marshal([]any{scope, key, "input", index, ref.MediaType})
 			digest := sha256.Sum256(payload)
 			idempotency := "platform-inline-" + fmt.Sprintf("%x", digest)
 			materialized, err := artifactingress.MaterializeInline(ctx, ingress, principal, artifactingress.CreateCommand{IdempotencyScope: scope + "#inline-v1", IdempotencyKey: idempotency, Encoding: artifactingress.EncodingRaw, MediaKind: media.KindImage, MediaType: ref.MediaType}, ref.Inline)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			materialized.SourceFormat = "BASE64"
 			inputs[index] = materialized
@@ -594,10 +676,44 @@ func materializeReferences(ctx context.Context, ingress artifactingress.Manager,
 		}
 		preparation := intake.InputPreparationRequest{PlaceholderArtifactID: placeholder, SourceURL: ref.Source, DeclaredMediaType: ref.MediaType, Role: intake.InputPreparationRoleInput, Position: index}
 		if err := preparation.Validate(); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		inputs[index] = media.ArtifactReference{ArtifactID: placeholder, MediaType: ref.MediaType, SourceFormat: "URL"}
 		preparations = append(preparations, preparation)
 	}
-	return inputs, preparations, nil
+	var materializedMask *media.ArtifactReference
+	if mask != nil {
+		placeholder := "platform-mask-0"
+		if len(mask.Inline) > 0 {
+			if ingress == nil {
+				return nil, nil, nil, fmt.Errorf("reference image storage is unavailable")
+			}
+			maskLimit := min(maxArtifact, int64(4<<20))
+			if int64(len(mask.Inline)) > maskLimit || int64(len(mask.Inline)) > remaining {
+				return nil, nil, nil, &artifactingress.Fault{Kind: artifactingress.FaultTooLarge, Message: "Mask image exceeds the byte limit"}
+			}
+			payload, _ := json.Marshal([]any{scope, key, "mask", 0, mask.MediaType})
+			digest := sha256.Sum256(payload)
+			idempotency := "platform-inline-" + fmt.Sprintf("%x", digest)
+			materialized, err := artifactingress.MaterializeInline(ctx, ingress, principal, artifactingress.CreateCommand{IdempotencyScope: scope + "#inline-v1", IdempotencyKey: idempotency, Encoding: artifactingress.EncodingRaw, MediaKind: media.KindImage, MediaType: mask.MediaType}, mask.Inline)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			materialized.SourceFormat = "BASE64"
+			materializedMask = &materialized
+		} else {
+			declared := mask.MediaType
+			if declared == "" {
+				declared = "image/png"
+			}
+			preparation := intake.InputPreparationRequest{PlaceholderArtifactID: placeholder, SourceURL: mask.Source, DeclaredMediaType: declared, Role: intake.InputPreparationRoleMask, Position: 0}
+			if err := preparation.Validate(); err != nil {
+				return nil, nil, nil, err
+			}
+			ref := media.ArtifactReference{ArtifactID: placeholder, MediaType: declared, SourceFormat: "URL"}
+			materializedMask = &ref
+			preparations = append(preparations, preparation)
+		}
+	}
+	return inputs, materializedMask, preparations, nil
 }

@@ -28,6 +28,7 @@ type JobReader interface {
 type Config struct {
 	MaxConcurrentWaiters    int
 	Timeout                 time.Duration
+	TimeoutResolver         func(context.Context) time.Duration
 	MinimumPollInterval     time.Duration
 	MaximumPollInterval     time.Duration
 	Progress                provider.ProgressReader
@@ -39,6 +40,7 @@ type Waiter struct {
 	jobs              JobReader
 	permits           chan struct{}
 	timeout           time.Duration
+	timeoutResolver   func(context.Context) time.Duration
 	minimumPoll       time.Duration
 	maximumPoll       time.Duration
 	progress          provider.ProgressReader
@@ -76,6 +78,7 @@ func New(jobs JobReader, config Config) (*Waiter, error) {
 		jobs:              jobs,
 		permits:           permits,
 		timeout:           config.Timeout,
+		timeoutResolver:   config.TimeoutResolver,
 		minimumPoll:       config.MinimumPollInterval,
 		maximumPoll:       config.MaximumPollInterval,
 		progress:          config.Progress,
@@ -110,7 +113,13 @@ func (waiter *Waiter) wait(ctx context.Context, client intake.AuthenticatedClien
 }
 
 func (waiter *Waiter) waitReserved(ctx context.Context, client intake.AuthenticatedClient, clientProtocol intake.ClientProtocolIdentity, jobID string, emit func(provider.StreamEvent) error) (jobcontrol.Job, error) {
-	waitContext, cancel := context.WithTimeout(ctx, waiter.timeout)
+	timeout := waiter.timeout
+	if waiter.timeoutResolver != nil {
+		if resolved := waiter.timeoutResolver(ctx); resolved > waiter.minimumPoll {
+			timeout = resolved
+		}
+	}
+	waitContext, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	interval := waiter.minimumPoll
 	cursor := ""

@@ -43,11 +43,12 @@ func (processor *Processor) prepareCompletionOutputs(ctx context.Context, plan e
 		return CompletionManifest{}, nil, err
 	}
 	intent, _ := effective.ImageTargetIntent(plan.Attempt.Route.Protocol)
+	nativeFormat := plan.Attempt.Route.ProcessingPolicy.Media.OutputFormatMode == "NATIVE"
 	for position, source := range sources {
 		url := source.Kind == provider.OutputSourceRemoteURL && plan.AllowsDirectImageURL() && media.ValidDirectImageURL(source.URL)
 		inline := source.Kind == provider.OutputSourceInline && plan.AllowsDirectImageBase64()
 		if (!url && !inline) || !directImageMIME(source.MediaType) ||
-			(targetMIME != "" && targetMIME != source.MediaType) || (intent != nil && intent.Output.MediaType != nil && *intent.Output.MediaType != source.MediaType) {
+			(targetMIME != "" && targetMIME != source.MediaType) || (!nativeFormat && intent != nil && intent.Output.MediaType != nil && *intent.Output.MediaType != source.MediaType) {
 			managed = append(managed, source)
 			manifest.OutputMediaTypes = append(manifest.OutputMediaTypes, outputMediaType(plan, source.MediaType))
 			continue

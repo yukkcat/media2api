@@ -528,15 +528,9 @@ func encodeMedia2APIImage(out Request, c ic.Request, model string) (Request, err
 	if base.Generation != nil {
 		base.Generation.NegativePrompt = nil
 	}
-	if out.Mask != nil {
-		return out, conversionError("mask", "Media2API Images does not support masks")
-	}
 	projected, err := encodeOpenAIImage(out, base, model)
 	if err != nil {
 		return projected, err
-	}
-	if projected.Mask != nil {
-		return projected, conversionError("mask", "Media2API Images does not support masks")
 	}
 	if c.Generation != nil && c.Generation.NegativePrompt != nil {
 		projected.NegativePrompt = *c.Generation.NegativePrompt

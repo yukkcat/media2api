@@ -936,8 +936,7 @@ func (result CompletionProcessingResult) Validate() error {
 	}
 	actual := len(result.Result.Artifacts)
 	native := result.Result.NativeResponse
-	if finalizing && local.LocalImageTotal > 0 &&
-		(!result.Plan.Job.CancelRequested || local.LocalImageIndex == local.LocalImageTotal) {
+	if finalizing && local.LocalImageTotal > 0 {
 		count, err := native.FinalImageCount(actual)
 		if contract := result.Result.ImageContract; contract != nil {
 			count = 0
@@ -952,8 +951,16 @@ func (result CompletionProcessingResult) Validate() error {
 		if err != nil {
 			return fmt.Errorf("count durable local Completion images: %w", err)
 		}
-		if count != local.LocalImageTotal {
-			return fmt.Errorf("durable local Completion has %d final images, expected %d", count, local.LocalImageTotal)
+		if !result.Plan.Job.CancelRequested || count >= local.LocalImageTotal || local.LocalImageIndex == local.LocalImageTotal {
+			if local.LocalCountOverflowMode == "KEEP_ALL" {
+				if count < local.LocalImageTotal {
+					return fmt.Errorf("durable local Completion has %d final images, expected at least %d", count, local.LocalImageTotal)
+				}
+			} else if count != local.LocalImageTotal {
+				return fmt.Errorf("durable local Completion has %d final images, expected %d", count, local.LocalImageTotal)
+			}
+		} else if err := result.Plan.ValidateOutputCount(actual, native, result.Result.ImageTarget); err != nil {
+			return fmt.Errorf("durable Completion output count: %w", err)
 		}
 	} else if err := result.Plan.ValidateOutputCount(actual, native, result.Result.ImageTarget); err != nil {
 		return fmt.Errorf("durable Completion output count: %w", err)

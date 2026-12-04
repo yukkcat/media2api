@@ -6,6 +6,7 @@ import (
 
 	"github.com/yukkcat/media2api/internal/intake"
 	"github.com/yukkcat/media2api/internal/jobcontrol"
+	"github.com/yukkcat/media2api/internal/protocol/inbound/clienthttp"
 	"github.com/yukkcat/media2api/internal/provider"
 )
 
@@ -63,6 +64,9 @@ func AcceptJob(ctx context.Context, creator intake.Creator, waiter *Waiter, clie
 		return nil
 	}
 	accepted, err := creator.CreateJob(ctx, client, command)
+	if accepted.Job.ID != "" {
+		clienthttp.BindExchangeJob(ctx, accepted.Job.ID)
+	}
 	if err != nil {
 		reservation.Release()
 		return intake.CreateResult{}, nil, err

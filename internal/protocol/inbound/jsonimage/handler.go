@@ -327,6 +327,7 @@ func (a *adapter) serve(w http.ResponseWriter, r *http.Request) {
 		defer reservation.Release()
 	}
 	if accepted.Job.ID != "" {
+		clienthttp.BindExchangeJob(r.Context(), accepted.Job.ID)
 		w.Header().Set("X-Media2API-Job-ID", accepted.Job.ID)
 	}
 	if err != nil {

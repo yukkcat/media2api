@@ -28,27 +28,34 @@ const (
 
 	StorageProviderS3 = "S3"
 
-	DeliveryPolicyRequest      = "REQUEST"
-	DeliveryPolicyDefaultURL   = "DEFAULT_URL"
-	DeliveryPolicyDefaultB64   = "DEFAULT_BASE64"
-	DeliveryPolicyForceURL     = "FORCE_URL"
-	DeliveryPolicyForceB64     = "FORCE_BASE64"
-	OutputFormatNone           = "NONE"
-	OutputFormatPNG            = "PNG"
-	OutputFormatJPEG           = "JPEG"
-	OutputFormatWEBP           = "WEBP"
-	ParameterModeNative        = "NATIVE"
-	ParameterModeLocal         = "LOCAL"
-	DefaultImageCount          = 1
-	DefaultMaxImageCount       = 100
-	DefaultLocalCountLimit     = 10
-	RetryRouteOriginal         = "ORIGINAL_CHANNEL_FIRST"
-	RetryRouteOther            = "OTHER_CHANNELS_FIRST"
-	RetryRoutePriority         = "PRIORITY_WEIGHT"
-	DefaultRetryStatusCodes    = "100-199,300-399,401-407,409-499,500-503,505-523,525-599"
-	DefaultRetryMaxRetries     = 2
-	DefaultCooldownStatusCodes = "401-407,423,429,500-503,505-523,525-599"
-	DefaultCooldownSeconds     = 0
+	DeliveryPolicyRequest              = "REQUEST"
+	DeliveryPolicyDefaultURL           = "DEFAULT_URL"
+	DeliveryPolicyDefaultB64           = "DEFAULT_BASE64"
+	DeliveryPolicyForceURL             = "FORCE_URL"
+	DeliveryPolicyForceB64             = "FORCE_BASE64"
+	OutputFormatNone                   = "NONE"
+	OutputFormatPNG                    = "PNG"
+	OutputFormatJPEG                   = "JPEG"
+	OutputFormatWEBP                   = "WEBP"
+	ParameterModeNative                = "NATIVE"
+	ParameterModeLocal                 = "LOCAL"
+	ImagesProtocolMedia2API            = "MEDIA2API"
+	ImagesProtocolOpenAI               = "OPENAI"
+	LocalCountOverflowTruncate         = "TRUNCATE"
+	LocalCountOverflowKeepAll          = "KEEP_ALL"
+	DefaultImageCount                  = 1
+	DefaultMaxImageCount               = 100
+	DefaultLocalCountLimit             = 10
+	DefaultUpstreamTimeoutSeconds      = 300
+	DefaultInputDownloadTimeoutSeconds = 120
+	DefaultSyncWaitTimeoutSeconds      = 360
+	RetryRouteOriginal                 = "ORIGINAL_CHANNEL_FIRST"
+	RetryRouteOther                    = "OTHER_CHANNELS_FIRST"
+	RetryRoutePriority                 = "PRIORITY_WEIGHT"
+	DefaultRetryStatusCodes            = "100-199,300-399,401-407,409-499,500-503,505-523,525-599"
+	DefaultRetryMaxRetries             = 2
+	DefaultCooldownStatusCodes         = "401-407,423,429,500-503,505-523,525-599"
+	DefaultCooldownSeconds             = 0
 )
 
 // StorageProfile is the redacted public configuration for one S3-compatible
@@ -94,33 +101,38 @@ type StorageProfileUpdate struct {
 // SystemSettings is the public, redacted projection used by the Operator UI.
 // Credentials are represented only by configured flags.
 type SystemSettings struct {
-	ConfigVersion           int64
-	StorageMode             string
-	DefaultStorageProfileID string
-	StorageProfiles         []StorageProfile
-	ResponseDeliveryPolicy  string
-	DefaultOutputFormat     string
-	ImageCountMode          string
-	DefaultImageCount       int
-	MaxImageCount           int
-	LocalCountLimit         int
-	OutputFormatMode        string
-	ResponseFormatMode      string
-	UploadTimeoutSeconds    int
-	ArtifactURLTTLSeconds   int
-	OutputSaveMode          string
-	OutputRetentionHours    int
-	LocalPublicEndpoint     string
-	OutboundProxyConfigured bool
-	RetryEnabled            bool
-	RetryStatusCodes        string
-	RetryMaxRetries         int
-	RetryRoutePreference    string
-	CooldownEnabled         bool
-	CooldownStatusCodes     string
-	CooldownSeconds         int
-	CreatedAt               time.Time
-	UpdatedAt               time.Time
+	ConfigVersion               int64
+	StorageMode                 string
+	DefaultStorageProfileID     string
+	StorageProfiles             []StorageProfile
+	ImagesEndpointProtocol      string
+	ResponseDeliveryPolicy      string
+	DefaultOutputFormat         string
+	ImageCountMode              string
+	DefaultImageCount           int
+	MaxImageCount               int
+	LocalCountLimit             int
+	LocalCountOverflowMode      string
+	OutputFormatMode            string
+	ResponseFormatMode          string
+	UploadTimeoutSeconds        int
+	UpstreamTimeoutSeconds      int
+	InputDownloadTimeoutSeconds int
+	SyncWaitTimeoutSeconds      int
+	ArtifactURLTTLSeconds       int
+	OutputSaveMode              string
+	OutputRetentionHours        int
+	LocalPublicEndpoint         string
+	OutboundProxyConfigured     bool
+	RetryEnabled                bool
+	RetryStatusCodes            string
+	RetryMaxRetries             int
+	RetryRoutePreference        string
+	CooldownEnabled             bool
+	CooldownStatusCodes         string
+	CooldownSeconds             int
+	CreatedAt                   time.Time
+	UpdatedAt                   time.Time
 }
 
 // SystemSettingsRuntime contains the same settings plus credentials for
@@ -147,31 +159,36 @@ func ProxyURLForDisplay(raw string) string {
 }
 
 type SystemSettingsUpdate struct {
-	ExpectedVersion         int64
-	StorageMode             string
-	DefaultStorageProfileID string
-	StorageProfiles         *[]StorageProfileUpdate
-	ResponseDeliveryPolicy  string
-	DefaultOutputFormat     string
-	ImageCountMode          string
-	DefaultImageCount       int
-	MaxImageCount           int
-	LocalCountLimit         int
-	OutputFormatMode        string
-	ResponseFormatMode      string
-	UploadTimeoutSeconds    int
-	ArtifactURLTTLSeconds   int
-	OutputSaveMode          string
-	OutputRetentionHours    *int
-	LocalPublicEndpoint     string
-	OutboundProxyURL        *string
-	RetryEnabled            bool
-	RetryStatusCodes        string
-	RetryMaxRetries         int
-	RetryRoutePreference    string
-	CooldownEnabled         bool
-	CooldownStatusCodes     string
-	CooldownSeconds         int
+	ExpectedVersion             int64
+	StorageMode                 string
+	DefaultStorageProfileID     string
+	StorageProfiles             *[]StorageProfileUpdate
+	ImagesEndpointProtocol      string
+	ResponseDeliveryPolicy      string
+	DefaultOutputFormat         string
+	ImageCountMode              string
+	DefaultImageCount           int
+	MaxImageCount               int
+	LocalCountLimit             int
+	LocalCountOverflowMode      string
+	OutputFormatMode            string
+	ResponseFormatMode          string
+	UploadTimeoutSeconds        int
+	UpstreamTimeoutSeconds      int
+	InputDownloadTimeoutSeconds int
+	SyncWaitTimeoutSeconds      int
+	ArtifactURLTTLSeconds       int
+	OutputSaveMode              string
+	OutputRetentionHours        *int
+	LocalPublicEndpoint         string
+	OutboundProxyURL            *string
+	RetryEnabled                bool
+	RetryStatusCodes            string
+	RetryMaxRetries             int
+	RetryRoutePreference        string
+	CooldownEnabled             bool
+	CooldownStatusCodes         string
+	CooldownSeconds             int
 }
 
 type SystemSettingsStore interface {
@@ -278,9 +295,17 @@ func currentConfigured(current SystemSettingsRuntime, id string, access bool) bo
 
 func normalizeSystemSettingsUpdate(request SystemSettingsUpdate) SystemSettingsUpdate {
 	request.StorageMode = strings.ToUpper(strings.TrimSpace(request.StorageMode))
+	request.ImagesEndpointProtocol = strings.ToUpper(strings.TrimSpace(request.ImagesEndpointProtocol))
+	if request.ImagesEndpointProtocol == "" {
+		request.ImagesEndpointProtocol = ImagesProtocolMedia2API
+	}
 	request.ResponseDeliveryPolicy = strings.ToUpper(strings.TrimSpace(request.ResponseDeliveryPolicy))
 	request.DefaultOutputFormat = strings.ToUpper(strings.TrimSpace(request.DefaultOutputFormat))
 	request.ImageCountMode = strings.ToUpper(strings.TrimSpace(request.ImageCountMode))
+	request.LocalCountOverflowMode = strings.ToUpper(strings.TrimSpace(request.LocalCountOverflowMode))
+	if request.LocalCountOverflowMode == "" {
+		request.LocalCountOverflowMode = LocalCountOverflowTruncate
+	}
 	request.OutputFormatMode = strings.ToUpper(strings.TrimSpace(request.OutputFormatMode))
 	request.ResponseFormatMode = strings.ToUpper(strings.TrimSpace(request.ResponseFormatMode))
 	if request.ImageCountMode == "" {
@@ -300,6 +325,15 @@ func normalizeSystemSettingsUpdate(request SystemSettingsUpdate) SystemSettingsU
 	}
 	if request.LocalCountLimit == 0 {
 		request.LocalCountLimit = DefaultLocalCountLimit
+	}
+	if request.UpstreamTimeoutSeconds == 0 {
+		request.UpstreamTimeoutSeconds = DefaultUpstreamTimeoutSeconds
+	}
+	if request.InputDownloadTimeoutSeconds == 0 {
+		request.InputDownloadTimeoutSeconds = DefaultInputDownloadTimeoutSeconds
+	}
+	if request.SyncWaitTimeoutSeconds == 0 {
+		request.SyncWaitTimeoutSeconds = DefaultSyncWaitTimeoutSeconds
 	}
 	request.LocalPublicEndpoint = strings.TrimRight(strings.TrimSpace(request.LocalPublicEndpoint), "/")
 	if request.OutboundProxyURL != nil {
@@ -360,6 +394,12 @@ func validateSystemSettingsUpdate(request SystemSettingsUpdate) error {
 	if request.StorageMode != StorageModeLocal && request.StorageMode != StorageModeProfile {
 		return fmt.Errorf("%w: storage_mode is invalid", ErrInvalidArgument)
 	}
+	if request.ImagesEndpointProtocol != ImagesProtocolMedia2API && request.ImagesEndpointProtocol != ImagesProtocolOpenAI {
+		return fmt.Errorf("%w: images_endpoint_protocol is invalid", ErrInvalidArgument)
+	}
+	if request.LocalCountOverflowMode != LocalCountOverflowTruncate && request.LocalCountOverflowMode != LocalCountOverflowKeepAll {
+		return fmt.Errorf("%w: local_count_overflow_mode is invalid", ErrInvalidArgument)
+	}
 	switch request.ResponseDeliveryPolicy {
 	case DeliveryPolicyRequest, DeliveryPolicyDefaultURL, DeliveryPolicyDefaultB64, DeliveryPolicyForceURL, DeliveryPolicyForceB64:
 	default:
@@ -405,6 +445,15 @@ func validateSystemSettingsUpdate(request SystemSettingsUpdate) error {
 	}
 	if request.UploadTimeoutSeconds < 1 || request.UploadTimeoutSeconds > 600 {
 		return fmt.Errorf("%w: upload_timeout_seconds must be between 1 and 600", ErrInvalidArgument)
+	}
+	if request.UpstreamTimeoutSeconds < 5 || request.UpstreamTimeoutSeconds > 1800 {
+		return fmt.Errorf("%w: upstream_timeout_seconds must be between 5 and 1800", ErrInvalidArgument)
+	}
+	if request.InputDownloadTimeoutSeconds < 5 || request.InputDownloadTimeoutSeconds > 600 {
+		return fmt.Errorf("%w: input_download_timeout_seconds must be between 5 and 600", ErrInvalidArgument)
+	}
+	if request.SyncWaitTimeoutSeconds < 5 || request.SyncWaitTimeoutSeconds > 1800 {
+		return fmt.Errorf("%w: sync_wait_timeout_seconds must be between 5 and 1800", ErrInvalidArgument)
 	}
 	if request.ArtifactURLTTLSeconds < 1 || request.ArtifactURLTTLSeconds > 604800 {
 		return fmt.Errorf("%w: artifact_url_ttl_seconds must be between 1 and 604800", ErrInvalidArgument)

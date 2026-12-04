@@ -125,7 +125,7 @@ describe('usage log response boundary', () => {
     const succeeded = { ...job, status: 'SUCCEEDED', delivered_outputs: 1 }
     const upstreamURL = readUsageJob({ ...succeeded, delivery_mode: 'UPSTREAM_URL', upstream_delivery_format: 'URL', response_format: 'URL' }, tenant)
     expect(upstreamURL.delivered_outputs).toBe(1)
-    expect(resolveUsageDelivery(upstreamURL)?.shortLabel).toBe('URL 直通')
+    expect(resolveUsageDelivery(upstreamURL)?.shortLabel).toBe('上游 URL')
 
     const localConverted = readUsageJob({ ...succeeded, delivery_mode: 'LOCAL_URL', upstream_delivery_format: 'BASE64', response_format: 'URL' }, tenant)
     expect(resolveUsageDelivery(localConverted)?.shortLabel).toBe('Base64 → 本地 URL')
@@ -145,9 +145,15 @@ describe('usage log response boundary', () => {
     expect(resolveUsageDelivery(base64StoredR2)?.shortLabel).toBe('Base64 (已存R2)')
 
     expect(usageDurationTone(37_300)).toBe('fast')
+    expect(usageDurationTone(37_300, 'SUCCEEDED')).toBe('fast')
+    expect(usageDurationTone(19_400, 'FAILED')).toBe('slow')
+    expect(usageDurationTone(22_200, 'CANCELED')).toBe('slow')
     expect(usageDurationTone(100_900)).toBe('fast')
     expect(usageDurationTone(101_000)).toBe('medium')
     expect(usageDurationTone(300_000)).toBe('slow')
+
+    const withPreviewUrls = readUsageJob({ ...succeeded, delivery_mode: 'UPSTREAM_URL', preview_urls: ['https://cdn.example.com/out.png?token=[redacted]'] }, tenant)
+    expect(withPreviewUrls.preview_urls).toEqual(['https://cdn.example.com/out.png?token=[redacted]'])
 
     const failedJob = readUsageJob(job, tenant)
     expect(resolveUsageDelivery(failedJob)).toBeNull()

@@ -1303,6 +1303,12 @@ export interface components {
             config_version: number | string;
             /** @enum {string} */
             storage_mode: "LOCAL" | "PROFILE";
+            /**
+             * @description Active client protocol owning the shared /v1/images/* endpoint.
+             * @default MEDIA2API
+             * @enum {string}
+             */
+            images_endpoint_protocol: "MEDIA2API" | "OPENAI";
             /** @enum {string} */
             response_delivery_policy: "REQUEST" | "DEFAULT_URL" | "DEFAULT_BASE64" | "FORCE_URL" | "FORCE_BASE64";
             /** @enum {string} */
@@ -1317,6 +1323,12 @@ export interface components {
             /** @description Maximum final-image count generated through serial local execution units */
             local_count_limit: number;
             /**
+             * @description How local count mode handles extra images returned by an upstream provider.
+             * @default TRUNCATE
+             * @enum {string}
+             */
+            local_count_overflow_mode: "TRUNCATE" | "KEEP_ALL";
+            /**
              * @description Whether image encoding follows provider protocol mapping or platform transcoding within downstream-supported formats
              * @enum {string}
              */
@@ -1327,6 +1339,12 @@ export interface components {
              */
             response_format_mode: "NATIVE" | "LOCAL";
             upload_timeout_seconds: number;
+            /** @default 300 */
+            upstream_timeout_seconds: number;
+            /** @default 120 */
+            input_download_timeout_seconds: number;
+            /** @default 360 */
+            sync_wait_timeout_seconds: number;
             artifact_url_ttl_seconds: number;
             /**
              * @description Whether to store images only when needed for delivery or retain every generated image.
@@ -1396,6 +1414,8 @@ export interface components {
             /** @enum {string} */
             storage_mode: "LOCAL" | "PROFILE";
             /** @enum {string} */
+            images_endpoint_protocol?: "MEDIA2API" | "OPENAI";
+            /** @enum {string} */
             response_delivery_policy: "REQUEST" | "DEFAULT_URL" | "DEFAULT_BASE64" | "FORCE_URL" | "FORCE_BASE64";
             /** @enum {string} */
             default_output_format: "NONE" | "PNG" | "JPEG" | "WEBP";
@@ -1405,10 +1425,15 @@ export interface components {
             max_image_count?: number;
             local_count_limit?: number;
             /** @enum {string} */
+            local_count_overflow_mode?: "TRUNCATE" | "KEEP_ALL";
+            /** @enum {string} */
             output_format_mode?: "NATIVE" | "LOCAL";
             /** @enum {string} */
             response_format_mode?: "NATIVE" | "LOCAL";
             upload_timeout_seconds: number;
+            upstream_timeout_seconds?: number;
+            input_download_timeout_seconds?: number;
+            sync_wait_timeout_seconds?: number;
             artifact_url_ttl_seconds: number;
             /** @enum {string} */
             output_save_mode: "ON_DEMAND" | "MANAGED";
@@ -2832,6 +2857,8 @@ export interface components {
             upstream_model_id?: string;
             /** @description Optional bounded output image metadata. Present only when include_artifacts=true. */
             artifacts?: components["schemas"]["UsageArtifact"][];
+            /** @description Sanitized public image URLs extracted from recorded exchanges when a succeeded Job delivered URLs directly without persisting artifacts. Present only when include_artifacts=true. */
+            preview_urls?: string[];
         };
         UsageLogDetail: {
             job: components["schemas"]["UsageLog"];

@@ -13,13 +13,13 @@ import (
 // The previous unit and its artifacts are already committed. The Job lock
 // fences this insert, and the persisted CREATED Attempt is the next unit's
 // sole authorization candidate after any worker crash.
-func prepareNextLocalImage(ctx context.Context, queries *postgresdb.Queries, request execution.PrepareRequest, snapshot execution.JobSnapshot, previous execution.AttemptSnapshot) (execution.Plan, error) {
+func prepareNextLocalImage(ctx context.Context, queries *postgresdb.Queries, request execution.PrepareRequest, snapshot execution.JobSnapshot, previous execution.AttemptSnapshot, previousFinals int) (execution.Plan, error) {
 	if snapshot.CancelRequested {
 		return execution.Plan{}, execution.ErrStateConflict
 	}
 	route := previous.Route
 	route.ProcessingPolicy = route.ProcessingPolicy.Clone()
-	route.ProcessingPolicy.Media.LocalImageIndex++
+	route.ProcessingPolicy.Media.LocalImageIndex += max(1, previousFinals)
 	policy, err := json.Marshal(route.ProcessingPolicy)
 	if err != nil {
 		return execution.Plan{}, err

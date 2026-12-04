@@ -855,8 +855,8 @@ test('使用日志列表统一读取图片元数据并显示独立预览列', as
   const table = page.getByRole('table', { name: '使用日志列表', exact: true })
   await expect(table.locator('thead')).toContainText('图片')
   await expect(table.locator('.m2-usage-preview-strip')).toHaveAttribute('aria-label', '4 个图片结果')
-  await expect(table.locator('.m2-usage-preview-frame')).toHaveCount(3)
-  await expect(table.locator('.m2-usage-preview-more')).toHaveText('+1')
+  await expect(table.locator('.m2-usage-preview-frame')).toHaveCount(1)
+  await expect(table.locator('.m2-usage-preview-more')).toHaveText('+3')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
 })
 

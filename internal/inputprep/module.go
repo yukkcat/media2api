@@ -48,6 +48,7 @@ type Config struct {
 	RetryDelay         time.Duration
 	MaxAttempts        int
 	MaxElapsed         time.Duration
+	MaxElapsedResolver func(context.Context) time.Duration
 	MaxRetryDelay      time.Duration
 	PersistenceTimeout time.Duration
 }
@@ -532,7 +533,16 @@ func (module *Module) newRawID(prefix string) (string, error) {
 }
 
 func (module *Module) deadline(preparation Preparation) (time.Time, string) {
-	deadline := preparation.CreatedAt.Add(module.config.MaxElapsed)
+	maxElapsed := module.config.MaxElapsed
+	if module.config.MaxElapsedResolver != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		resolved := module.config.MaxElapsedResolver(ctx)
+		cancel()
+		if resolved >= time.Millisecond {
+			maxElapsed = resolved
+		}
+	}
+	deadline := preparation.CreatedAt.Add(maxElapsed)
 	code := "input_preparation_deadline_exceeded"
 	if !preparation.ArtifactExpiresAt.IsZero() && !preparation.ArtifactExpiresAt.After(deadline) {
 		return preparation.ArtifactExpiresAt, "input_artifact_expired"

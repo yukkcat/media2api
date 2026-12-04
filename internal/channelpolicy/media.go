@@ -38,6 +38,10 @@ func ResolveMedia(defaults, channel Media, requestedDelivery, fallbackDelivery, 
 	if channel.LocalCountLimit > 0 {
 		result.LocalCountLimit = channel.LocalCountLimit
 	}
+	result.LocalCountOverflowMode = choose(channel.LocalCountOverflowMode, defaults.LocalCountOverflowMode)
+	if result.LocalCountOverflowMode == "INHERIT" {
+		result.LocalCountOverflowMode = ""
+	}
 	result.DefaultCount = defaults.DefaultCount
 	if channel.DefaultImageCount > 0 {
 		result.DefaultCount = channel.DefaultImageCount

@@ -70,3 +70,37 @@ func TestCombineLocalImageResultsRejectsMissingOrDuplicateUnits(t *testing.T) {
 		t.Fatal("accepted duplicate artifact identities")
 	}
 }
+
+func TestCombineLocalImageResultsSupportsMultiImageUnits(t *testing.T) {
+	first := Result{
+		Artifacts: []ArtifactResult{
+			{ArtifactID: "art-1", MediaType: "image/png", SizeBytes: 12, Width: 1, Height: 1},
+			{ArtifactID: "art-2", MediaType: "image/png", SizeBytes: 12, Width: 1, Height: 1},
+			{ArtifactID: "art-3", MediaType: "image/png", SizeBytes: 12, Width: 1, Height: 1},
+		},
+		UsageMeasurements: []UsageMeasurement{{Unit: "image", Quantity: 3}},
+	}
+	var err error
+	first.ImageContract, err = first.NormalizeImageResult()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := Result{
+		Artifacts: []ArtifactResult{
+			{ArtifactID: "art-4", MediaType: "image/png", SizeBytes: 12, Width: 1, Height: 1},
+			{ArtifactID: "art-5", MediaType: "image/png", SizeBytes: 12, Width: 1, Height: 1},
+		},
+		UsageMeasurements: []UsageMeasurement{{Unit: "image", Quantity: 2}},
+	}
+	second.ImageContract, err = second.NormalizeImageResult()
+	if err != nil {
+		t.Fatal(err)
+	}
+	combined, err := CombineLocalImageResults([]Result{first, second})
+	if err != nil {
+		t.Fatalf("CombineLocalImageResults() = %v", err)
+	}
+	if len(combined.Artifacts) != 5 || len(combined.ImageContract.Groups) != 5 {
+		t.Fatalf("combined count = %d/%d, want 5/5", len(combined.Artifacts), len(combined.ImageContract.Groups))
+	}
+}

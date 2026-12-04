@@ -28,6 +28,7 @@ func CombineLocalImageResults(parts []Result) (Result, error) {
 	type extensionKey struct{ namespace, version string }
 	vendorMetadata := map[extensionKey][]json.RawMessage{}
 	var extensionOrder []extensionKey
+	totalFinals := 0
 	for i, part := range parts {
 		unit := part.ImageContract
 		if unit == nil {
@@ -50,7 +51,7 @@ func CombineLocalImageResults(parts []Result) (Result, error) {
 				}
 			}
 		}
-		if finals != 1 {
+		if finals < 1 {
 			return Result{}, fmt.Errorf("image unit %d returned %d final images", i+1, finals)
 		}
 		if unit.Outcome == "partial" {
@@ -79,15 +80,21 @@ func CombineLocalImageResults(parts []Result) (Result, error) {
 				continue
 			}
 			var v vendorData
-			if err := json.Unmarshal(ext.Value, &v); err != nil || len(v.Data) != 1 {
+			if err := json.Unmarshal(ext.Value, &v); err != nil || len(v.Data) != finals {
 				continue
 			}
 			key := extensionKey{ext.Namespace, ext.Version}
-			if vendorMetadata[key] == nil {
-				vendorMetadata[key] = make([]json.RawMessage, len(parts))
+			if _, exists := vendorMetadata[key]; !exists {
+				vendorMetadata[key] = make([]json.RawMessage, totalFinals)
 				extensionOrder = append(extensionOrder, key)
 			}
-			vendorMetadata[key][i] = v.Data[0]
+			vendorMetadata[key] = append(vendorMetadata[key], v.Data...)
+		}
+		totalFinals += finals
+		for _, key := range extensionOrder {
+			for len(vendorMetadata[key]) < totalFinals {
+				vendorMetadata[key] = append(vendorMetadata[key], nil)
+			}
 		}
 		out.Artifacts = append(out.Artifacts, part.Artifacts...)
 		if part.TokenUsage == nil || part.TokenUsage.InputTokens == nil {

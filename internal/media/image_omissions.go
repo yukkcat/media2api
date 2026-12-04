@@ -179,7 +179,7 @@ func (r Request) ImageTargetIntent(protocol string) (*ic.Request, []ImageOmissio
 	bindings := c.Bindings[:0]
 	for _, b := range c.Bindings {
 		if b.Role == "mask" {
-			validOpenAIMask := protocol == "OPENAI" && b.Mask != nil && *b.Mask == (ic.Mask{Channel: "alpha", Selected: "zero", Purpose: "editable_region", CoordinateSpace: "target_pixels"}) && b.TargetBindingID == firstSource
+			validOpenAIMask := (protocol == "OPENAI" || protocol == "MEDIA2API") && b.Mask != nil && *b.Mask == (ic.Mask{Channel: "alpha", Selected: "zero", Purpose: "editable_region", CoordinateSpace: "target_pixels"}) && b.TargetBindingID == firstSource
 			if !validOpenAIMask {
 				note("bindings."+b.ID, "目标接口没有对应的蒙版参数")
 				continue
@@ -281,25 +281,44 @@ func (r Request) ValidateImageCompletionForProtocol(result Result, protocol stri
 	return projected.ValidateImageCompletion(result)
 }
 
+type ImageCompletionPolicy struct {
+	OutputMIME  string
+	RelaxCount  bool
+	RelaxFormat bool
+}
+
 // ValidateProcessedImageCompletion checks verified platform output after local
 // encoding. It preserves the supplier's count/geometry evidence and substitutes
 // only the frozen delivery MIME, without changing caller intent or provenance.
 func (r Request) ValidateProcessedImageCompletion(result Result, protocol, outputMIME string) error {
+	return r.ValidateProcessedImageCompletionWithPolicy(result, protocol, ImageCompletionPolicy{OutputMIME: outputMIME})
+}
+
+func (r Request) ValidateProcessedImageCompletionWithPolicy(result Result, protocol string, policy ImageCompletionPolicy) error {
 	projected, err := r.completionIntent(result, protocol)
 	if err != nil {
 		return err
 	}
-	if r.Kind == KindImage && outputMIME != "" {
+	if r.Kind == KindImage && policy.OutputMIME != "" {
 		for _, artifact := range result.Artifacts {
-			if artifact.MediaType != outputMIME {
+			if artifact.MediaType != policy.OutputMIME {
 				return fmt.Errorf("processed image MIME does not match the frozen output format")
 			}
 		}
 		if projected.ImageContract != nil {
 			contract := projected.ImageContract.Clone()
-			contract.Output.MediaType = &outputMIME
+			contract.Output.MediaType = &policy.OutputMIME
 			projected.ImageContract = &contract
 		}
+	} else if policy.RelaxFormat && projected.ImageContract != nil {
+		contract := projected.ImageContract.Clone()
+		contract.Output.MediaType = nil
+		projected.ImageContract = &contract
+	}
+	if policy.RelaxCount && projected.ImageContract != nil {
+		contract := projected.ImageContract.Clone()
+		contract.Output.Count = ic.Count{Mode: "auto"}
+		projected.ImageContract = &contract
 	}
 	return projected.ValidateImageCompletion(result)
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yukkcat/media2api/internal/media"
+	"github.com/yukkcat/media2api/internal/provider"
 	ic "github.com/yukkcat/media2api/sdk/imagecontract"
 )
 
@@ -115,5 +116,69 @@ func TestOutputCountExcludesAuxiliaryNativeImages(t *testing.T) {
 				t.Fatalf("error = %v, want error %v", err, test.wantErr)
 			}
 		})
+	}
+}
+
+func TestNativeCountAndFormatAcceptUpstreamVariance(t *testing.T) {
+	plan := validCompletionPlan()
+	plan.Job.Request.Output.Count = 1
+	plan.Job.Request.CountExplicit = true
+	plan.Job.Request.ProviderOptions = map[string]json.RawMessage{"output_format": json.RawMessage(`"png"`)}
+	if err := plan.Job.Request.BindImageContract("OPENAI"); err != nil {
+		t.Fatal(err)
+	}
+	plan.Attempt.Route.ProcessingPolicy.Media.CountMode = "NATIVE"
+	plan.Attempt.Route.ProcessingPolicy.Media.OutputFormatMode = "NATIVE"
+	if err := plan.ValidateOutputCount(3, nil, nil); err != nil {
+		t.Fatalf("ValidateOutputCount(3) under NATIVE failed: %v", err)
+	}
+	if err := plan.ValidateOutputCount(0, nil, nil); err == nil {
+		t.Fatal("ValidateOutputCount(0) under NATIVE should fail")
+	}
+	res := media.Result{
+		Artifacts: []media.ArtifactResult{
+			{ArtifactID: "art-1", MediaType: "image/jpeg", Width: 1, Height: 1, SizeBytes: 10},
+			{ArtifactID: "art-2", MediaType: "image/jpeg", Width: 1, Height: 1, SizeBytes: 10},
+			{ArtifactID: "art-3", MediaType: "image/jpeg", Width: 1, Height: 1, SizeBytes: 10},
+		},
+	}
+	var err error
+	res.ImageContract, err = res.NormalizeImageResult()
+	if err != nil {
+		t.Fatal(err)
+	}
+	effective, err := plan.EffectiveRequest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := effective.ValidateProcessedImageCompletionWithPolicy(res, plan.Attempt.Route.Protocol, imageCompletionPolicyForPlan(plan)); err != nil {
+		t.Fatalf("ValidateProcessedImageCompletionWithPolicy under NATIVE count+format failed: %v", err)
+	}
+}
+
+func TestTruncateCompletionOutputsTrimsExcessOutputsAndNativeMetadata(t *testing.T) {
+	completion := provider.Completion{
+		Outputs: []provider.OutputSource{
+			{Kind: provider.OutputSourceRemoteURL, MediaType: "image/png", URL: "https://cdn.example.test/1.png"},
+			{Kind: provider.OutputSourceRemoteURL, MediaType: "image/png", URL: "https://cdn.example.test/2.png"},
+			{Kind: provider.OutputSourceRemoteURL, MediaType: "image/png", URL: "https://cdn.example.test/3.png"},
+		},
+		NativeResponse: &media.ProtocolPayload{
+			Protocol: "OPENAI",
+			Body:     json.RawMessage(`{"created":1,"data":[{"revised_prompt":"p1"},{"revised_prompt":"p2"},{"revised_prompt":"p3"}]}`),
+		},
+	}
+	truncateCompletionOutputs(&completion, 2)
+	if len(completion.Outputs) != 2 {
+		t.Fatalf("len(Outputs) = %d, want 2", len(completion.Outputs))
+	}
+	if err := completion.Validate(); err != nil {
+		t.Fatalf("truncated completion failed Validate(): %v", err)
+	}
+	var body struct {
+		Data []map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(completion.NativeResponse.Body, &body); err != nil || len(body.Data) != 2 {
+		t.Fatalf("truncated NativeResponse data = %+v, err=%v", body.Data, err)
 	}
 }

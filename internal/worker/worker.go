@@ -42,20 +42,22 @@ const (
 // reservation loop when Concurrency is zero; it dispatches each reservation
 // asynchronously so that one loop can feed any number of active actions.
 type Config struct {
-	Domain                      string
-	Concurrency                 int
-	InputPreparationConcurrency int
-	SubmitConcurrency           int
-	PollCancelConcurrency       int
-	ArtifactTransferConcurrency int
-	ReconciliationConcurrency   int
-	FinalizationConcurrency     int
-	ReservePolicy               scheduling.ReservationPolicy
-	ReservePollInterval         time.Duration
-	LeaseRenewInterval          time.Duration
-	ActionTimeout               time.Duration
-	InputPreparationTimeout     time.Duration
-	RetryDelay                  time.Duration
+	Domain                          string
+	Concurrency                     int
+	InputPreparationConcurrency     int
+	SubmitConcurrency               int
+	PollCancelConcurrency           int
+	ArtifactTransferConcurrency     int
+	ReconciliationConcurrency       int
+	FinalizationConcurrency         int
+	ReservePolicy                   scheduling.ReservationPolicy
+	ReservePollInterval             time.Duration
+	LeaseRenewInterval              time.Duration
+	ActionTimeout                   time.Duration
+	ActionTimeoutResolver           func(context.Context) time.Duration
+	InputPreparationTimeout         time.Duration
+	InputPreparationTimeoutResolver func(context.Context) time.Duration
+	RetryDelay                      time.Duration
 }
 
 func DefaultConfig(domain string) Config {
@@ -393,14 +395,26 @@ func (worker *Worker) processReservation(ctx context.Context, reservation schedu
 			return worker.delay(ctx, guard, worker.clock.Now().UTC().Add(worker.config.RetryDelay))
 		}
 		defer worker.releaseInputPreparation()
-		actionContext, cancelAction := context.WithTimeout(leaseContext, worker.config.InputPreparationTimeout)
+		inputTimeout := worker.config.InputPreparationTimeout
+		if worker.config.InputPreparationTimeoutResolver != nil {
+			if resolved := worker.config.InputPreparationTimeoutResolver(leaseContext); resolved >= time.Millisecond {
+				inputTimeout = resolved
+			}
+		}
+		actionContext, cancelAction := context.WithTimeout(leaseContext, inputTimeout)
 		defer cancelAction()
 		if err := worker.inputPreparation.PrepareInputs(actionContext, reservation); err != nil {
 			return worker.handleExecutionError(ctx, guard, err)
 		}
 		return worker.acknowledge(ctx, guard)
 	}
-	actionContext, cancelAction := context.WithTimeout(ctx, worker.config.ActionTimeout)
+	execTimeout := worker.config.ActionTimeout
+	if worker.config.ActionTimeoutResolver != nil {
+		if resolved := worker.config.ActionTimeoutResolver(ctx); resolved >= time.Millisecond {
+			execTimeout = resolved
+		}
+	}
+	actionContext, cancelAction := context.WithTimeout(ctx, execTimeout)
 	defer cancelAction()
 	plan, err := worker.execution.Prepare(actionContext, reservation.Item)
 	if err != nil {

@@ -234,6 +234,9 @@ func (a *Adapter) CreateJob(ctx context.Context, request generated.CreateJobRequ
 		return generated.CreateJob500JSONResponse{InternalErrorJSONResponse: generated.InternalErrorJSONResponse(internalError(requestID(ctx)))}, nil
 	}
 	result, err := a.creator.CreateJob(ctx, principal, command)
+	if result.Job.ID != "" {
+		clienthttp.BindExchangeJob(ctx, result.Job.ID)
+	}
 	if err != nil {
 		if fault, ok := intake.FaultFrom(err); ok {
 			return createJobFaultResponse(requestID(ctx), fault), nil

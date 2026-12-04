@@ -45,6 +45,7 @@ type Config struct {
 	Client             *http.Client
 	Egress             *egress.Factory
 	Timeout            time.Duration
+	TimeoutResolver    func(context.Context) time.Duration
 	MaxRequestBytes    int64
 	MaxResponseBytes   int64
 	UserAgent          string
@@ -56,6 +57,7 @@ type Config struct {
 type Client struct {
 	client           *http.Client
 	timeout          time.Duration
+	timeoutResolver  func(context.Context) time.Duration
 	maxRequestBytes  int64
 	maxResponseBytes int64
 	userAgent        string
@@ -114,6 +116,7 @@ func New(config Config) (*Client, error) {
 	return &Client{
 		client:           client,
 		timeout:          config.Timeout,
+		timeoutResolver:  config.TimeoutResolver,
 		maxRequestBytes:  config.MaxRequestBytes,
 		maxResponseBytes: config.MaxResponseBytes,
 		userAgent:        strings.TrimSpace(config.UserAgent),
@@ -218,7 +221,13 @@ func (client *Client) Do(parent context.Context, request Request) (exchange Exch
 	capture, captureEnabled := provider.HTTPExchangeCaptureFromContext(parent)
 	requestCapture := newRequestCapture(request, captureEnabled)
 
-	ctx, cancel := context.WithTimeout(parent, client.timeout)
+	timeout := client.timeout
+	if client.timeoutResolver != nil {
+		if resolved := client.timeoutResolver(parent); resolved >= time.Millisecond {
+			timeout = resolved
+		}
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	stage := atomic.Int32{}
 	stage.Store(stageIndex(provider.ExchangeBeforeRequestWrite))

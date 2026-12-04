@@ -156,6 +156,10 @@
 .m2-external-preview-section { display:grid; gap:8px; min-width:0; }
 .m2-external-preview-iframe { display:block; width:100%; height:100%; border:0; background:transparent; }
 .m2-external-preview-fallback { display:grid; justify-items:center; align-content:center; gap:8px; padding:14px; color:var(--m2-muted); font-size:12px; text-align:center; }
+.m2-direct-url-box { padding:7px 10px; border-top:1px solid var(--m2-border); background:var(--m2-surface-sunken); }
+.m2-direct-url-box code { display:block; overflow:hidden; color:var(--m2-ink-2); font-family:var(--m2-font-mono); font-size:11px; line-height:1.45; text-overflow:ellipsis; white-space:nowrap; }
+.m2-direct-url-external-link { display:inline-grid; width:26px; height:26px; place-items:center; border-radius:var(--m2-radius-small); color:var(--m2-muted); text-decoration:none; transition:background-color 140ms var(--m2-ease), color 140ms var(--m2-ease); }
+.m2-direct-url-external-link:hover { background:var(--m2-surface-sunken); color:var(--m2-ink); }
 
 .m2-usage-attempt-list { display:grid; min-width:0; gap:8px; }
 .m2-usage-attempt { min-width:0; overflow:hidden; border:1px solid var(--m2-border); border-radius:var(--m2-radius-small); background:var(--m2-surface); }

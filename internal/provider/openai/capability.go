@@ -142,9 +142,6 @@ func PlanMedia2APISubmission(snapshot provider.CapabilitySnapshot) provider.Capa
 		return provider.UnsupportedCapability("provider.adapter_revision", "The frozen route does not use the deployed Media2API Images adapter")
 	}
 	request := snapshot.Request
-	if request.NativeRequest != nil && request.NativeRequest.Stream {
-		return provider.UnsupportedCapability("stream", "Media2API Images does not implement image streaming")
-	}
 	if request.ImageContract != nil {
 		projected, err := request.ProjectImageProtocol("MEDIA2API", snapshot.UpstreamModelID)
 		if err != nil {
@@ -156,7 +153,40 @@ func PlanMedia2APISubmission(snapshot provider.CapabilitySnapshot) provider.Capa
 		}
 		request = projected
 	} else if request.NativeRequest != nil {
-		return provider.UnsupportedCapability("native_request", "Media2API Images requires canonical inputs for foreign native envelopes")
+		if request.NativeRequest.Protocol != "OPENAI" && request.NativeRequest.Protocol != "MEDIA2API" {
+			return provider.UnsupportedCapability("native_request", "Media2API Images requires canonical inputs for foreign native envelopes")
+		}
+		var native nativeImageRequest
+		decoder := json.NewDecoder(strings.NewReader(string(request.NativeRequest.Body)))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&native); err != nil {
+			return provider.UnsupportedCapability("native_request", "Native image parameters are invalid")
+		}
+		if (native.Stream != nil && *native.Stream) != request.NativeRequest.Stream || (native.PartialImages != nil && (*native.PartialImages < 0 || *native.PartialImages > 3 || !request.NativeRequest.Stream)) {
+			return provider.UnsupportedCapability("native_request", "Image stream flags are invalid")
+		}
+		if len(native.Images) > 16 {
+			return provider.UnsupportedCapability("images", "At most 16 image references are supported")
+		}
+		for _, reference := range native.Images {
+			if err := validateNativeReference(reference, snapshot.Request, false); err != nil {
+				return provider.UnsupportedCapability("images", err.Error())
+			}
+		}
+		if native.Mask != nil {
+			if err := validateNativeReference(*native.Mask, snapshot.Request, true); err != nil {
+				return provider.UnsupportedCapability("mask", err.Error())
+			}
+		}
+		if len(native.Images) > 0 {
+			if request.Operation != media.OperationEdit {
+				return provider.UnsupportedCapability("images", "Image references require an editing operation")
+			}
+			request.Inputs = make([]media.ArtifactReference, len(native.Images))
+		}
+		if native.Mask != nil && request.Mask == nil {
+			request.Mask = &media.ArtifactReference{ArtifactID: "native-mask"}
+		}
 	}
 	options := make(map[string]imagecapability.OptionRule, len(openAIProviderOptions)+1)
 	for name, rule := range openAIProviderOptions {

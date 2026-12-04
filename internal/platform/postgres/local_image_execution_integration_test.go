@@ -428,3 +428,114 @@ func TestPostgresLocalImagesRetentionStartsAtBatchTermination(t *testing.T) {
 		}
 	}
 }
+
+func TestPostgresLocalImagesMultiImageUnitsRespectOverflowMode(t *testing.T) {
+	multiCompletion := func(t *testing.T, count int) *provider.Completion {
+		t.Helper()
+		first := integrationCompletion(t)
+		outputs := make([]provider.OutputSource, 0, count)
+		for len(outputs) < count {
+			batch := integrationCompletion(t)
+			for _, out := range batch.Outputs {
+				if len(outputs) < count {
+					outputs = append(outputs, out)
+				} else if out.Inline != nil {
+					_ = out.Inline.Close()
+				}
+			}
+		}
+		for _, out := range first.Outputs {
+			if out.Inline != nil {
+				_ = out.Inline.Close()
+			}
+		}
+		first.Outputs = outputs
+		return first
+	}
+
+	for _, tc := range []struct {
+		name      string
+		total     int
+		overflow  string
+		batches   []int
+		wantCount int
+		wantCalls int
+	}{
+		{name: "n=4 truncate 3+2->4 in 2 calls", total: 4, overflow: "TRUNCATE", batches: []int{3, 2}, wantCount: 4, wantCalls: 2},
+		{name: "n=4 keep_all 3+2->5 in 2 calls", total: 4, overflow: "KEEP_ALL", batches: []int{3, 2}, wantCount: 5, wantCalls: 2},
+		{name: "n=1 truncate 3->1 in 1 call", total: 1, overflow: "TRUNCATE", batches: []int{3}, wantCount: 1, wantCalls: 1},
+		{name: "n=1 keep_all 3->3 in 1 call", total: 1, overflow: "KEEP_ALL", batches: []int{3}, wantCount: 3, wantCalls: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newExecutionIntegrationFixture(t)
+			if _, err := fixture.pool.Exec(t.Context(), `UPDATE jobs SET expected_outputs=$3,
+				canonical_request=jsonb_set(jsonb_set(canonical_request, '{output,Count}', to_jsonb($3::integer)),
+				'{image_semantics}', '{"count":true}'::jsonb)
+				WHERE tenant_id=$1 AND id=$2`, fixture.tenantID, fixture.jobID, tc.total); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := fixture.pool.Exec(t.Context(), `UPDATE system_settings SET image_count_mode='LOCAL', local_count_limit=10, local_count_overflow_mode=$1, retry_max_retries=0`, tc.overflow); err != nil {
+				t.Fatal(err)
+			}
+			settingsRepo, err := NewSystemSettingsRepository(fixture.pool, nil, "LOCAL")
+			if err != nil {
+				t.Fatal(err)
+			}
+			fixture.repository, err = NewExecutionRepository(fixture.pool, ExecutionRepositoryConfig{
+				MediaDefaults: func(ctx context.Context) (channelpolicy.Media, error) {
+					s, getErr := settingsRepo.GetSystemSettings(ctx)
+					if getErr != nil {
+						return channelpolicy.Media{}, getErr
+					}
+					return channelpolicy.Media{
+						Storage: "LOCAL", UploadTimeoutSeconds: 30, OutputSaveMode: "ON_DEMAND", ArtifactURLTTLSeconds: 900,
+						CountMode: s.ImageCountMode, LocalCountLimit: s.LocalCountLimit, LocalCountOverflowMode: s.LocalCountOverflowMode,
+						DefaultCount: s.DefaultImageCount, MaxCount: s.MaxImageCount,
+						OutputFormatMode: s.OutputFormatMode, ResponseFormatMode: s.ResponseFormatMode,
+					}, nil
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			harness := newArtifactIntegrationHarness(t, fixture, nil)
+			permits := newIntegrationPermitStore()
+			var final execution.Plan
+			for callIdx, batchSize := range tc.batches {
+				work := fixture.work
+				if callIdx > 0 {
+					work = latestExecutionWork(t, fixture)
+				}
+				plan, err := harness.module.Prepare(t.Context(), work)
+				if err != nil {
+					t.Fatalf("Prepare(%d): %v", callIdx, err)
+				}
+				executor := &providerfake.Executor{Submission: provider.Submission{
+					Disposition: provider.SubmissionCompleted,
+					Completion:  multiCompletion(t, batchSize),
+				}}
+				submitted, err := harness.module.Submit(t.Context(), plan, executor, permits)
+				if err != nil {
+					t.Fatalf("Submit(%d): %v", callIdx, err)
+				}
+				if callIdx+1 < tc.wantCalls {
+					if submitted.Completion.Plan.Job.Status != job.StatusRunning {
+						t.Fatalf("call %d ended as %s, want RUNNING", callIdx+1, submitted.Completion.Plan.Job.Status)
+					}
+				} else {
+					if submitted.Completion.Plan.Job.Status != job.StatusFinalizing {
+						t.Fatalf("final call ended as %s, want FINALIZING", submitted.Completion.Plan.Job.Status)
+					}
+					if len(submitted.Completion.Result.Artifacts) != tc.wantCount {
+						t.Fatalf("delivered artifacts = %d, want %d", len(submitted.Completion.Result.Artifacts), tc.wantCount)
+					}
+					final = submitted.Completion.Plan
+				}
+			}
+			finalized, err := harness.module.Finalize(t.Context(), final)
+			if err != nil || finalized.JobStatus != job.StatusSucceeded {
+				t.Fatalf("Finalize() = %+v, %v", finalized, err)
+			}
+		})
+	}
+}

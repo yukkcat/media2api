@@ -393,6 +393,12 @@ type UsageArtifactListRepository interface {
 	ListUsageArtifacts(context.Context, string, []string, bool) (map[string][]UsageArtifact, error)
 }
 
+// UsagePreviewURLListRepository extracts bounded, sanitized image URLs from
+// recorded exchanges for succeeded direct-URL Jobs without stored artifacts.
+type UsagePreviewURLListRepository interface {
+	ListUsagePreviewURLs(context.Context, string, []string) (map[string][]string, error)
+}
+
 type CatalogReader interface {
 	ListTenants(context.Context, PageRequest) (Page[Tenant], error)
 	ListClientKeys(context.Context, ScopedPageRequest) (Page[ClientKey], error)
@@ -441,7 +447,8 @@ type UsageLog struct {
 	UpstreamModelID        *string
 	// Artifacts is populated only when a list request explicitly asks for
 	// output metadata. Ordinary usage pages remain compact.
-	Artifacts []UsageArtifact
+	Artifacts   []UsageArtifact
+	PreviewURLs []string
 }
 
 type ClientKeyPolicyUpdate struct {

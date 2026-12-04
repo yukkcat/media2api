@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -73,9 +74,12 @@ func (a *Application) buildWorker(
 	if err != nil {
 		return nil, fmt.Errorf("build Input Artifact fetcher: %w", err)
 	}
-	maxPreparationElapsed := 4 * time.Minute
-	if a.config.InputPreparationTimeout > 0 {
-		maxPreparationElapsed = max(a.config.InputPreparationTimeout*2, 2*time.Minute)
+	maxPreparationElapsed := func(callCtx context.Context) time.Duration {
+		base := a.effectiveInputDownloadTimeout(callCtx)
+		if base > 0 {
+			return max(base*2, 2*time.Minute)
+		}
+		return 4 * time.Minute
 	}
 	inputPreparationModule, err := inputprep.NewModule(
 		inputPreparationRepository,
@@ -88,7 +92,8 @@ func (a *Application) buildWorker(
 			StoreName:          storeName,
 			MaxObjectBytes:     a.config.ArtifactMaxObjectBytes,
 			RetryDelay:         a.config.WorkerRetryDelay,
-			MaxElapsed:         maxPreparationElapsed,
+			MaxElapsed:         maxPreparationElapsed(nil),
+			MaxElapsedResolver: maxPreparationElapsed,
 			PersistenceTimeout: a.effectiveUploadTimeout(),
 		},
 	)
@@ -136,7 +141,8 @@ func (a *Application) buildWorker(
 		}
 	}
 	providerHTTP, err := providerhttp.New(providerhttp.Config{
-		Timeout:          a.config.ProviderHTTPTimeout,
+		Timeout:          a.effectiveUpstreamTimeout(nil),
+		TimeoutResolver:  a.effectiveUpstreamTimeout,
 		MaxRequestBytes:  a.config.ProviderMaxRequestBytes,
 		MaxResponseBytes: a.config.ProviderMaxResponseBytes,
 		UserAgent:        "media2api/provider",
@@ -168,13 +174,15 @@ func (a *Application) buildWorker(
 		return nil, fmt.Errorf("build provider resolver: %w", err)
 	}
 	return worker.New(worker.Config{
-		Domain:                  a.config.SchedulerDomain,
-		ReservePolicy:           scheduling.ReservationPolicy{LeaseDuration: a.config.WorkerActionLease, MaximumStaleItems: 32, MaximumExpiredLeases: 32, MaximumDelayedPromotes: 64, MaximumHighPriorityRun: 4},
-		ReservePollInterval:     a.config.WorkerReservePollInterval,
-		LeaseRenewInterval:      a.config.WorkerLeaseRenewInterval,
-		ActionTimeout:           a.config.WorkerActionTimeout,
-		InputPreparationTimeout: a.config.InputPreparationTimeout,
-		RetryDelay:              a.config.WorkerRetryDelay,
+		Domain:                          a.config.SchedulerDomain,
+		ReservePolicy:                   scheduling.ReservationPolicy{LeaseDuration: a.config.WorkerActionLease, MaximumStaleItems: 32, MaximumExpiredLeases: 32, MaximumDelayedPromotes: 64, MaximumHighPriorityRun: 4},
+		ReservePollInterval:             a.config.WorkerReservePollInterval,
+		LeaseRenewInterval:              a.config.WorkerLeaseRenewInterval,
+		ActionTimeout:                   a.effectiveWorkerActionTimeout(nil),
+		ActionTimeoutResolver:           a.effectiveWorkerActionTimeout,
+		InputPreparationTimeout:         a.effectiveInputDownloadTimeout(nil),
+		InputPreparationTimeoutResolver: a.effectiveInputDownloadTimeout,
+		RetryDelay:                      a.config.WorkerRetryDelay,
 	}, worker.Dependencies{
 		Queue:            projections,
 		Permits:          projections,

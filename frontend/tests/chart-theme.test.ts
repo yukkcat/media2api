@@ -56,7 +56,7 @@ describe('chart tooltip', () => {
       { axisValue: '2026-10-22T10:00:00Z', seriesIndex: 1, seriesName: 'gpt-image', value: 1200, color: '#2563eb' },
     ])
 
-    expect(tooltip.transitionDuration).toBe(0.16)
+    expect(tooltip.transitionDuration).toBe(0)
     expect(tooltip.padding).toEqual([7, 9])
     expect(tooltip.extraCssText).toContain('min-width:104px')
     expect(tooltip.extraCssText).toContain('border-radius:var(--m2-radius-tooltip)')
@@ -105,5 +105,14 @@ describe('chart tooltip', () => {
     ])
     expect(html).toContain('失败')
     expect(html).toContain('>0<')
+  })
+
+  it('flips tooltip to the left of rightmost bars so it never overflows the chart edge', () => {
+    const tooltip = chartTooltip(palette, value => `${value}`, 'shadow', undefined, { compact: true })
+    const leftSide = tooltip.position([80, 100], null, null, null, { contentSize: [200, 140], viewSize: [640, 260] })
+    expect(leftSide[0]).toBe(94)
+    const rightSide = tooltip.position([610, 100], null, null, null, { contentSize: [200, 140], viewSize: [640, 260] })
+    expect(rightSide[0]).toBe(396)
+    expect(rightSide[0] + 200).toBeLessThanOrEqual(632)
   })
 })

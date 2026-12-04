@@ -104,3 +104,65 @@ func TestImageProtocolRouterRequiresRegisteredLeavesAndAuthentication(t *testing
 		t.Fatal("router accepted missing authentication")
 	}
 }
+
+func TestImageProtocolRouterUsesConfiguredDefaultProtocol(t *testing.T) {
+	authenticator := clienthttp.AuthenticatorFunc(func(_ context.Context, token string) (intake.AuthenticatedClient, error) {
+		switch token {
+		case "all":
+			return intake.AuthenticatedClient{TenantID: "tenant-test", ClientKeyID: "key-all"}, nil
+		case "openai-only":
+			return intake.AuthenticatedClient{TenantID: "tenant-test", ClientKeyID: "key-openai", ProtocolMode: "SELECTED", AllowedProtocols: []string{"OPENAI"}}, nil
+		case "m2a-only":
+			return intake.AuthenticatedClient{TenantID: "tenant-test", ClientKeyID: "key-m2a", ProtocolMode: "SELECTED", AllowedProtocols: []string{"MEDIA2API"}}, nil
+		default:
+			return intake.AuthenticatedClient{}, clienthttp.ErrInvalidClientKey
+		}
+	})
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	leaf := func(protocol string) http.Handler {
+		auth, err := clienthttp.BearerAuthentication(authenticator, logger, func(w http.ResponseWriter, _ *http.Request, _ clienthttp.AuthFailure) {
+			http.Error(w, "invalid_api_key", http.StatusUnauthorized)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return clienthttp.ForProtocol(protocol, auth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Selected-Protocol", protocol)
+			w.WriteHeader(http.StatusNoContent)
+		})))
+	}
+	currentDefault := "MEDIA2API"
+	router, err := newImageProtocolRouterWithDefault(leaf("OPENAI"), leaf("MEDIA2API"), authenticator, logger, func(context.Context) string {
+		return currentDefault
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name           string
+		defaultSetting string
+		token          string
+		header         string
+		want           string
+	}{
+		{"m2a setting routes unrestricted key to MEDIA2API", "MEDIA2API", "all", "", "MEDIA2API"},
+		{"openai setting routes unrestricted key to OPENAI", "OPENAI", "all", "", "OPENAI"},
+		{"explicit header overrides m2a setting", "MEDIA2API", "all", "OPENAI", "OPENAI"},
+		{"openai-only key still routes to OPENAI under m2a setting", "MEDIA2API", "openai-only", "", "OPENAI"},
+		{"m2a-only key still routes to MEDIA2API under openai setting", "OPENAI", "m2a-only", "", "MEDIA2API"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			currentDefault = test.defaultSetting
+			req := httptest.NewRequest(http.MethodPost, "/v1/images/generations", strings.NewReader(`{"model":"gpt-image-2","prompt":"lake"}`))
+			req.Header.Set("Authorization", "Bearer "+test.token)
+			if test.header != "" {
+				req.Header.Set("X-Media2API-Protocol", test.header)
+			}
+			res := httptest.NewRecorder()
+			router.ServeHTTP(res, req)
+			if res.Code != http.StatusNoContent || res.Header().Get("Selected-Protocol") != test.want {
+				t.Fatalf("got %d %q, want 204 %q", res.Code, res.Header().Get("Selected-Protocol"), test.want)
+			}
+		})
+	}
+}

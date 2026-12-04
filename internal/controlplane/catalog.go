@@ -230,6 +230,7 @@ func (catalog *Catalog) ListUsageLogs(ctx context.Context, request UsageLogPageR
 	if err != nil {
 		return Page[UsageLog]{}, err
 	}
+	var directJobIDs []string
 	for index := range page.Data {
 		rawArtifacts := artifactsByJob[jobIDs[index]]
 		encoded, encodeErr := encodeUsageArtifacts(rawArtifacts)
@@ -237,6 +238,22 @@ func (catalog *Catalog) ListUsageLogs(ctx context.Context, request UsageLogPageR
 			return Page[UsageLog]{}, encodeErr
 		}
 		page.Data[index].Artifacts = encoded
+		if !request.ManagedImagesOnly && page.Data[index].Status == "SUCCEEDED" && len(encoded) == 0 {
+			directJobIDs = append(directJobIDs, jobIDs[index])
+		}
+	}
+	if len(directJobIDs) > 0 {
+		if previewRepository, hasPreview := repository.(UsagePreviewURLListRepository); hasPreview {
+			previewByJob, previewErr := previewRepository.ListUsagePreviewURLs(ctx, tenant, directJobIDs)
+			if previewErr != nil {
+				return Page[UsageLog]{}, previewErr
+			}
+			for index := range page.Data {
+				if urls := previewByJob[jobIDs[index]]; len(urls) > 0 {
+					page.Data[index].PreviewURLs = urls
+				}
+			}
+		}
 	}
 	return page, nil
 }

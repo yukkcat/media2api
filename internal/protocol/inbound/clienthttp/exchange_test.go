@@ -269,3 +269,44 @@ func TestExchangeJobIDUsesRequestPathOrJSONResponse(t *testing.T) {
 		t.Fatalf("response job ID = %q", got)
 	}
 }
+
+func TestCaptureHTTPExchangesRecordsBoundJobErrorAndDisconnectWithoutJobHeader(t *testing.T) {
+	jobID := "job_01J6FH8K9M7N2Q4R6S8T0V1W3X"
+	var failed HTTPExchange
+	errorHandler := CaptureHTTPExchanges(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		setExchangeTenant(request.Context(), "tenant-raw")
+		BindExchangeJob(request.Context(), jobID)
+		_, _ = io.ReadAll(request.Body)
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusBadGateway)
+		_, _ = writer.Write([]byte(`{"error":{"code":"upstream_failed","message":"Provider returned HTTP 500","type":"provider_error"}}`))
+	}), func(_ context.Context, exchange HTTPExchange) error {
+		failed = exchange
+		return nil
+	}, nil)
+	req := httptest.NewRequest(http.MethodPost, "/v1/images/generations", strings.NewReader(`{"model":"gpt-image-2","prompt":"boat"}`))
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+	middleware.RequestID(errorHandler).ServeHTTP(res, req)
+	if failed.JobID != "01J6FH8K9M7N2Q4R6S8T0V1W3X" || failed.Status != http.StatusBadGateway || failed.BodyState != "complete" || !strings.Contains(failed.Body, "upstream_failed") {
+		t.Fatalf("bound error exchange = %#v", failed)
+	}
+
+	var disconnected HTTPExchange
+	ctx, cancel := context.WithCancel(context.Background())
+	cancelHandler := CaptureHTTPExchanges(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+		setExchangeTenant(request.Context(), "tenant-raw")
+		BindExchangeJob(request.Context(), jobID)
+		_, _ = io.ReadAll(request.Body)
+		cancel()
+	}), func(_ context.Context, exchange HTTPExchange) error {
+		disconnected = exchange
+		return nil
+	}, nil)
+	disconnectReq := httptest.NewRequest(http.MethodPost, "/v1/images/generations", strings.NewReader(`{"model":"gpt-image-2","prompt":"boat"}`)).WithContext(ctx)
+	disconnectReq.Header.Set("Content-Type", "application/json")
+	middleware.RequestID(cancelHandler).ServeHTTP(httptest.NewRecorder(), disconnectReq)
+	if disconnected.JobID != "01J6FH8K9M7N2Q4R6S8T0V1W3X" || disconnected.Status != 499 || disconnected.BodyState != "interrupted" {
+		t.Fatalf("disconnected exchange = %#v", disconnected)
+	}
+}

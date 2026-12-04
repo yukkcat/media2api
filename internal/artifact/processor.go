@@ -1,8 +1,10 @@
 package artifact
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash"
@@ -85,6 +87,10 @@ func (processor *Processor) Process(
 	defer cancelSource()
 	if err := plan.Validate(); err != nil {
 		return execution.CompletionProcessingResult{}, err
+	}
+	if local := plan.Attempt.Route.ProcessingPolicy.Media; local.LocalImageTotal > 0 && local.LocalCountOverflowMode != "KEEP_ALL" {
+		remaining := max(1, local.LocalImageTotal-max(0, local.LocalImageIndex-1))
+		truncateCompletionOutputs(&completion, remaining)
 	}
 	if err := completion.Validate(); err != nil {
 		return execution.CompletionProcessingResult{}, fmt.Errorf("invalid provider Completion: %w", err)
@@ -191,7 +197,7 @@ func (processor *Processor) complete(
 	if err != nil {
 		return execution.CompletionProcessingResult{}, err
 	}
-	if err := effective.ValidateProcessedImageCompletion(result, begin.Plan.Attempt.Route.Protocol, begin.Plan.Attempt.Route.ProcessingPolicy.Media.OutputMIME()); err != nil {
+	if err := effective.ValidateProcessedImageCompletionWithPolicy(result, begin.Plan.Attempt.Route.Protocol, imageCompletionPolicyForPlan(begin.Plan)); err != nil {
 		// Both the verified image metadata and the requirements are now frozen.
 		return execution.CompletionProcessingResult{Plan: begin.Plan}, fmt.Errorf("%w: %w", execution.ErrImageOutputContract, err)
 	}
@@ -635,6 +641,168 @@ func (processor *Processor) newRawID(prefix string) (string, error) {
 		return "", fmt.Errorf("ID generator returned an invalid %s identity", prefix)
 	}
 	return raw, nil
+}
+
+func truncateCompletionOutputs(completion *provider.Completion, limit int) {
+	if completion == nil || limit < 1 {
+		return
+	}
+	if completion.NativeResponse != nil && completion.NativeResponse.Protocol == "GEMINI" && !completion.NativeResponse.Stream {
+		final, err := completion.NativeResponse.FinalImageCount(len(completion.Outputs))
+		if err != nil || final <= limit {
+			return
+		}
+		var body map[string]any
+		decoder := json.NewDecoder(bytes.NewReader(completion.NativeResponse.Body))
+		decoder.UseNumber()
+		if decoder.Decode(&body) != nil {
+			return
+		}
+		bindings := make(map[string]int, len(completion.NativeResponse.Images))
+		for _, b := range completion.NativeResponse.Images {
+			bindings[b.Pointer] = b.Index
+		}
+		candidates, _ := body["candidates"].([]any)
+		var keptOutputs []provider.OutputSource
+		var newImages []media.ProtocolImageBinding
+		keptIndices := make(map[int]bool, len(completion.Outputs))
+		seenFinals := 0
+		for i, candVal := range candidates {
+			candidate, ok := candVal.(map[string]any)
+			if !ok {
+				continue
+			}
+			content, ok := candidate["content"].(map[string]any)
+			if !ok {
+				continue
+			}
+			parts, ok := content["parts"].([]any)
+			if !ok {
+				continue
+			}
+			newParts := make([]any, 0, len(parts))
+			for j, partVal := range parts {
+				part, ok := partVal.(map[string]any)
+				if !ok {
+					newParts = append(newParts, partVal)
+					continue
+				}
+				imageKey := ""
+				for _, key := range []string{"inlineData", "inline_data"} {
+					if _, exists := part[key]; exists {
+						imageKey = key
+						break
+					}
+				}
+				if imageKey == "" {
+					newParts = append(newParts, partVal)
+					continue
+				}
+				oldPtr := fmt.Sprintf("/candidates/%d/content/parts/%d/%s/data", i, j, imageKey)
+				oldIdx, exists := bindings[oldPtr]
+				if !exists || oldIdx < 0 || oldIdx >= len(completion.Outputs) {
+					continue
+				}
+				thought, _ := part["thought"].(bool)
+				if !thought {
+					if seenFinals >= limit {
+						continue
+					}
+					seenFinals++
+				}
+				newPartIdx := len(newParts)
+				newIdx := len(keptOutputs)
+				keptOutputs = append(keptOutputs, completion.Outputs[oldIdx])
+				keptIndices[oldIdx] = true
+				newParts = append(newParts, partVal)
+				newImages = append(newImages, media.ProtocolImageBinding{
+					Pointer: fmt.Sprintf("/candidates/%d/content/parts/%d/%s/data", i, newPartIdx, imageKey),
+					Index:   newIdx,
+				})
+			}
+			content["parts"] = newParts
+		}
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return
+		}
+		for idx, out := range completion.Outputs {
+			if !keptIndices[idx] && out.Inline != nil {
+				_ = out.Inline.Close()
+			}
+		}
+		completion.Outputs = keptOutputs
+		cloned := completion.NativeResponse.Clone()
+		cloned.Body = encoded
+		cloned.Images = newImages
+		completion.NativeResponse = cloned
+		return
+	}
+	if len(completion.Outputs) <= limit {
+		return
+	}
+	for _, dropped := range completion.Outputs[limit:] {
+		if dropped.Inline != nil {
+			_ = dropped.Inline.Close()
+		}
+	}
+	completion.Outputs = completion.Outputs[:limit]
+	if completion.NativeResponse != nil {
+		cloned := completion.NativeResponse.Clone()
+		keptBindings := cloned.Images[:0]
+		for _, b := range cloned.Images {
+			if b.Index < limit {
+				keptBindings = append(keptBindings, b)
+			}
+		}
+		cloned.Images = keptBindings
+		if cloned.Protocol == "OPENAI" || cloned.Protocol == "MEDIA2API" {
+			decoder := json.NewDecoder(bytes.NewReader(cloned.Body))
+			decoder.UseNumber()
+			if cloned.Stream {
+				var events []any
+				if decoder.Decode(&events) == nil && len(events) > limit {
+					if encoded, err := json.Marshal(events[:limit]); err == nil {
+						cloned.Body = encoded
+					}
+				}
+			} else {
+				var root map[string]any
+				if decoder.Decode(&root) == nil {
+					if data, ok := root["data"].([]any); ok && len(data) > limit {
+						root["data"] = data[:limit]
+						if encoded, err := json.Marshal(root); err == nil {
+							cloned.Body = encoded
+						}
+					}
+				}
+			}
+		}
+		completion.NativeResponse = cloned
+	}
+	for i, ext := range completion.ImageExtensions {
+		if !strings.HasPrefix(ext.Namespace, "media2api.") || !strings.HasSuffix(ext.Namespace, ".result") {
+			continue
+		}
+		var obj map[string]json.RawMessage
+		if json.Unmarshal(ext.Value, &obj) != nil {
+			continue
+		}
+		rawData, ok := obj["data"]
+		if !ok {
+			continue
+		}
+		var items []json.RawMessage
+		if json.Unmarshal(rawData, &items) != nil || len(items) <= limit {
+			continue
+		}
+		if trimmed, err := json.Marshal(items[:limit]); err == nil {
+			obj["data"] = trimmed
+			if encoded, err := json.Marshal(obj); err == nil {
+				completion.ImageExtensions[i].Value = encoded
+			}
+		}
+	}
 }
 
 var _ execution.CompletionProcessor = (*Processor)(nil)

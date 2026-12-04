@@ -155,6 +155,11 @@ func toUsageLogPage(source controlplane.Page[controlplane.UsageLog]) generated.U
 			values := toUsageArtifacts(item.Artifacts)
 			artifacts = &values
 		}
+		var previewURLs *[]string
+		if len(item.PreviewURLs) > 0 {
+			values := append([]string(nil), item.PreviewURLs...)
+			previewURLs = &values
+		}
 		var deliveryMode *generated.UsageLogDeliveryMode
 		if item.DeliveryMode != "" {
 			value := generated.UsageLogDeliveryMode(item.DeliveryMode)
@@ -178,7 +183,7 @@ func toUsageLogPage(source controlplane.Page[controlplane.UsageLog]) generated.U
 			UpstreamStatusCode: item.UpstreamStatusCode, InputTokens: item.InputTokens,
 			OutputTokens: item.OutputTokens, ResponseFormat: optionalString(item.ResponseFormat), ChannelId: item.ChannelID,
 			ChannelName: item.ChannelName, ProviderProtocol: item.ProviderProtocol,
-			UpstreamModelId: item.UpstreamModelID, Artifacts: artifacts,
+			UpstreamModelId: item.UpstreamModelID, Artifacts: artifacts, PreviewUrls: previewURLs,
 		})
 	}
 	return generated.UsageLogPage{Object: generated.UsageLogPageObject("list"), Data: data, NextAfter: optionalString(source.NextAfter)}

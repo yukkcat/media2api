@@ -61,6 +61,7 @@ export function prepareRequest(settings: RequestSettings, path: string, body?: u
     if (value) headers.set(name, value)
   }
   if (settings.protocol === 'MEDIA2API') headers.set('X-Media2API-Protocol', 'MEDIA2API')
+  else if (settings.protocol === 'OPENAI' && path.startsWith('/v1/images')) headers.set('X-Media2API-Protocol', 'OPENAI')
   headers.delete('Content-Type')
   if (body !== undefined) {
     if (encoded.encoding === 'json') headers.set('Content-Type', 'application/json')

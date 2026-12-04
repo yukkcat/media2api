@@ -2169,19 +2169,24 @@ components:
     SystemSettings:
       type: object
       additionalProperties: false
-      required: [config_version, storage_mode, default_storage_profile_id, storage_profiles, response_delivery_policy, default_output_format, image_count_mode, default_image_count, max_image_count, local_count_limit, output_format_mode, response_format_mode, upload_timeout_seconds, artifact_url_ttl_seconds, output_save_mode, output_retention_hours, local_public_endpoint, outbound_proxy_configured, outbound_proxy_display, retry_enabled, retry_status_codes, retry_max_retries, retry_route_preference, cooldown_enabled, cooldown_status_codes, cooldown_seconds, updated_at]
+      required: [config_version, storage_mode, default_storage_profile_id, storage_profiles, images_endpoint_protocol, response_delivery_policy, default_output_format, image_count_mode, default_image_count, max_image_count, local_count_limit, local_count_overflow_mode, output_format_mode, response_format_mode, upload_timeout_seconds, upstream_timeout_seconds, input_download_timeout_seconds, sync_wait_timeout_seconds, artifact_url_ttl_seconds, output_save_mode, output_retention_hours, local_public_endpoint, outbound_proxy_configured, outbound_proxy_display, retry_enabled, retry_status_codes, retry_max_retries, retry_route_preference, cooldown_enabled, cooldown_status_codes, cooldown_seconds, updated_at]
       properties:
         config_version: {type: integer, format: int64, minimum: 1}
         storage_mode: {type: string, enum: [LOCAL, PROFILE]}
+        images_endpoint_protocol: {type: string, enum: [MEDIA2API, OPENAI], default: MEDIA2API, description: Active client protocol owning the shared /v1/images/* endpoint.}
         response_delivery_policy: {type: string, enum: [REQUEST, DEFAULT_URL, DEFAULT_BASE64, FORCE_URL, FORCE_BASE64]}
         default_output_format: {type: string, enum: [NONE, PNG, JPEG, WEBP]}
         image_count_mode: {type: string, enum: [NATIVE, LOCAL], description: How Media2API handles final-image count semantics mapped by the downstream protocol}
         default_image_count: {type: integer, minimum: 1, maximum: 100}
         max_image_count: {type: integer, minimum: 1, maximum: 100}
         local_count_limit: {type: integer, minimum: 1, maximum: 100, description: Maximum final-image count generated through serial local execution units}
+        local_count_overflow_mode: {type: string, enum: [TRUNCATE, KEEP_ALL], default: TRUNCATE, description: How local count mode handles extra images returned by an upstream provider.}
         output_format_mode: {type: string, enum: [NATIVE, LOCAL], description: Whether image encoding follows provider protocol mapping or platform transcoding within downstream-supported formats}
         response_format_mode: {type: string, enum: [NATIVE, LOCAL], description: Whether delivery follows the downstream protocol or platform URL/Base64 policy where selectable}
         upload_timeout_seconds: {type: integer, minimum: 1, maximum: 600}
+        upstream_timeout_seconds: {type: integer, minimum: 5, maximum: 1800, default: 300}
+        input_download_timeout_seconds: {type: integer, minimum: 5, maximum: 600, default: 120}
+        sync_wait_timeout_seconds: {type: integer, minimum: 5, maximum: 1800, default: 360}
         artifact_url_ttl_seconds: {type: integer, minimum: 1, maximum: 604800}
         output_save_mode: {type: string, enum: [ON_DEMAND, MANAGED], default: ON_DEMAND, description: Whether to store images only when needed for delivery or retain every generated image.}
         output_retention_hours: {type: integer, minimum: 0, maximum: 87600, description: Saved image lifetime in hours; zero disables automatic expiry.}
@@ -2233,15 +2238,20 @@ components:
       properties:
         config_version: {type: integer, format: int64, minimum: 1}
         storage_mode: {type: string, enum: [LOCAL, PROFILE]}
+        images_endpoint_protocol: {type: string, enum: [MEDIA2API, OPENAI]}
         response_delivery_policy: {type: string, enum: [REQUEST, DEFAULT_URL, DEFAULT_BASE64, FORCE_URL, FORCE_BASE64]}
         default_output_format: {type: string, enum: [NONE, PNG, JPEG, WEBP]}
         image_count_mode: {type: string, enum: [NATIVE, LOCAL]}
         default_image_count: {type: integer, minimum: 1, maximum: 100}
         max_image_count: {type: integer, minimum: 1, maximum: 100}
         local_count_limit: {type: integer, minimum: 1, maximum: 100}
+        local_count_overflow_mode: {type: string, enum: [TRUNCATE, KEEP_ALL]}
         output_format_mode: {type: string, enum: [NATIVE, LOCAL]}
         response_format_mode: {type: string, enum: [NATIVE, LOCAL]}
         upload_timeout_seconds: {type: integer, minimum: 1, maximum: 600}
+        upstream_timeout_seconds: {type: integer, minimum: 5, maximum: 1800}
+        input_download_timeout_seconds: {type: integer, minimum: 5, maximum: 600}
+        sync_wait_timeout_seconds: {type: integer, minimum: 5, maximum: 1800}
         artifact_url_ttl_seconds: {type: integer, minimum: 1, maximum: 604800}
         output_save_mode: {type: string, enum: [ON_DEMAND, MANAGED]}
         output_retention_hours: {type: integer, minimum: 0, maximum: 87600}
@@ -3855,6 +3865,11 @@ components:
           maxItems: 100
           description: Optional bounded output image metadata. Present only when include_artifacts=true.
           items: {$ref: '#/components/schemas/UsageArtifact'}
+        preview_urls:
+          type: array
+          maxItems: 8
+          description: Sanitized public image URLs extracted from recorded exchanges when a succeeded Job delivered URLs directly without persisting artifacts. Present only when include_artifacts=true.
+          items: {type: string, maxLength: 2048}
     UsageLogDetail:
       type: object
       additionalProperties: false

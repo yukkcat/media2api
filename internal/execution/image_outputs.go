@@ -20,8 +20,21 @@ func (plan Plan) ValidateOutputCount(actual int, native *media.ProtocolPayload, 
 	if err != nil {
 		return err
 	}
-	if plan.Attempt.Route.ProcessingPolicy.Media.LocalImageTotal > 0 && final != 1 {
-		return fmt.Errorf("local image unit returned %d final images, expected 1", final)
+	mediaPolicy := plan.Attempt.Route.ProcessingPolicy.Media
+	if mediaPolicy.CountMode == "NATIVE" {
+		if native.VariableImageOutputs() {
+			return nil
+		}
+		if final < 1 || actual < 1 {
+			return fmt.Errorf("provider returned no image outputs")
+		}
+		return nil
+	}
+	if mediaPolicy.LocalImageTotal > 0 {
+		if final < 1 || actual < 1 {
+			return fmt.Errorf("local image unit returned %d final images, expected at least 1", final)
+		}
+		return nil
 	}
 	effective, err := plan.EffectiveRequest()
 	if err != nil {
