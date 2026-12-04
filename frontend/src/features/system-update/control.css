@@ -41,6 +41,7 @@
 .m2-update-release-heading span { color: var(--m2-muted); font-size: 11px; }
 .m2-update-release-heading em { border: 1px solid var(--m2-positive, #18794e); border-radius: 999px; color: var(--m2-positive, #18794e); padding: 1px 6px; font-size: 10px; font-style: normal; font-weight: 650; }
 .m2-update-release-heading em.is-current { border-color: var(--m2-border-strong, var(--m2-border)); color: var(--m2-muted); }
+.m2-update-release-heading em.is-pending { border-color: color-mix(in srgb, var(--m2-warning, #b54708) 45%, var(--m2-border)); color: var(--m2-warning, #b54708); }
 .m2-update-release ul { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .m2-update-release li { display: flex; min-width: 0; align-items: flex-start; gap: 8px; color: var(--m2-ink-2); font-size: 12px; line-height: 1.55; }
 .m2-update-release li::before { width: 4px; height: 4px; flex: 0 0 4px; margin-top: 8px; border-radius: 50%; background: var(--m2-border-strong, var(--m2-border)); content: ''; }

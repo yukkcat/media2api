@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"encoding/json"
 	"io"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/yukkcat/media2api/internal/domain/attempt"
 	"github.com/yukkcat/media2api/internal/domain/job"
 	"github.com/yukkcat/media2api/internal/execution"
+	"github.com/yukkcat/media2api/internal/media"
 	"github.com/yukkcat/media2api/internal/provider"
 	providerfake "github.com/yukkcat/media2api/internal/provider/fake"
 )
@@ -20,12 +22,16 @@ func TestPostgresImageCountFailureIsDurableWithoutResubmission(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			completion := &provider.Completion{}
-			for range plan.Job.ExpectedOutputs + 1 {
-				completion.Outputs = append(completion.Outputs, provider.OutputSource{
+			completion := &provider.Completion{
+				Outputs: []provider.OutputSource{{
 					Kind: provider.OutputSourceInline, MediaType: "image/png",
 					Inline: io.NopCloser(strings.NewReader("count rejection must precede image transfer")),
-				})
+				}},
+				NativeResponse: &media.ProtocolPayload{
+					Protocol: "GEMINI",
+					Body:     json.RawMessage(`{"candidates":[{"content":{"parts":[{"thought":true,"inlineData":{"mimeType":"image/png","data":""}}]}}]}`),
+					Images:   []media.ProtocolImageBinding{{Pointer: "/candidates/0/content/parts/0/inlineData/data", Index: 0}},
+				},
 			}
 			executor := &providerfake.Executor{
 				Submission:     provider.Submission{Disposition: provider.SubmissionCompleted, Completion: completion},
@@ -62,7 +68,7 @@ func TestPostgresImageCountFailureIsDurableWithoutResubmission(t *testing.T) {
 			failure := terminal.Attempt.Failure
 			if terminal.Action != execution.PlanFinalize || terminal.Attempt.Status != attempt.StatusFailed ||
 				failure == nil || failure.Code != "invalid_output_count" || failure.PublicStatus != 502 ||
-				!strings.Contains(failure.PublicMessage, "exceeding expected count") || failure.Retry != provider.RetryNone {
+				!strings.Contains(failure.PublicMessage, "native response protocol does not match") || failure.Retry != provider.RetryNone {
 				t.Fatalf("count failure was not persisted for finalization: %+v", terminal)
 			}
 			finalized, err := fixture.module.Finalize(t.Context(), terminal)
@@ -74,5 +80,16 @@ func TestPostgresImageCountFailureIsDurableWithoutResubmission(t *testing.T) {
 				t.Fatalf("count failure replayed generation or retained capacity: held=%t releases=%d submissions=%d", held, releases, executor.SubmissionCount())
 			}
 		})
+	}
+}
+
+func TestPostgresNativeCountModeAcceptsExtraUpstreamImages(t *testing.T) {
+	fixture := newExecutionIntegrationFixture(t)
+	plan, err := fixture.module.Prepare(t.Context(), fixture.work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := plan.ValidateOutputCount(plan.Job.ExpectedOutputs+2, nil, nil); err != nil {
+		t.Fatalf("ValidateOutputCount() rejected extra upstream images in NATIVE mode: %v", err)
 	}
 }

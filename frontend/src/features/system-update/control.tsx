@@ -3,7 +3,7 @@ import { CheckCircle2, CircleAlert, Download, RefreshCw, Sparkles } from 'lucide
 import type { components } from '@/shared/api/generated'
 import { OperatorError, type OperatorClient } from '@/shared/api/transport'
 import { Button, ConfirmDialog, ErrorState, LoadingState, Modal } from '@/shared/ui'
-import { parseReleaseNotes, splitInlineCode } from './release'
+import { compareReleaseVersions, parseReleaseNotes, splitInlineCode } from './release'
 import './control.css'
 
 type UpdateStatus = components['schemas']['SystemUpdateStatus']
@@ -96,6 +96,13 @@ function UpdatePanel({ status, loading, refreshing, error, onRefresh, install }:
   const latestVersion = status?.latest_version || ''
   const installedLatest = sameVersion(currentVersion, latestVersion)
   const currentAheadOfRelease = status?.status === 'CURRENT' && !!latestVersion && !installedLatest
+  const releaseEntries = status ? parseReleaseNotes(status.release_notes) : []
+  const pendingReleaseVersion = status && latestVersion
+    ? releaseEntries.find(entry => {
+        const cmp = compareReleaseVersions(entry.version, latestVersion)
+        return cmp !== null && cmp > 0 && !sameVersion(entry.version, currentVersion)
+      })?.version ?? null
+    : null
   const statusTone = status?.status === 'CURRENT' ? 'is-current' : status?.status === 'UPDATE_AVAILABLE' ? 'is-update' : status?.status === 'CHECK_FAILED' ? 'is-failed' : 'is-development'
 
   const activeTask = taskActive(install.task)
@@ -136,6 +143,7 @@ function UpdatePanel({ status, loading, refreshing, error, onRefresh, install }:
             <div className="m2-update-summary-copy">
               <strong className="m2-update-summary-title">{statusLabel(status.status, currentAheadOfRelease)}</strong>
               {currentAheadOfRelease && <small>当前版本高于已发布版本，无需回退。</small>}
+              {!currentAheadOfRelease && !status.update_available && pendingReleaseVersion && <small>仓库日志已有 {pendingReleaseVersion}，但 GitHub Release 尚未发布（可能正在构建打包或流水线未通过）。</small>}
               {status.update_available && install.task && !install.task.supported && <small>{taskErrorMessage(install.task.error_code)}</small>}
               {status.update_available && install.task?.supported && !install.busy && <small>下载并校验新版本，通过兼容性检查后自动重启。</small>}
             </div>
@@ -153,10 +161,16 @@ function UpdatePanel({ status, loading, refreshing, error, onRefresh, install }:
       </> : installBanner}
     </div>
     {status && <div className="m2-update-notes" aria-label="版本更新日志" tabIndex={0}>
-        {parseReleaseNotes(status.release_notes).map(entry => <section className="m2-update-release" key={`${entry.version}-${entry.date}`}>
-          <div className="m2-update-release-heading"><strong>{entry.version === '未发布' ? '未发布' : entry.version}</strong>{entry.date && <span>{entry.date}</span>}{entry.version === status.latest_version && <em>最新发布</em>}{entry.version === status.current_version && <em className="is-current">当前</em>}</div>
-          <ul>{entry.items.map((item, index) => <li key={`${entry.version}-${index}`}><span className="m2-update-item-type">{item.type}</span><span>{splitInlineCode(item.content).map((segment, segmentIndex) => segment.kind === 'code' ? <code key={segmentIndex}>{segment.content}</code> : <span key={segmentIndex}>{segment.content}</span>)}</span></li>)}</ul>
-        </section>)}
+        {releaseEntries.map(entry => {
+          const isLatest = sameVersion(entry.version, status.latest_version)
+          const isCurrent = sameVersion(entry.version, currentVersion)
+          const cmpLatest = status.latest_version ? compareReleaseVersions(entry.version, status.latest_version) : null
+          const isUnreleased = !isLatest && !isCurrent && cmpLatest !== null && cmpLatest > 0
+          return <section className="m2-update-release" key={`${entry.version}-${entry.date}`}>
+            <div className="m2-update-release-heading"><strong>{entry.version === '未发布' ? '未发布' : entry.version}</strong>{entry.date && <span>{entry.date}</span>}{isUnreleased && <em className="is-pending">待发布 Release</em>}{isLatest && <em>最新发布</em>}{isCurrent && <em className="is-current">当前</em>}</div>
+            <ul>{entry.items.map((item, index) => <li key={`${entry.version}-${index}`}><span className="m2-update-item-type">{item.type}</span><span>{splitInlineCode(item.content).map((segment, segmentIndex) => segment.kind === 'code' ? <code key={segmentIndex}>{segment.content}</code> : <span key={segmentIndex}>{segment.content}</span>)}</span></li>)}</ul>
+          </section>
+        })}
         {!status.release_notes && <p className="m2-update-notes-empty">暂无更新日志。</p>}
       </div>}
     <ConfirmDialog open={confirmVersion !== null} title={`更新到 ${confirmVersion ?? ''}？`} description="请先备份重要数据。更新将下载并校验文件、检查数据库兼容性，然后重启服务；重启期间会短暂中断请求。" confirmLabel="已备份，开始更新" onClose={() => setConfirmVersion(null)} onConfirm={() => { const target = confirmVersion; setConfirmVersion(null); if (target) void install.start(target) }} />

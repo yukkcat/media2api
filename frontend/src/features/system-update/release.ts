@@ -65,3 +65,50 @@ export function splitInlineCode(value: string): Array<{ kind: 'text' | 'code'; c
   if (cursor < source.length) segments.push({ kind: 'text', content: source.slice(cursor) })
   return segments.length ? segments : [{ kind: 'text', content: source }]
 }
+
+type ParsedSemver = { major: number; minor: number; patch: number; prerelease: string[] }
+
+function parseSemver(value: string): ParsedSemver | null {
+  const match = String(value || '').trim().match(/^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$/)
+  if (!match) return null
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    prerelease: match[4] ? match[4].split('.') : [],
+  }
+}
+
+export function compareReleaseVersions(left: string, right: string): number | null {
+  const a = parseSemver(left)
+  const b = parseSemver(right)
+  if (!a || !b) return null
+  for (const [x, y] of [[a.major, b.major], [a.minor, b.minor], [a.patch, b.patch]] as const) {
+    if (x < y) return -1
+    if (x > y) return 1
+  }
+  if (!a.prerelease.length || !b.prerelease.length) {
+    if (a.prerelease.length === b.prerelease.length) return 0
+    return a.prerelease.length === 0 ? 1 : -1
+  }
+  const limit = Math.min(a.prerelease.length, b.prerelease.length)
+  for (let i = 0; i < limit; i += 1) {
+    const ap = a.prerelease[i] ?? ''
+    const bp = b.prerelease[i] ?? ''
+    const aNum = /^\d+$/.test(ap)
+    const bNum = /^\d+$/.test(bp)
+    if (aNum && bNum) {
+      const an = Number(ap)
+      const bn = Number(bp)
+      if (an < bn) return -1
+      if (an > bn) return 1
+    } else if (aNum !== bNum) {
+      return aNum ? -1 : 1
+    } else if (ap !== bp) {
+      return ap < bp ? -1 : 1
+    }
+  }
+  if (a.prerelease.length < b.prerelease.length) return -1
+  if (a.prerelease.length > b.prerelease.length) return 1
+  return 0
+}

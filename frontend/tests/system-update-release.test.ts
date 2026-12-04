@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseReleaseNotes, splitInlineCode } from '@/features/system-update/release'
+import { compareReleaseVersions, parseReleaseNotes, splitInlineCode } from '@/features/system-update/release'
 
 describe('system update release notes', () => {
   it('parses unreleased and dated entries with typed bullets', () => {
@@ -16,5 +16,13 @@ describe('system update release notes', () => {
       { kind: 'code', content: 'CHANGELOG.md' },
       { kind: 'text', content: ' 后显示' },
     ])
+  })
+
+  it('compares semantic release and prerelease versions accurately', () => {
+    expect(compareReleaseVersions('v0.1.0-rc.8', 'v0.1.0-rc.7')).toBe(1)
+    expect(compareReleaseVersions('0.1.0-rc.7', 'v0.1.0-rc.7')).toBe(0)
+    expect(compareReleaseVersions('v0.1.0-rc.10', 'v0.1.0-rc.2')).toBe(1)
+    expect(compareReleaseVersions('v0.1.0', 'v0.1.0-rc.8')).toBe(1)
+    expect(compareReleaseVersions('未发布', 'v0.1.0-rc.8')).toBeNull()
   })
 })
