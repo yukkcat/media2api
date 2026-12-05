@@ -212,8 +212,9 @@ test('文档用途只来自所选精确版本，不从其他版本借用上游�
   clientV2.manifest.documentation!.summary = '仅第二版调用资料'
   await openCatalog(page, [clientV1, providerV1, clientV2])
   const detail = await openDetail(page, 'Versioned Images')
-  await expect(detail.getByRole('status')).toContainText('选择版本')
   const version = detail.getByRole('combobox', { name: '插件版本', exact: true })
+  await expect(version).toContainText('2.0.0 · 已发布')
+  await expect(detail.getByText('仅第二版调用资料', { exact: true })).toBeVisible()
   await chooseOption(page, version, '1.0.0 · 已发布')
   await chooseOption(page, detail.getByRole('combobox', { name: '文档用途', exact: true }), '上游接口文档')
   await section(detail, '调用示例')
@@ -298,8 +299,9 @@ test('公共文档仅展示一次，官方执行器包保留协议身份并可�
   provider.execution_key = { kind: 'provider', id: 'openai-images', version: '1.0.0' }
   await openCatalog(page, [fixture('client/openai-images'), fixture('provider/openai-images'), client, provider])
   await expect(page.getByRole('button', { name: rowButtonPattern('OpenAI Images') })).toHaveCount(1)
+  await expect(page.getByRole('link', { name: '配置 OpenAI Images 渠道', exact: true })).toHaveAttribute('href', '/channels?new=1&plugin=openai-images&version=1.2.0')
   const detail = await openDetail(page, 'OpenAI Images')
-  await chooseOption(page, detail.getByRole('combobox', { name: '插件版本', exact: true }), '1.2.0 · 已发布')
+  await expect(detail.getByRole('combobox', { name: '插件版本', exact: true })).toContainText('1.2.0 · 已发布')
   await expect(detail.getByText('统一发布的公共文档', { exact: true })).toBeVisible()
   await expect(detail.getByRole('combobox', { name: '文档用途', exact: true })).toHaveCount(0)
   await expect(detail.getByRole('button', { name: '管理插件', exact: true })).toBeVisible()
@@ -486,10 +488,19 @@ test('切换参考模型动态过滤示例场景与接口说明，并渲染模�
   await expect(geminiDetail.getByRole('region', { name: '接口文档', exact: true })).toContainText('不支持 PDF 与视频输入')
   await geminiDetail.getByRole('button', { name: '关闭插件详情', exact: true }).click()
 
-  // OpenAI Images: SVG & GIF scenarios appear on 2.6 and hide on 2.5 / 2.
+  // OpenAI Images: SVG & GIF scenarios appear on 2.6 and hide on 2.5 / 2; bold inline code renders without literal backticks.
   const openAIDetail = await openDetail(page, 'OpenAI Images')
+  const initialBox = await openAIDetail.boundingBox()
   await section(openAIDetail, '模型说明')
   await expect(openAIDetail.getByRole('heading', { name: 'OpenAI GPT Image 模型官方能力对照', exact: true })).toBeVisible()
+  await expect(openAIDetail.getByRole('table')).not.toContainText('`svg`')
+  if ((page.viewportSize()?.width ?? 0) >= 1200 && initialBox) {
+    await expect.poll(async () => (await openAIDetail.boundingBox())?.width ?? 0).toBeGreaterThan(initialBox.width + 150)
+    await page.screenshot({ path: '../output/playwright/openai-guide-wide.png', animations: 'disabled' })
+    await openAIDetail.getByRole('button', { name: '放大宽屏阅读', exact: true }).click()
+    await expect.poll(async () => (await openAIDetail.boundingBox())?.width ?? 0).toBeGreaterThan(1200)
+    await openAIDetail.getByRole('button', { name: '收起宽屏视图', exact: true }).click()
+  }
   await noHorizontalOverflow(page, openAIDetail)
 
   await section(openAIDetail, '调用示例')

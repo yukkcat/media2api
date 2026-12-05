@@ -9,13 +9,15 @@
   transform:none;
   display:flex;
   flex-direction:column;
+  transition:width 220ms cubic-bezier(.16,1,.3,1);
 }
 .m2-sheet > .m2-modal-head { flex-shrink:0; border-bottom:1px solid var(--m2-border); padding:10px 16px; }
 .m2-sheet > .m2-modal-body { flex:1; min-height:0; padding:12px 16px; overscroll-behavior:contain; }
 .m2-sheet > .m2-modal-foot { flex-shrink:0; padding:10px 16px; }
 .m2-modal > .m2-modal-body { container-name:m2-modal-body; container-type:inline-size; }
 .m2-modal > .m2-modal-foot { container-name:m2-modal-foot; container-type:inline-size; }
-.m2-modal-head > div { min-width:0; }
+.m2-modal-head > div:first-child { min-width:0; }
+.m2-modal-head-actions { display:inline-flex; flex-shrink:0; align-items:center; gap:4px; }
 .m2-modal-head h2 { overflow-wrap:anywhere; }
 .m2-sheet .m2-input:focus-visible { border-color:transparent; outline:2px solid var(--m2-focus); outline-offset:-1px; box-shadow:none; }
 .m2-sheet .m2-input[aria-invalid=true]:focus-visible { outline-color:var(--m2-danger); }

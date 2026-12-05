@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import { Maximize2, Minimize2 } from 'lucide-react'
 import type { PluginDescriptor } from '@/shared/api/types'
-import { Button, Segmented, Select } from '@/shared/components/primitives'
+import { Button, IconButton, Segmented, Select } from '@/shared/components/primitives'
 import { ProtocolParameterControl } from '@/shared/components/protocol-parameter-control'
 import { Sheet } from '@/shared/components/structure'
 import { Disclosure } from '@/shared/components/disclosure'
@@ -15,7 +16,7 @@ import { buildExample } from './example-languages'
 import { ConfigurePluginLink } from './plugin-actions'
 import { PluginConnections } from './plugin-connections'
 import { PluginRuntime } from './plugin-runtime'
-import { customPluginIdentity, familyVersions, type PluginFamily } from './plugin-families'
+import { customPluginIdentity, defaultFamilyVersion, familyVersions, type PluginFamily } from './plugin-families'
 import type { PluginIdentity } from './protocol-plugin-data'
 
 type DetailProps = { family: PluginFamily; open: boolean; onClose: () => void; onManage: (identity: PluginIdentity) => void }
@@ -28,8 +29,11 @@ const identity = (entry: PluginDescriptor) => JSON.stringify(entry.manifest.key)
 
 function FamilyContent({ family, open, onClose, onManage }: DetailProps) {
   const versions = familyVersions(family)
-  const [version, setVersion] = useState('')
-  const release = versions.find(item => item.version === version) ?? (versions.length === 1 ? versions[0] : undefined)
+  const defaultRelease = defaultFamilyVersion(versions)
+  const [version, setVersion] = useState(() => defaultRelease?.version ?? '')
+  const [section, setSection] = useState('overview')
+  const [expanded, setExpanded] = useState(false)
+  const release = versions.find(item => item.version === version) ?? defaultRelease
   const clients = release?.entries.filter(item => item.manifest.key.kind === 'client') ?? []
   const providers = release?.entries.filter(item => item.manifest.key.kind === 'provider') ?? []
   // A public plugin version owns one client and one provider implementation.
@@ -39,19 +43,24 @@ function FamilyContent({ family, open, onClose, onManage }: DetailProps) {
   const provider = providers[0]
   const entry = client ?? (clients.length === 0 ? provider : undefined)
   const managed = customPluginIdentity(family, release?.version)
-  return <Sheet open={open} title={family.name} width="800px" closeLabel="关闭插件详情" onClose={onClose} footer={<div className="m2-plugin-detail-actions">
-    {managed && <Button variant="secondary" size="sm" onClick={() => onManage(managed)}>管理插件</Button>}
-    {provider && <ConfigurePluginLink entry={provider} />}
-  </div>}>
+  const hasGuide = Boolean(entry?.manifest.documentation?.guide_markdown || provider?.manifest.documentation?.guide_markdown)
+  const sheetWidth = expanded
+    ? 'min(1440px, calc(100vw - 20px))'
+    : (section === 'guide' && hasGuide ? 'min(1160px, calc(100vw - 24px))' : '820px')
+  return <Sheet open={open} title={family.name} width={sheetWidth} closeLabel="关闭插件详情" onClose={onClose}
+    headerActions={<IconButton className="m2-plugin-expand-toggle" label={expanded ? '收起宽屏视图' : '放大宽屏阅读'} onClick={() => setExpanded(value => !value)}>{expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</IconButton>}
+    footer={<div className="m2-plugin-detail-actions">
+      {managed && <Button variant="secondary" size="sm" onClick={() => onManage(managed)}>管理插件</Button>}
+      {provider && <ConfigurePluginLink entry={provider} />}
+    </div>}>
     <div className="m2-plugin-family-content">
       {versions.length > 1 && <label className="m2-plugin-control"><span>插件版本</span><Select aria-label="插件版本" placeholder="选择精确版本" value={release?.version ?? ''} onValueChange={setVersion} options={versions.map(item => ({ value: item.version, label: `${item.version} · ${item.entries[0].manifest.lifecycle === 'published' ? '已发布' : item.entries[0].manifest.lifecycle === 'draft' ? '草稿' : '已停用'}` }))} /></label>}
-      {entry ? <DetailContent key={JSON.stringify([identity(entry), provider && identity(provider)])} entry={entry} provider={provider} /> : <p className="m2-support-note" role="status">选择版本后查看文档和配置。</p>}
+      {entry ? <DetailContent key={JSON.stringify([identity(entry), provider && identity(provider)])} entry={entry} provider={provider} section={section} onSectionChange={setSection} /> : <p className="m2-support-note" role="status">选择版本后查看文档和配置。</p>}
     </div>
   </Sheet>
 }
 
-function DetailContent({ entry, provider }: { entry: PluginDescriptor; provider?: PluginDescriptor }) {
-  const [section, setSection] = useState('overview')
+function DetailContent({ entry, provider, section: requestedSection, onSectionChange }: { entry: PluginDescriptor; provider?: PluginDescriptor; section: string; onSectionChange: (section: string) => void }) {
   const sources = provider && provider !== entry ? [entry, provider] : [entry]
   const [sourceKind, setSourceKind] = useState(entry.manifest.key.kind)
   const source = sources.find(item => item.manifest.key.kind === sourceKind) ?? entry
@@ -65,10 +74,11 @@ function DetailContent({ entry, provider }: { entry: PluginDescriptor; provider?
     ...(sources.some(item => item.manifest.documentation?.examples.length) ? [{ value: 'examples', label: '调用示例' }] : []),
     { value: 'runtime', label: '节点状态' },
   ]
+  const section = sections.some(item => item.value === requestedSection) ? requestedSection : 'overview'
   const readingDocumentation = section === 'overview' || section === 'guide' || section === 'interface' || section === 'examples'
   return <div className="m2-plugin-detail">
     <div className="m2-plugin-doc-summary"><PluginIcon entry={entry} /><p>{doc?.summary ?? source.manifest.description ?? '已注册协议插件'}</p></div>
-    <Segmented value={section} onChange={setSection} options={sections} ariaLabel="插件详情内容" />
+    <Segmented value={section} onChange={onSectionChange} options={sections} ariaLabel="插件详情内容" />
     {readingDocumentation && differentDocumentation && <label className="m2-plugin-control"><span>文档用途</span><Select aria-label="文档用途" value={source.manifest.key.kind} onValueChange={value => setSourceKind(value as typeof sourceKind)} options={sources.map(item => ({ value: item.manifest.key.kind, label: item.manifest.key.kind === 'client' ? '平台调用文档' : '上游接口文档', icon: <PluginIcon entry={item} size={21} /> }))} /></label>}
     <section className="m2-plugin-detail-content" aria-label={sections.find(item => item.value === section)?.label}>
       {readingDocumentation && <DocumentationContent key={identity(source)} entry={source} provider={provider} section={section} />}

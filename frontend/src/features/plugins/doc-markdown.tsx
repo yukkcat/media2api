@@ -50,7 +50,7 @@ function renderInline(text: string): ReactNode[] {
     if (token.startsWith('`') && token.endsWith('`')) {
       nodes.push(<code key={key++}>{token.slice(1, -1)}</code>)
     } else if (token.startsWith('**') && token.endsWith('**')) {
-      nodes.push(<strong key={key++}>{token.slice(2, -2)}</strong>)
+      nodes.push(<strong key={key++}>{renderInline(token.slice(2, -2))}</strong>)
     } else if (token.startsWith('[')) {
       const divider = token.indexOf('](')
       const label = token.slice(1, divider)

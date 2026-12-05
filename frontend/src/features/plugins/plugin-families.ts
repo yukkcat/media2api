@@ -1,7 +1,7 @@
 import type { PluginDescriptor, PluginKind } from '@/shared/api/types'
 import { OperatorError } from '@/shared/api/transport'
 import { readProtocolFamily, type PluginFamilyCategory } from '@/shared/domain/plugins'
-import { compareProtocolPlugins } from '@/shared/domain/plugin-order'
+import { comparePluginVersions, compareProtocolPlugins } from '@/shared/domain/plugin-order'
 import { pluginDisplayName } from '@/shared/domain/protocol-display'
 import type { PluginIdentity } from './protocol-plugin-data'
 
@@ -56,7 +56,7 @@ export function familyDirections(family: PluginFamily): PluginKind[] {
   return [...new Set(family.entries.map(entry => entry.manifest.key.kind))]
 }
 
-/** A shared version never borrows an implementation from another release. */
+/** A shared version never borrows an implementation from another release; newest versions appear first. */
 export function familyVersions(family: PluginFamily): { version: string; entries: PluginDescriptor[] }[] {
   const versions = new Map<string, PluginDescriptor[]>()
   for (const entry of family.entries) {
@@ -64,6 +64,11 @@ export function familyVersions(family: PluginFamily): { version: string; entries
     versions.set(version, [...(versions.get(version) ?? []), entry])
   }
   return [...versions].map(([version, entries]) => ({ version, entries }))
+    .sort((a, b) => comparePluginVersions(b.version, a.version))
+}
+
+export function defaultFamilyVersion(versions: readonly { version: string; entries: PluginDescriptor[] }[]): { version: string; entries: PluginDescriptor[] } | undefined {
+  return versions.find(item => item.entries.some(entry => entry.manifest.lifecycle === 'published')) ?? versions[0]
 }
 
 /** Management targets explicit package ownership and an exact shared version. */

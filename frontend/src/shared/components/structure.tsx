@@ -45,10 +45,10 @@ export function Toolbar({ children, className = '' }: { children: ReactNode; cla
 
 export function DataTable({ children, className = '', label }: { children: ReactNode; className?: string; label?: string }) { return <div className={`m2-table-wrap ${className}`.trim()}><table className="m2-table" aria-label={label}>{children}</table></div> }
 
-type DialogSurfaceProps = { open: boolean; title: string; description?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: string; busy?: boolean; dirty?: boolean; closeLabel?: string; placement?: 'center' | 'right'; layer?: 'default' | 'above-sheet'; className?: string; overlayClassName?: string }
+type DialogSurfaceProps = { open: boolean; title: string; description?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; headerActions?: ReactNode; width?: string; busy?: boolean; dirty?: boolean; closeLabel?: string; placement?: 'center' | 'right'; layer?: 'default' | 'above-sheet'; className?: string; overlayClassName?: string }
 export const managementSheetWidth = 'min(720px, 100vw)'
 const DialogCloseContext = createContext<(() => void) | null>(null)
-function DialogSurface({ open, title, description, onClose, children, footer, width = '520px', busy = false, dirty = false, closeLabel, placement = 'center', layer = 'default', className = '', overlayClassName = '' }: DialogSurfaceProps) {
+function DialogSurface({ open, title, description, onClose, children, footer, headerActions, width = '520px', busy = false, dirty = false, closeLabel, placement = 'center', layer = 'default', className = '', overlayClassName = '' }: DialogSurfaceProps) {
   const [discard, setDiscard] = useState(false)
   const trigger = useRef<HTMLElement | null>(null)
   const escapeMenu = useRef<(() => void) | null>(null)
@@ -73,7 +73,7 @@ function DialogSurface({ open, title, description, onClose, children, footer, wi
           const target = event.detail.originalEvent.target
           if (target instanceof Element && target.closest('[data-toast-viewport]')) event.preventDefault()
         }}>
-        <div className="m2-modal-head"><div><Dialog.Title>{title}</Dialog.Title>{description ? <Dialog.Description>{description}</Dialog.Description> : <Dialog.Description className="sr-only">{title}</Dialog.Description>}</div><IconButton label={closeLabel ?? '关闭'} onClick={close} disabled={busy}><X size={18} /></IconButton></div>
+        <div className="m2-modal-head"><div><Dialog.Title>{title}</Dialog.Title>{description ? <Dialog.Description>{description}</Dialog.Description> : <Dialog.Description className="sr-only">{title}</Dialog.Description>}</div><div className="m2-modal-head-actions">{headerActions}<IconButton label={closeLabel ?? '关闭'} onClick={close} disabled={busy}><X size={18} /></IconButton></div></div>
         <DialogMenuEscapeContext.Provider value={registerEscapeMenu}>
           <DialogCloseContext.Provider value={close}>
             <div className="m2-modal-body">{children}</div>

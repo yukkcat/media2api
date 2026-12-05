@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.1.0--rc.15-111827" alt="Version v0.1.0-rc.15" />
+  <img src="https://img.shields.io/badge/version-v0.1.0--rc.16-111827" alt="Version v0.1.0-rc.16" />
   <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go 1.26" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=111827" alt="React 19" />
   <img src="https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 16+" />
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.15">v0.1.0-rc.15 Release</a>
+  <a href="https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.16">v0.1.0-rc.16 Release</a>
   &nbsp;|&nbsp; <a href="./CHANGELOG.md">更新说明</a>
   &nbsp;|&nbsp; <a href="./docs/protocol-compatibility.zh-CN.md">协议兼容表</a>
   &nbsp;|&nbsp; <a href="./docs/README.md">维护文档</a>
@@ -105,11 +105,11 @@ curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/main/deploy/insta
 
 首次安装会交互询问应用端口（默认 `8080`）、安装目录、Git 分支或版本标签，以及拉取官方 GHCR 镜像、自定义镜像站或本地源码构建，直接回车即可采用默认值。脚本会自动生成随机密钥、初始化 PostgreSQL 与 Redis，并等待健康检查通过。
 
-固定安装指定版本（例如 `v0.1.0-rc.15`）：
+固定安装指定版本（例如 `v0.1.0-rc.16`）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/v0.1.0-rc.15/deploy/install.sh \
-  | bash -s -- install --install-dir "$HOME/media2api" --ref v0.1.0-rc.15
+curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/v0.1.0-rc.16/deploy/install.sh \
+  | bash -s -- install --install-dir "$HOME/media2api" --ref v0.1.0-rc.16
 ```
 
 ### 克隆仓库或手动 Docker Compose

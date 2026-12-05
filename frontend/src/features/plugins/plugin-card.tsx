@@ -8,7 +8,7 @@ import { OverflowDetails } from '@/shared/components/overflow-details'
 import { PluginIcon } from '@/shared/components/plugin-icon'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/components/ui/tooltip'
 import { ConfigurePluginLink } from './plugin-actions'
-import { customPluginIdentity, familyEntries, familyVersions, type PluginFamily } from './plugin-families'
+import { customPluginIdentity, defaultFamilyVersion, familyVersions, type PluginFamily } from './plugin-families'
 import type { PluginIdentity } from './protocol-plugin-data'
 import { categoryLabels } from './plugin-labels'
 import { availableProviderPlugins, type ProviderPlugin } from '@/shared/domain/plugins'
@@ -43,8 +43,12 @@ export const pluginCapabilityLabels: Record<string, string> = {
 
 const capabilityOrder = Object.keys(pluginCapabilityLabels)
 
+function latestEntriesFor(family: PluginFamily) {
+  return defaultFamilyVersion(familyVersions(family))?.entries ?? family.entries
+}
+
 function capabilitiesFor(family: PluginFamily) {
-  return [...new Set(family.entries.flatMap(entry => entry.manifest.capabilities))].sort((a, b) => {
+  return [...new Set(latestEntriesFor(family).flatMap(entry => entry.manifest.capabilities))].sort((a, b) => {
     const rank = (value: string) => capabilityOrder.includes(value) ? capabilityOrder.indexOf(value) : capabilityOrder.length
     return rank(a) - rank(b)
   })
@@ -69,7 +73,9 @@ type PluginAction =
   | { kind: 'details'; label: '查看版本' | '查看详情' }
 
 function pluginActionsFor(family: PluginFamily): PluginAction[] {
-  const providers = availableProviderPlugins(familyEntries(family, 'provider'))
+  const versions = familyVersions(family)
+  const release = defaultFamilyVersion(versions)
+  const providers = availableProviderPlugins((release?.entries ?? family.entries).filter(entry => entry.manifest.key.kind === 'provider'))
   if (providers.length === 1) {
     const actions: PluginAction[] = [{ kind: 'configure', entry: providers[0] }]
     const identity = customPluginIdentity(family, providers[0].manifest.key.version)
@@ -77,9 +83,9 @@ function pluginActionsFor(family: PluginFamily): PluginAction[] {
     return actions
   }
   if (providers.length > 1) return [{ kind: 'select', label: '配置渠道' }]
-  const identity = customPluginIdentity(family)
+  const identity = customPluginIdentity(family, release?.version)
   if (identity) return [{ kind: 'manage', identity }]
-  return [{ kind: 'details', label: familyVersions(family).length > 1 ? '查看版本' : '查看详情' }]
+  return [{ kind: 'details', label: versions.length > 1 ? '查看版本' : '查看详情' }]
 }
 
 function PluginActions({ family, onSelect, onManage, compact = false }: {
@@ -109,7 +115,8 @@ function PluginActions({ family, onSelect, onManage, compact = false }: {
 }
 
 function interfaceSummary(family: PluginFamily) {
-  const summaries = family.entries.map(entry => {
+  const entries = latestEntriesFor(family)
+  const summaries = entries.map(entry => {
     const overview = entry.manifest.documentation?.overview
     return ['接口格式', '已接入'].map(name => overview?.find(field => field.name === name)?.value).filter(Boolean).join(' · ')
   })
@@ -118,7 +125,7 @@ function interfaceSummary(family: PluginFamily) {
   // A family may expose different client/provider overviews while still
   // having a useful protocol-level summary. Prefer that shared documentation
   // fallback so multi-entry protocols do not render an empty card.
-  for (const entry of family.entries) {
+  for (const entry of entries) {
     const fallback = entry.manifest.documentation?.summary || entry.manifest.description
     if (fallback) return fallback
   }
@@ -132,7 +139,7 @@ function PluginHeading({ family, onSelect, versionStatus }: { family: PluginFami
   return <h3 className="m2-plugin-title" aria-label={family.name}><button className="m2-plugin-heading-button" type="button" onClick={onSelect} aria-haspopup="dialog" aria-label={accessibleName}>
     <PluginIcon entry={family.entries[0]} />
     <span className="m2-plugin-card-identity"><OverflowDetails label={family.name} focusable={false}><strong>{family.name}</strong></OverflowDetails><OverflowDetails label={metadata} focusable={false}><span>{category}<span aria-hidden="true"> · </span>{source}</span></OverflowDetails></span>
-    {versionStatus && <PluginTooltip label={versionStatus.updateAvailable ? `当前 ${versionStatus.current}，可更新至 ${versionStatus.available}` : `当前版本 ${versionStatus.current}`}><span className="m2-plugin-card-version" aria-label={versionStatus.updateAvailable ? `当前版本 ${versionStatus.current}，可更新至 ${versionStatus.available}` : `当前版本 ${versionStatus.current}`}><span>v{versionStatus.current}</span>{versionStatus.updateAvailable && <span className="m2-plugin-update-dot" aria-hidden="true" />}</span></PluginTooltip>}
+    {versionStatus && <PluginTooltip label={versionStatus.updateAvailable ? `当前 ${versionStatus.current}，可更新至 ${versionStatus.available}` : `当前版本 ${versionStatus.current}`}><span className="m2-plugin-card-version" aria-label={versionStatus.updateAvailable ? `当前版本 ${versionStatus.current}，可更新至 ${versionStatus.available}` : `当前版本 ${versionStatus.current}`}><span>v{versionStatus.current.replace(/^v/i, '')}</span>{versionStatus.updateAvailable && <span className="m2-plugin-update-dot" aria-hidden="true" />}</span></PluginTooltip>}
     <ChevronRight className="m2-plugin-card-arrow" size={16} aria-hidden="true" />
   </button></h3>
 }
@@ -162,7 +169,8 @@ function PluginCardBody({ summary, models, family }: { summary?: string; models:
 }
 
 export function PluginCard({ family, onSelect, onManage, versionStatus }: FamilyActionProps) {
-  const models = [...new Map(family.entries.flatMap(entry => entry.manifest.documentation?.models ?? []).map(model => [model.id, model])).values()]
+  const entries = latestEntriesFor(family)
+  const models = [...new Map(entries.flatMap(entry => entry.manifest.documentation?.models ?? []).map(model => [model.id, model])).values()]
   const summary = interfaceSummary(family)
   return <PluginCardShell family={family} onSelect={onSelect} onManage={onManage} versionStatus={versionStatus}>
     <PluginCardBody summary={summary} models={models} family={family} />
