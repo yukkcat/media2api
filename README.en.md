@@ -30,10 +30,6 @@
 > [!WARNING]
 > Media2API is currently in Release Candidate (RC) testing. Database schemas and data models may introduce breaking changes between pre-releases; always back up your configuration and data before upgrading.
 
-<p align="center">
-  💬 Join the Community QQ Group 【Media2api 交流群】: <a href="https://qm.qq.com/q/utPsiwfA3K"><strong>https://qm.qq.com/q/utPsiwfA3K</strong></a>
-</p>
-
 ## Capabilities
 
 |       | Domain               | Highlights                                                                                                              |
@@ -236,7 +232,7 @@ Licensed under the [GNU Affero General Public License v3.0](./LICENSE) (`AGPL-3.
   <img alt="Media2API Contributors" src="https://contrib.rocks/image?repo=yukkcat/media2api" />
 </a>
 
-## Community & Contact
+## Contact Us
 
-- QQ Group 【Media2api 交流群】: [https://qm.qq.com/q/utPsiwfA3K](https://qm.qq.com/q/utPsiwfA3K)
+- 💬 Join QQ Group 【Media2api 交流群】: [1103851046](https://qm.qq.com/q/utPsiwfA3K)
 - Bug Reports & Feature Requests: [GitHub Issues](https://github.com/yukkcat/media2api/issues)

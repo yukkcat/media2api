@@ -30,10 +30,6 @@
 > [!WARNING]
 > 本项目当前处于测试候选（RC）阶段。数据库结构与数据模型仍可能发生不兼容变更，升级前请备份重要配置与数据。
 
-<p align="center">
-  💬 点击链接加入群聊【Media2api 交流群】：<a href="https://qm.qq.com/q/utPsiwfA3K"><strong>https://qm.qq.com/q/utPsiwfA3K</strong></a>
-</p>
-
 ## 核心能力
 
 Media2API 专注于图片生成与图片编辑协议的统一编排、格式互转、故障转移与资产托管。即使你手头只有单一上游渠道（例如 Gemini、Seedream 或 FLUX），也能将其映射为统一的公开模型名，同时供 OpenAI SDK、New API、Gemini 客户端及异步批处理系统调用。
@@ -314,7 +310,7 @@ pnpm dev
   <img alt="Media2API Contributors" src="https://contrib.rocks/image?repo=yukkcat/media2api" />
 </a>
 
-## 社区与联系
+## 联系我们
 
-- 点击链接加入群聊【Media2api 交流群】：[https://qm.qq.com/q/utPsiwfA3K](https://qm.qq.com/q/utPsiwfA3K)
+- 💬 点击链接加入群聊【Media2api 交流群】：[1103851046](https://qm.qq.com/q/utPsiwfA3K)
 - 问题反馈与功能建议：[GitHub Issues](https://github.com/yukkcat/media2api/issues)
