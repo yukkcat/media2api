@@ -53,9 +53,9 @@ func TestBuiltinPluginDocumentationFixture(t *testing.T) {
 	fixture := map[string]controlplane.PluginDescriptor{}
 	want := map[string]string{
 		"client/unified-async": providerbuiltin.UnifiedAsyncPluginVersion,
-		"client/openai-images": "1.0.0", "client/gemini-images": providerbuiltin.GeminiPluginVersion, "client/platform-images": "1.0.0",
-		"provider/openai-images": "1.0.0", "provider/gemini-images": providerbuiltin.GeminiPluginVersion,
-		"provider/media2api-images": "1.0.0", "provider/unified-async": providerbuiltin.UnifiedAsyncPluginVersion,
+		"client/openai-images": providerbuiltin.PluginVersion, "client/gemini-images": providerbuiltin.GeminiPluginVersion, "client/platform-images": providerbuiltin.PluginVersion,
+		"provider/openai-images": providerbuiltin.PluginVersion, "provider/gemini-images": providerbuiltin.GeminiPluginVersion,
+		"provider/media2api-images": providerbuiltin.PluginVersion, "provider/unified-async": providerbuiltin.UnifiedAsyncPluginVersion,
 		"client/qwen-images": "1.0.0", "client/seedream-images": "1.0.0", "client/grok-images": "1.0.0",
 		"provider/qwen-images": "1.0.0", "provider/seedream-images": "1.0.0", "provider/grok-images": "1.0.0",
 	}

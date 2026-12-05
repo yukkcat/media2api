@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/yukkcat/media2api/internal/artifact"
 	"github.com/yukkcat/media2api/internal/artifactingress"
 	generated "github.com/yukkcat/media2api/internal/generated/geminiimages"
+	"github.com/yukkcat/media2api/internal/inputsource"
 	"github.com/yukkcat/media2api/internal/intake"
 	"github.com/yukkcat/media2api/internal/media"
 )
@@ -50,12 +52,19 @@ func (adapter *Adapter) resolveInputs(ctx context.Context, client intake.Authent
 			return nil, &artifactingress.Fault{Kind: artifactingress.FaultTooLarge, Message: "Inline image data exceeds the configured byte limit"}
 		}
 		total += size
-		mediaType, err := artifact.CanonicalImageMediaType(images[index].MimeType)
+		mediaType, err := inputsource.CanonicalMultimodalInputMediaType(images[index].MimeType)
 		if err != nil {
-			return nil, &artifactingress.Fault{Kind: artifactingress.FaultUnprocessable, Message: "Inline image media type is unsupported"}
+			return nil, &artifactingress.Fault{Kind: artifactingress.FaultUnprocessable, Message: "Inline media type is unsupported"}
 		}
-		if detected, detectErr := artifact.CanonicalImageMediaType(http.DetectContentType(images[index].Data)); detectErr == nil {
-			mediaType = detected
+		if strings.HasPrefix(mediaType, "image/") {
+			if detected, detectErr := artifact.CanonicalImageMediaType(http.DetectContentType(images[index].Data)); detectErr == nil {
+				mediaType = detected
+			}
+		} else {
+			prefixLen := min(len(images[index].Data), 512)
+			if _, detectErr := inputsource.DetectMultimodalInputMediaType(images[index].Data[:prefixLen], mediaType); detectErr != nil {
+				return nil, &artifactingress.Fault{Kind: artifactingress.FaultUnprocessable, Message: "Inline PDF or video data does not match its declared media type"}
+			}
 		}
 		images[index].MimeType = mediaType
 	}
@@ -74,6 +83,7 @@ func (adapter *Adapter) resolveInputs(ctx context.Context, client intake.Authent
 			Encoding:         artifactingress.EncodingRaw,
 			MediaKind:        media.KindImage,
 			MediaType:        image.MimeType,
+			AllowMultimodal:  true,
 		}, image.Data)
 		if err != nil {
 			return nil, err

@@ -45,7 +45,7 @@ describe('Operator transport', () => {
     expect([...new Uint8Array(await image.arrayBuffer())]).toEqual([...bytes])
     expect(fetcher).toHaveBeenCalledWith(path, expect.objectContaining({
       method: 'GET', redirect: 'error', credentials: 'omit', mode: 'same-origin', cache: 'no-store',
-      headers: { Accept: 'image/png, image/jpeg, image/webp, image/gif', Authorization: 'Bearer operator-token' },
+      headers: { Accept: 'image/png, image/jpeg, image/webp, image/gif, image/svg+xml', Authorization: 'Bearer operator-token' },
     }))
     client.close()
   })

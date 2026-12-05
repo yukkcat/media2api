@@ -60,7 +60,7 @@ export function LoginPage() {
           <form className="m2-login-form" aria-label="登录" onSubmit={submit} aria-busy={session.connecting}>
             <label className="m2-login-label" htmlFor="operator-token">管理令牌</label>
             <div className="m2-login-secret">
-              <TextInput ref={input} id="operator-token" name="operator-token" type={visible ? 'text' : 'password'} autoComplete="off" autoCapitalize="none" spellCheck={false} autoFocus value={token} disabled={session.connecting} placeholder="输入管理令牌" aria-invalid={!!error} aria-describedby={error ? 'login-error' : undefined} onChange={event => { setToken(event.target.value); setValidation('') }} />
+              <TextInput ref={input} id="operator-token" name="operator-token" type={visible ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" spellCheck={false} autoFocus value={token} disabled={session.connecting} placeholder="输入管理令牌" aria-invalid={!!error} aria-describedby={error ? 'login-error' : undefined} onChange={event => { setToken(event.target.value); setValidation('') }} />
               <IconButton label={visible ? '隐藏管理令牌' : '显示管理令牌'} aria-pressed={visible} disabled={session.connecting} onClick={() => setVisible(value => !value)} type="button">{visible ? <EyeOff size={17} /> : <Eye size={17} />}</IconButton>
             </div>
             {error && <p id="login-error" className="m2-login-error" role="alert">{error}</p>}

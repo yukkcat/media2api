@@ -11,8 +11,8 @@ type documentationModel struct {
 var commonDocumentationRatios = []string{"1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"}
 var flashDocumentationRatios = []string{"1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"}
 var documentationModels = []documentationModel{
-	{id: "gemini-3.1-flash-image", name: "Nano Banana 2", sizes: []string{"512", "1K", "2K", "4K"}, ratios: flashDocumentationRatios, references: "最多 14 张参考图；官方区分最多 10 张对象参考与 4 张角色参考。"},
-	{id: "gemini-3-pro-image", name: "Nano Banana Pro", sizes: []string{"1K", "2K", "4K"}, ratios: commonDocumentationRatios, references: "最多 14 张参考图；高保真对象、人物和风格参考另有各自限制，见官方文档。"},
+	{id: "gemini-3.1-flash-image", name: "Nano Banana 2", sizes: []string{"512", "1K", "2K", "4K"}, ratios: flashDocumentationRatios, references: "最多 14 张参考图（官方区分最多 10 张对象参考与 4 张角色参考），并支持 PDF 文档与视频多模态上下文输入。"},
+	{id: "gemini-3-pro-image", name: "Nano Banana Pro", sizes: []string{"1K", "2K", "4K"}, ratios: commonDocumentationRatios, references: "最多 14 张参考图，并支持 PDF 文档与视频多模态上下文输入；高保真对象、人物和风格参考另有各自限制，见官方文档。"},
 	{id: "gemini-3.1-flash-lite-image", name: "Nano Banana 2 Lite", sizes: []string{"1K"}, ratios: commonDocumentationRatios, references: "官方不推荐复杂的多参考图或连续多轮编辑。", note: "官方正文明确仅支持 1K，但尺寸表另列 512 与额外比例，存在不一致。这里仅提供正文确认的 1K 与常见比例。"},
 	{id: "gemini-2.5-flash-image", name: "Nano Banana", ratios: commonDocumentationRatios, references: "官方建议最多 3 张输入图以获得较好效果；不是统一的 14 张保证。", note: "固定约 1K 输出，不提供 imageSize；实际像素随宽高比变化。"},
 }

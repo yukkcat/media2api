@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 
 	"github.com/yukkcat/media2api/internal/artifactfetch"
 	"github.com/yukkcat/media2api/internal/media"
@@ -70,12 +69,12 @@ func (processor *Processor) openSource(ctx context.Context, kind media.Kind, sou
 		// Check transport declarations before a staging object can become
 		// recoverable. Otherwise a crash between Put and validation would lose
 		// the HTTP MIME when the provider supplied an unresolved declaration.
-		buffered := bufio.NewReaderSize(body, 512)
-		header, peekErr := buffered.Peek(512)
+		buffered := bufio.NewReaderSize(body, outputSniffPrefix)
+		header, peekErr := buffered.Peek(outputSniffPrefix)
 		if peekErr != nil && !errors.Is(peekErr, io.EOF) && !errors.Is(peekErr, bufio.ErrBufferFull) {
 			return fail(fmt.Errorf("read remote image header: %w", peekErr))
 		}
-		detected, err := CanonicalImageMediaType(http.DetectContentType(header))
+		detected, err := DetectOutputImageMediaType(header)
 		if err != nil {
 			return fail(fmt.Errorf("detect remote image media type: %w", err))
 		}
@@ -101,7 +100,7 @@ func outputDeclaration(kind media.Kind, value string) (string, error) {
 		return "", nil
 	}
 	if kind == media.KindImage {
-		return CanonicalImageMediaType(value)
+		return CanonicalOutputImageMediaType(value)
 	}
 	return value, nil
 }

@@ -79,8 +79,41 @@ func toCreateCommand(request generated.CreateImageRequestObject) (intake.CreateC
 	if body.Background != nil {
 		addOption(options, "background", string(*body.Background))
 	}
+	outputFormat := ""
 	if body.OutputFormat != nil {
-		addOption(options, "output_format", string(*body.OutputFormat))
+		outputFormat = string(*body.OutputFormat)
+		addOption(options, "output_format", outputFormat)
+	}
+	if outputFormat == "svg" {
+		if count != 1 {
+			return intake.CreateCommand{}, "", intake.NewFault(intake.FaultBadRequest, "invalid_n", "output_format svg requires n=1", "n")
+		}
+		if body.Stream != nil && *body.Stream {
+			return intake.CreateCommand{}, "", intake.NewFault(intake.FaultBadRequest, "invalid_stream", "output_format svg does not support stream=true", "stream")
+		}
+		if body.OutputCompression != nil {
+			return intake.CreateCommand{}, "", intake.NewFault(intake.FaultBadRequest, "invalid_output_compression", "output_compression is not supported when output_format is svg", "output_compression")
+		}
+	}
+	if outputFormat == "gif" {
+		if body.Stream != nil && *body.Stream {
+			return intake.CreateCommand{}, "", intake.NewFault(intake.FaultBadRequest, "invalid_stream", "output_format gif does not support stream=true", "stream")
+		}
+		if body.OutputCompression != nil {
+			return intake.CreateCommand{}, "", intake.NewFault(intake.FaultBadRequest, "invalid_output_compression", "output_compression is not supported when output_format is gif", "output_compression")
+		}
+	}
+	if body.FrameCount != nil {
+		if outputFormat != "gif" {
+			return intake.CreateCommand{}, "", intake.NewFault(intake.FaultBadRequest, "invalid_frame_count", "frame_count requires output_format=gif", "frame_count")
+		}
+		addOption(options, "frame_count", *body.FrameCount)
+	}
+	if body.FrameDurationMs != nil {
+		if outputFormat != "gif" {
+			return intake.CreateCommand{}, "", intake.NewFault(intake.FaultBadRequest, "invalid_frame_duration_ms", "frame_duration_ms requires output_format=gif", "frame_duration_ms")
+		}
+		addOption(options, "frame_duration_ms", *body.FrameDurationMs)
 	}
 	if body.OutputCompression != nil {
 		addOption(options, "output_compression", *body.OutputCompression)

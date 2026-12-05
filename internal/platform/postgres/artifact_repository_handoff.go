@@ -362,7 +362,7 @@ func (repository *ArtifactRepository) RecordCompletionHandoffOutput(
 		// A provider may supply a suffixless image URL with no MIME. Its
 		// unmaterialized reservation is resolved only after byte validation,
 		// atomically with the corresponding evidence and handoff manifest.
-		canonical, mimeErr := artifactapp.CanonicalImageMediaType(request.Evidence.Metadata.MediaType)
+		canonical, mimeErr := artifactapp.CanonicalOutputImageMediaType(request.Evidence.Metadata.MediaType)
 		if declaredMediaType != artifactapp.UnresolvedImageMediaType || descriptor.Evidence != nil ||
 			storedPlan.Job.Request.Kind != media.KindImage || mimeErr != nil || canonical != request.Evidence.Metadata.MediaType {
 			return artifactapp.CompletionHandoff{}, artifactapp.ErrStateConflict

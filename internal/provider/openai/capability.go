@@ -18,7 +18,18 @@ const Media2APIAdapterRevision = "media2api-images-v1"
 
 var openAIProviderOptionNames = []string{
 	"response_format", "style", "background", "output_format",
-	"output_compression", "moderation", "user", "input_fidelity",
+	"output_compression", "frame_count", "frame_duration_ms", "moderation", "user", "input_fidelity",
+}
+
+var openAIEditProviderOptions = map[string]imagecapability.OptionRule{
+	"response_format":    {Kind: imagecapability.OptionString},
+	"style":              {Kind: imagecapability.OptionString},
+	"background":         {Kind: imagecapability.OptionString},
+	"output_format":      {Kind: imagecapability.OptionString},
+	"output_compression": {Kind: imagecapability.OptionInteger, Minimum: 0, Maximum: 100, HasMinimum: true, HasMaximum: true},
+	"moderation":         {Kind: imagecapability.OptionString},
+	"user":               {Kind: imagecapability.OptionString},
+	"input_fidelity":     {Kind: imagecapability.OptionString},
 }
 
 var openAIProviderOptions = map[string]imagecapability.OptionRule{
@@ -27,6 +38,8 @@ var openAIProviderOptions = map[string]imagecapability.OptionRule{
 	"background":         {Kind: imagecapability.OptionString},
 	"output_format":      {Kind: imagecapability.OptionString},
 	"output_compression": {Kind: imagecapability.OptionInteger, Minimum: 0, Maximum: 100, HasMinimum: true, HasMaximum: true},
+	"frame_count":        {Kind: imagecapability.OptionInteger, Minimum: 2, Maximum: 16, HasMinimum: true, HasMaximum: true},
+	"frame_duration_ms":  {Kind: imagecapability.OptionInteger, Minimum: 20, Maximum: 2000, HasMinimum: true, HasMaximum: true},
 	"moderation":         {Kind: imagecapability.OptionString},
 	"user":               {Kind: imagecapability.OptionString},
 	"input_fidelity":     {Kind: imagecapability.OptionString},
@@ -45,14 +58,14 @@ var openAIImageProfile = imagecapability.Profile{Operations: map[media.Operation
 		SupportsMask:       true,
 		SupportsDimensions: true,
 		SupportsQuality:    true,
-		ProviderOptions:    openAIProviderOptions,
+		ProviderOptions:    openAIEditProviderOptions,
 	},
 	media.OperationVariation: {
 		MinimumInputs:      1,
 		MaximumInputs:      -1,
 		SupportsDimensions: true,
 		SupportsQuality:    true,
-		ProviderOptions:    openAIProviderOptions,
+		ProviderOptions:    openAIEditProviderOptions,
 	},
 }}
 
@@ -123,6 +136,9 @@ func PlanSubmission(snapshot provider.CapabilitySnapshot) provider.CapabilityDec
 			request.Mask = &media.ArtifactReference{ArtifactID: "native-mask"}
 		}
 	}
+	if issue := validateGenerationOnlyFormatOptions(request); issue != nil {
+		return *issue
+	}
 	// The planner checks encoding only. Model availability and vendor parameter
 	// ranges are decided by the upstream, including OpenAI-compatible relays.
 	return imagecapability.Evaluate(openAIImageProfile, request)
@@ -188,11 +204,19 @@ func PlanMedia2APISubmission(snapshot provider.CapabilitySnapshot) provider.Capa
 			request.Mask = &media.ArtifactReference{ArtifactID: "native-mask"}
 		}
 	}
+	if issue := validateGenerationOnlyFormatOptions(request); issue != nil {
+		return *issue
+	}
 	options := make(map[string]imagecapability.OptionRule, len(openAIProviderOptions)+1)
 	for name, rule := range openAIProviderOptions {
 		options[name] = rule
 	}
 	options["image_size"] = imagecapability.OptionRule{Kind: imagecapability.OptionString}
+	editOptions := make(map[string]imagecapability.OptionRule, len(openAIEditProviderOptions)+1)
+	for name, rule := range openAIEditProviderOptions {
+		editOptions[name] = rule
+	}
+	editOptions["image_size"] = imagecapability.OptionRule{Kind: imagecapability.OptionString}
 	operation := imagecapability.OperationProfile{
 		MaximumInputs: 0, SupportsNegative: true, SupportsDimensions: true,
 		SupportsAspectRatio: true, SupportsQuality: true, ProviderOptions: options,
@@ -200,7 +224,43 @@ func PlanMedia2APISubmission(snapshot provider.CapabilitySnapshot) provider.Capa
 	edit := operation
 	edit.MinimumInputs, edit.MaximumInputs = 1, 16
 	edit.SupportsMask = true
+	edit.ProviderOptions = editOptions
 	return imagecapability.Evaluate(imagecapability.Profile{Operations: map[media.Operation]imagecapability.OperationProfile{
 		media.OperationGenerate: operation, media.OperationEdit: edit,
 	}}, request)
+}
+
+func validateGenerationOnlyFormatOptions(request media.Request) *provider.CapabilityDecision {
+	var format string
+	if raw, ok := request.ProviderOptions["output_format"]; ok {
+		_ = json.Unmarshal(raw, &format)
+		format = strings.ToLower(strings.TrimSpace(format))
+	}
+	if (format == "svg" || format == "gif") && request.Operation != media.OperationGenerate {
+		decision := provider.UnsupportedCapability("provider_options.output_format", "output_format "+format+" is supported only for image generation")
+		return &decision
+	}
+	if format == "svg" {
+		if request.Output.Count > 1 {
+			decision := provider.UnsupportedCapability("output.count", "output_format svg requires n=1")
+			return &decision
+		}
+		if request.NativeRequest != nil && request.NativeRequest.Stream {
+			decision := provider.UnsupportedCapability("native_request", "output_format svg does not support streaming")
+			return &decision
+		}
+	}
+	if format == "gif" && request.NativeRequest != nil && request.NativeRequest.Stream {
+		decision := provider.UnsupportedCapability("native_request", "output_format gif does not support streaming")
+		return &decision
+	}
+	if _, hasFrameCount := request.ProviderOptions["frame_count"]; hasFrameCount && format != "gif" {
+		decision := provider.UnsupportedCapability("provider_options.frame_count", "frame_count requires output_format=gif")
+		return &decision
+	}
+	if _, hasFrameDuration := request.ProviderOptions["frame_duration_ms"]; hasFrameDuration && format != "gif" {
+		decision := provider.UnsupportedCapability("provider_options.frame_duration_ms", "frame_duration_ms requires output_format=gif")
+		return &decision
+	}
+	return nil
 }

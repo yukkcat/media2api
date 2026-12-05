@@ -563,3 +563,46 @@ func TestMislabeledImageMIMEAutoCorrectsFromMagicBytes(t *testing.T) {
 		t.Fatalf("data URL reference MediaType = %+v, want image/jpeg", jsonFields.References)
 	}
 }
+
+func TestPlatformSVGAndGIFGenerationAndConstraints(t *testing.T) {
+	t.Parallel()
+
+	svgFields, err := decodeBody([]byte(`{"model":"gpt-image-2.6-sunburst","prompt":"minimal emblem","output_format":"SVG"}`))
+	if err != nil {
+		t.Fatalf("decodeBody(svg) error = %v", err)
+	}
+	svgReq, err := buildCanonical(svgFields, nil)
+	if err != nil || svgReq.ImageContract == nil || svgReq.ImageContract.Output.MediaType == nil || *svgReq.ImageContract.Output.MediaType != "image/svg+xml" {
+		t.Fatalf("buildCanonical(svg) = %+v, err=%v", svgReq, err)
+	}
+	projectedSVG, err := svgReq.ProjectImageProtocol("MEDIA2API", "gpt-image-2.6-sunburst")
+	if err != nil || string(projectedSVG.ProviderOptions["output_format"]) != `"svg"` {
+		t.Fatalf("ProjectImageProtocol(svg) = %+v, err=%v", projectedSVG.ProviderOptions, err)
+	}
+
+	gifFields, err := decodeBody([]byte(`{"model":"gpt-image-2.6-flare","prompt":"orbiting planet","output_format":"gif","frame_count":10,"frame_duration_ms":150}`))
+	if err != nil {
+		t.Fatalf("decodeBody(gif) error = %v", err)
+	}
+	gifReq, err := buildCanonical(gifFields, nil)
+	if err != nil {
+		t.Fatalf("buildCanonical(gif) error = %v", err)
+	}
+	projectedGIF, err := gifReq.ProjectImageProtocol("MEDIA2API", "gpt-image-2.6-flare")
+	if err != nil || string(projectedGIF.ProviderOptions["output_format"]) != `"gif"` || string(projectedGIF.ProviderOptions["frame_count"]) != "10" || string(projectedGIF.ProviderOptions["frame_duration_ms"]) != "150" {
+		t.Fatalf("ProjectImageProtocol(gif) = %+v, err=%v", projectedGIF.ProviderOptions, err)
+	}
+
+	for _, raw := range []string{
+		`{"model":"gpt-image-2.6-sunburst","prompt":"x","output_format":"svg","n":2}`,
+		`{"model":"gpt-image-2.6-sunburst","prompt":"x","output_format":"svg","image":"https://images.example.test/a.png"}`,
+		`{"model":"gpt-image-2.6-flare","prompt":"x","output_format":"gif","image":"https://images.example.test/a.png"}`,
+		`{"model":"gpt-image-2.6-flare","prompt":"x","output_format":"png","frame_count":8}`,
+		`{"model":"gpt-image-2.6-flare","prompt":"x","output_format":"gif","frame_count":20}`,
+		`{"model":"gpt-image-2.6-flare","prompt":"x","output_format":"gif","frame_duration_ms":10}`,
+	} {
+		if _, err := decodeBody([]byte(raw)); err == nil {
+			t.Fatalf("decodeBody(%s) succeeded, want rejection", raw)
+		}
+	}
+}

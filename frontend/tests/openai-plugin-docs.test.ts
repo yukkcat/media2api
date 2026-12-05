@@ -17,9 +17,10 @@ function pythonPayload(code: string) {
 }
 
 describe('OpenAI model rules from the plugin catalog', () => {
-  it('retains the three public GPT Image models and their model-specific quality choices', () => {
-    expect(provider.models.map(model => model.id)).toEqual(['gpt-image-2.5-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2'])
-    expect(modern.facts!.model_ids).toContain('gpt-image-2.5-sunburst-2026-09-08')
+  it('retains the five public GPT Image models and their model-specific quality choices', () => {
+    expect(provider.models.map(model => model.id)).toEqual(['gpt-image-2.6-sunburst', 'gpt-image-2.6-flare', 'gpt-image-2.5-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2'])
+    expect(modern.facts!.model_ids).toContain('gpt-image-2.6-sunburst')
+    expect(provider.models.find(model => model.id === 'gpt-image-2.5-sunburst')!.facts!.model_ids).toContain('gpt-image-2.5-sunburst-2026-09-08')
     expect(qualityControl(modern).options.map(option => option.value)).toEqual(['auto', 'low', 'medium', 'high', 'xhigh', 'max'])
     const previous = provider.models.find(model => model.id === 'gpt-image-2')!
     expect(qualityControl(previous).options.map(option => option.value)).toEqual(['auto', 'low', 'medium', 'high'])
@@ -108,5 +109,32 @@ describe('OpenAI recipes rendered by the shared example generator', () => {
     expect(python).toContain('data = lookup(image, ["b64_json"])')
     expect(python).toContain('base64.b64decode(data, validate=True)')
     expect(python).toContain('No image returned')
+  })
+
+  it('renders SVG vector and animated GIF generation recipes across languages', () => {
+    const svgExample = bindExample(provider.examples.find(example => example.id === 'svg')!, modern)
+    expect(curlPayload(buildExample('curl', svgExample.request))).toMatchObject({
+      model: 'gpt-image-2.6-sunburst',
+      output_format: 'svg',
+      n: 1,
+    })
+    const svgPython = buildExample('python', svgExample.request, svgExample.response_images)
+    expect(svgPython).toContain('"image/svg+xml"')
+
+    const gifExample = bindExample(provider.examples.find(example => example.id === 'gif')!, modern, {
+      gif_frame_count: '12',
+      gif_frame_duration_ms: '150',
+    })
+    expect(curlPayload(buildExample('curl', gifExample.request))).toMatchObject({
+      model: 'gpt-image-2.6-sunburst',
+      output_format: 'gif',
+      frame_count: 12,
+      frame_duration_ms: 150,
+    })
+    for (const lang of ['curl', 'python', 'go', 'typescript', 'php'] as const) {
+      const code = buildExample(lang, gifExample.request, gifExample.response_images)
+      expect(code).toContain('frame_count')
+      expect(code).toContain('frame_duration_ms')
+    }
   })
 })

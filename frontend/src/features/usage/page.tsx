@@ -292,7 +292,7 @@ function UsageCellText({ value, shortValue, strong = false, className = '' }: { 
   return <OverflowDetails label={value} focusable hoverOnly={false}>{strong ? <strong className={className}>{value}</strong> : <small className={className}>{shortValue ?? value}</small>}</OverflowDetails>
 }
 
-const previewableImageTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+const previewableImageTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'])
 
 function UsageArtifactStrip({ item, artifactBasePath, onOpen }: { item: UsageJob; artifactBasePath: string; onOpen: () => void }) {
   if (item.artifacts === undefined) return <span className="m2-usage-preview-note">读取中…</span>
@@ -369,7 +369,7 @@ function UsageDetail({ jobID, onClose }: { jobID: string; onClose: () => void })
   </Modal>
 }
 
-const previewTypes: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }
+const previewTypes: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg' }
 
 function formatBytes(value?: number | string) {
   if (value === undefined) return ''

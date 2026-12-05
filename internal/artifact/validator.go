@@ -10,7 +10,6 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
-	"net/http"
 	"strings"
 
 	_ "golang.org/x/image/webp"
@@ -88,22 +87,25 @@ func (validator *ImageValidator) Validate(
 	declared := ""
 	if strings.TrimSpace(declaredMediaType) != "" {
 		var err error
-		declared, err = CanonicalImageMediaType(declaredMediaType)
+		declared, err = CanonicalOutputImageMediaType(declaredMediaType)
 		if err != nil {
 			return VerifiedMetadata{}, err
 		}
 	}
-	buffered := bufio.NewReader(reader)
-	header, peekErr := buffered.Peek(512)
+	buffered := bufio.NewReaderSize(reader, outputSniffPrefix)
+	header, peekErr := buffered.Peek(outputSniffPrefix)
 	if peekErr != nil && !errors.Is(peekErr, io.EOF) && !errors.Is(peekErr, bufio.ErrBufferFull) {
 		return VerifiedMetadata{}, fmt.Errorf("read image header: %w", peekErr)
 	}
-	detected, err := CanonicalImageMediaType(http.DetectContentType(header))
+	detected, err := DetectOutputImageMediaType(header)
 	if err != nil {
 		return VerifiedMetadata{}, fmt.Errorf("detect image media type: %w", err)
 	}
 	if declared != "" && detected != declared {
 		return VerifiedMetadata{}, fmt.Errorf("declared media type %q does not match detected %q", declared, detected)
+	}
+	if detected == SVGMediaType {
+		return validator.validateSVG(ctx, buffered, sizeBytes)
 	}
 	config, format, err := image.DecodeConfig(buffered)
 	if err != nil {

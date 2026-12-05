@@ -1,8 +1,8 @@
 import { useToast } from '@/shared/components/toasts'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Cable, ChevronDown, Database, Pencil, Plus, Save, Trash2, Undo2 } from 'lucide-react'
+import { Cable, ChevronDown, Database, Pencil, Plus, RotateCcw, Save, Settings2, Trash2, Undo2 } from 'lucide-react'
 import { useOperatorSession } from '@/app/session'
-import { Button, Card, ConnectionNotice, ConsolePage, ErrorState, PageHeader, Segmented, Select, Switch, TextInput } from '@/shared/ui'
+import { Button, Card, ConnectionNotice, ConsolePage, ErrorState, PageHeader, Select, Switch, TextInput } from '@/shared/ui'
 import { ConfirmDialog, Modal } from '@/shared/components/structure'
 import { maxOutputRetentionHours, outputSaveOptions, validOutputRetention, type OutputSaveMode } from '@/shared/domain/output-save'
 import { StorageProfileEditor } from './storage-profile-editor'
@@ -48,12 +48,6 @@ type Settings = {
 }
 
 type SettingsTab = 'base' | 'storage' | 'retry'
-
-const settingsTabs: { value: SettingsTab; label: string }[] = [
-  { value: 'base', label: '基础配置' },
-  { value: 'storage', label: '存储配置' },
-  { value: 'retry', label: '重试与冷却' },
-]
 
 const defaultRetryStatusCodes = '100-199,300-399,401-407,409-499,500-503,505-523,525-599'
 const defaultCooldownStatusCodes = '401-407,423,429,500-503,505-523,525-599'
@@ -392,7 +386,7 @@ function ConnectedSettings() {
   return <ConsolePage className="m2-settings-page">
     <PageHeader
       title="系统设置"
-      description="全局协议、媒体交付、存储与容灾偏好。"
+      description="全站共用的媒体结果、返回方式和存储策略。"
       actions={<div className="m2-settings-header-actions">
         {isDirty && !loading && <>
           <span className="m2-settings-dirty-pill" role="status"><i aria-hidden="true" />未保存更改</span>
@@ -403,14 +397,11 @@ function ConnectedSettings() {
     />
     {error && <ErrorState message={error} onRetry={() => window.location.reload()} />}
     {loading ? <Card><p className="m2-loading">正在读取系统设置…</p></Card> : <>
-      <div className="m2-settings-nav">
-        <Segmented
-          ariaLabel="系统设置分类"
-          value={activeTab}
-          options={settingsTabs}
-          onChange={value => setActiveTab(value as SettingsTab)}
-        />
-      </div>
+      <nav className="m2-settings-tabs" aria-label="系统设置分类">
+        <button type="button" className={activeTab === 'base' ? 'is-active' : ''} onClick={() => setActiveTab('base')}><Settings2 size={15} />基础配置</button>
+        <button type="button" className={activeTab === 'storage' ? 'is-active' : ''} onClick={() => setActiveTab('storage')}><Database size={15} />存储配置</button>
+        <button type="button" className={activeTab === 'retry' ? 'is-active' : ''} onClick={() => setActiveTab('retry')}><RotateCcw size={15} />重试与冷却</button>
+      </nav>
 
       {activeTab === 'base' ? <div className="m2-settings-stack">
         <PrefGroup title="接入与网络">

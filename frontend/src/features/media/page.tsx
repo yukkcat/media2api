@@ -17,7 +17,7 @@ import { useArtifactPreview } from '@/shared/use-artifact-preview'
 import { useToast } from '@/shared/components/toasts'
 import './page.css'
 
-const imageTypes: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }
+const imageTypes: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg' }
 
 type MediaPreview = { artifact: UsageArtifact; index: number; url: string }
 type MediaArtifactIdentity = { job_id: string; artifact_id: string }

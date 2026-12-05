@@ -131,8 +131,11 @@ function TestRunPage({ onConnect, clientKeyID }: { onConnect: () => void; client
   const savedProtocolFields = draft.fieldsByScope[JSON.stringify([protocol, model])] ?? {}
   const documentationModel = parameterModel(documentation, model, savedProtocolFields.parameter_model)
   const protocolFields = { ...(documentationModel ? defaultControls(documentationModel) : {}), ...savedProtocolFields }
+  const selectedFormat = (protocolFields.format ?? protocolFields.output_format ?? '').trim().toLowerCase()
   const documentationExample = generationExample(documentation)
-  const documentationControls = documentationExample && documentationModel ? exampleControls(documentationExample, documentationModel).filter(control => !isDocumentedCountField(control.id)) : []
+  const documentationControls = documentationExample && documentationModel
+    ? exampleControls(documentationExample, documentationModel).filter(control => !isDocumentedCountField(control.id) && ((control.id !== 'frame_count' && control.id !== 'frame_duration_ms') || selectedFormat === 'gif'))
+    : []
   const customRequest = record(customTemplate?.request)
   const documentedBody = documentationExample?.request.body
   const documentedPayload = documentedBody?.kind === 'json' ? documentedBody.payload : documentedBody?.kind === 'multipart' ? documentedBody.fields : undefined
@@ -203,7 +206,7 @@ function TestRunPage({ onConnect, clientKeyID }: { onConnect: () => void; client
   const availableChannels = channels.filter(channel => eligibleChannelIDs.has(channel.id))
   const selectedChannel = availableChannels.find(item => item.id === channelID)
   const selectedChannelHasRoute = !selectedModel || !channelID || selectedModel.routes.some(route => route.status === 'ACTIVE' && route.channel_id === channelID)
-  const maxCount = protocol === 'GEMINI' ? 1 : Math.min(16, selectedModel?.revision?.capabilities.max_outputs ?? 16)
+  const maxCount = protocol === 'GEMINI' || selectedFormat === 'svg' ? 1 : Math.min(16, selectedModel?.revision?.capabilities.max_outputs ?? 16)
   useEffect(() => {
     if (!clientKeyPolicy || !options.data || !protocols.complete || !selectedProtocol) return
     if (eligibleModels.length && !selectedModel) {
@@ -301,9 +304,9 @@ function TestRunPage({ onConnect, clientKeyID }: { onConnect: () => void; client
           <Field label="提示词" required><TextArea aria-label="提示词" value={prompt} onChange={event => updateDraft({ prompt: event.target.value })} disabled={busy} placeholder="描述你想生成的图片…" /></Field>
           {(documentationControls.length > 0 || customFields.length > 0 || supportsCount || supportsDelivery || supportsNegativePrompt) && <div className="m2-protocol-fields" role="group" aria-label="协议参数">
             <strong className="m2-protocol-fields-title">协议参数</strong>
-            {documentationControls.map(control => <ProtocolParameterControl key={`${protocol}:${model}:${documentationModel?.id}:${resetVersion}:${control.id}`} control={control} values={protocolFields} disabled={busy} onChange={value => updateProtocolField(control.id, value)} />)}
+            {documentationControls.map(control => <ProtocolParameterControl key={`${protocol}:${model}:${documentationModel?.id}:${resetVersion}:${control.id}`} control={control} values={protocolFields} disabled={busy} onChange={value => { updateProtocolField(control.id, value); if ((control.id === 'format' || control.id === 'output_format') && value.trim().toLowerCase() === 'svg' && Number(count) > 1) updateDraft({ count: '1' }) }} />)}
             {customFields.map(field => <Field key={field.id} label={field.label}><TextInput aria-label={field.label} value={protocolFields[field.id] ?? ''} onChange={event => updateProtocolField(field.id, event.target.value)} disabled={busy || customTemplateLoading} placeholder={field.placeholder} /></Field>)}
-            {supportsCount && <Field label="图片数量（n）"><TextInput aria-label="图片数量" type="number" min="1" max={maxCount} value={count} onChange={event => updateDraft({ count: event.target.value })} disabled={busy} /></Field>}
+            {supportsCount && <Field label="图片数量（n）" hint={selectedFormat === 'svg' ? 'SVG 矢量图仅支持单张输出（n=1）。' : undefined}><TextInput aria-label="图片数量" type="number" min="1" max={maxCount} value={selectedFormat === 'svg' ? '1' : count} onChange={event => updateDraft({ count: event.target.value })} disabled={busy || selectedFormat === 'svg'} /></Field>}
             {supportsDelivery && <Field label="返回格式"><Select aria-label="返回格式" value={effectiveDelivery} disabled={busy} onValueChange={value => updateDraft({ delivery: value as Delivery })} options={[{ value: 'url', label: 'url（平台图片链接）' }, { value: 'base64', label: 'b64_json（Base64 图片数据）' }, ...(protocol === 'UNIFIED_ASYNC' ? [{ value: 'metadata', label: '任务记录' }] : [])]} /></Field>}
             {supportsNegativePrompt && <div className="m2-protocol-fields-wide"><Field label="负面提示词"><TextArea aria-label="负面提示词" value={negativePrompt} onChange={event => updateDraft({ negativePrompt: event.target.value })} disabled={busy} placeholder="描述希望避免的内容（可选）" /></Field></div>}
           </div>}

@@ -15,6 +15,7 @@ import (
 	"github.com/yukkcat/media2api/internal/artifact"
 	"github.com/yukkcat/media2api/internal/clock"
 	"github.com/yukkcat/media2api/internal/idgen"
+	"github.com/yukkcat/media2api/internal/inputsource"
 	"github.com/yukkcat/media2api/internal/intake"
 	"github.com/yukkcat/media2api/internal/media"
 )
@@ -95,9 +96,15 @@ func (module *Module) CreateSession(
 	if !command.Encoding.Valid() {
 		return CreateResult{}, &Fault{Kind: FaultBadRequest, Code: "invalid_ingress_encoding", Message: "Ingress encoding must be raw or base64", Param: "encoding"}
 	}
-	mediaType, err := artifact.CanonicalImageMediaType(command.MediaType)
+	var mediaType string
+	var err error
+	if command.AllowMultimodal {
+		mediaType, err = inputsource.CanonicalMultimodalInputMediaType(command.MediaType)
+	} else {
+		mediaType, err = artifact.CanonicalImageMediaType(command.MediaType)
+	}
 	if err != nil {
-		return CreateResult{}, &Fault{Kind: FaultUnprocessable, Code: "unsupported_media_type", Message: "Input image media type is unsupported", Param: "media_type", Cause: err}
+		return CreateResult{}, &Fault{Kind: FaultUnprocessable, Code: "unsupported_media_type", Message: "Input media type is unsupported", Param: "media_type", Cause: err}
 	}
 	command.MediaType = mediaType
 	fingerprint, err := fingerprint(command)
@@ -363,7 +370,13 @@ func (module *Module) verifyAndPublish(ctx context.Context, session Session) (Se
 			return Session{}, &Fault{Kind: FaultUnavailable, Code: "artifact_store_unavailable", Message: "Published Input Artifact is temporarily unavailable", Cause: err}
 		}
 	}
-	metadata, validationErr := module.validator.Validate(ctx, session.MediaKind, session.DeclaredMediaType, reader, session.SizeBytes)
+	var metadata artifact.VerifiedMetadata
+	var validationErr error
+	if strings.HasPrefix(session.DeclaredMediaType, "image/") {
+		metadata, validationErr = module.validator.Validate(ctx, session.MediaKind, session.DeclaredMediaType, reader, session.SizeBytes)
+	} else {
+		metadata, validationErr = validateMultimodalStream(ctx, session.DeclaredMediaType, reader, session.SizeBytes)
+	}
 	closeErr := reader.Close()
 	if err := ctx.Err(); err != nil {
 		return Session{}, err
@@ -463,6 +476,32 @@ func validateKey(key string) error {
 		return fmt.Errorf("Idempotency-Key must contain 8 to 128 supported characters")
 	}
 	return nil
+}
+
+func validateMultimodalStream(ctx context.Context, declaredMediaType string, reader io.Reader, sizeBytes int64) (artifact.VerifiedMetadata, error) {
+	if err := ctx.Err(); err != nil {
+		return artifact.VerifiedMetadata{}, err
+	}
+	if reader == nil || sizeBytes < 1 {
+		return artifact.VerifiedMetadata{}, fmt.Errorf("multimodal input bytes and positive size are required")
+	}
+	prefix := make([]byte, min(sizeBytes, 512))
+	n, readErr := io.ReadFull(reader, prefix)
+	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+		return artifact.VerifiedMetadata{}, readErr
+	}
+	detected, err := inputsource.DetectMultimodalInputMediaType(prefix[:n], declaredMediaType)
+	if err != nil {
+		return artifact.VerifiedMetadata{}, err
+	}
+	drained, drainErr := io.Copy(io.Discard, io.LimitReader(reader, max(0, sizeBytes-int64(n))+1))
+	if drainErr != nil {
+		return artifact.VerifiedMetadata{}, drainErr
+	}
+	if int64(n)+drained != sizeBytes {
+		return artifact.VerifiedMetadata{}, fmt.Errorf("multimodal input byte count changed during verification")
+	}
+	return artifact.VerifiedMetadata{MediaType: detected}, nil
 }
 
 func validationFaultMessage(validationErr error) string {

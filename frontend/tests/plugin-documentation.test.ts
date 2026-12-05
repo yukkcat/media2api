@@ -189,9 +189,9 @@ describe('generic controls and example bindings', () => {
     for (const example of doc.examples) {
       const bound = bindExample(example, selected, { ...defaultControls(selected), size: '2048x1536', quality: 'max' })
       expect(payload(bound)).toMatchObject({ model: selected.id, size: '2048x1536', quality: 'max', n: 1 })
-      expect(bound.response).toMatchObject({ output_format: 'png', size: '2048x1536', quality: 'max' })
+      expect(bound.response).toMatchObject({ output_format: example.response.output_format, size: '2048x1536', quality: 'max' })
       const automatic = bindExample(example, selected, { ...defaultControls(selected), size: 'auto', quality: 'auto' })
-      expect(payload(automatic)).toMatchObject({ output_format: 'png', size: 'auto', quality: 'auto' })
+      expect(payload(automatic)).toMatchObject({ output_format: example.response.output_format, size: 'auto', quality: 'auto' })
       expect(automatic.response).not.toHaveProperty('size')
       expect(automatic.response).not.toHaveProperty('quality')
     }

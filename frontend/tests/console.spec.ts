@@ -358,9 +358,9 @@ async function connect(page: Page) {
 
 async function expectOperatorTokenStorage(page: Page, loggedIn: boolean) {
   const stored = await page.evaluate(() => ({
-    local: Object.keys(localStorage).map(key => [key, localStorage.getItem(key)]),
-    session: Object.entries(sessionStorage).filter(([key]) => key !== 'media2api.operator-token'),
-    token: sessionStorage.getItem('media2api.operator-token'),
+    local: Object.entries(localStorage).filter(([key]) => key !== 'media2api.operator-token'),
+    session: Object.entries(sessionStorage),
+    token: localStorage.getItem('media2api.operator-token'),
     cookies: document.cookie,
   }))
   expect(stored.token).toBe(loggedIn ? testToken : null)
@@ -1358,7 +1358,7 @@ test('登录后在已安装插件中本地搜索，退出清除访问权限且�
   await expect(page.getByRole('heading', { name: 'Gemini 上游验收', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'OpenAI 对外验收', exact: true })).toHaveCount(0)
   expect(kinds).toEqual([null])
-  await page.getByRole('button', { name: 'Gemini 上游验收', exact: true }).click()
+  await page.getByRole('button', { name: /^Gemini 上游验收/ }).click()
   const detail = page.getByRole('dialog', { name: 'Gemini 上游验收', exact: true })
   await detail.getByRole('button', { name: '技术元数据', exact: true }).click()
   await expect(detail.getByText('gemini-generate-content-v1', { exact: true })).toBeVisible()
@@ -1375,7 +1375,7 @@ test('登录后在已安装插件中本地搜索，退出清除访问权限且�
   await expect(page.getByRole('form', { name: '登录', exact: true })).toBeVisible()
   await expectOperatorTokenStorage(page, false)
   await connect(page)
-  expect(await page.evaluate(() => sessionStorage.getItem('media2api.operator-token'))).toBe(testToken)
+  expect(await page.evaluate(() => localStorage.getItem('media2api.operator-token'))).toBe(testToken)
   await page.reload()
   await expect(page).not.toHaveURL(/\/login$/)
   if ((page.viewportSize()?.width ?? 1440) <= 800) await page.getByRole('button', { name: '打开导航', exact: true }).click()
@@ -1425,7 +1425,7 @@ test('Gemini 插件分开官方与平台示例，按模型限制分辨率并支�
   let detail = page.getByRole('dialog', { name: 'Gemini Native Provider', exact: true })
   await expect(detail.getByRole('button', { name: '支持情况', exact: true })).toHaveCount(0)
   await expect(detail.getByLabel('插件信息').getByText('1.0.0', { exact: true })).toBeVisible()
-  await expect(detail.getByText('2026-09-24', { exact: true })).toBeVisible()
+  await expect(detail.getByText('2026-12-05', { exact: true })).toBeVisible()
   await expect(detail.getByRole('button', { name: '技术元数据', exact: true })).toHaveAttribute('aria-expanded', 'false')
   await noHorizontalOverflow(page)
   await page.screenshot({ path: testInfo.outputPath('gemini-overview.png'), fullPage: true, animations: 'disabled' })
@@ -1497,7 +1497,7 @@ test('Gemini 插件分开官方与平台示例，按模型限制分辨率并支�
   await page.keyboard.press('Escape')
   await expect(detail).toBeVisible()
   await detail.getByRole('button', { name: '概览', exact: true }).click()
-  await expect(detail.getByText('2026-09-24', { exact: true })).toBeVisible()
+  await expect(detail.getByText('2026-12-05', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '关闭插件详情' }).click()
   await expect(trigger).toBeFocused()
   await page.getByRole('button', { name: 'Gemini Images', exact: true }).click()
@@ -1568,7 +1568,7 @@ test('OpenAI 插件拆分概览、接口文档和调用示例，并按模型生�
   const code = detail.getByLabel('请求代码', { exact: true })
   await expect(code).toContainText('https://api.openai.com/v1/images/generations')
   await expect(code).toContainText('Authorization: Bearer YOUR_OPENAI_API_KEY')
-  await expect(code).toContainText('"model": "gpt-image-2.5-sunburst"')
+  await expect(code).toContainText('"model": "gpt-image-2.6-sunburst"')
   await expect(code).not.toContainText(/YOUR_MEDIA2API_CLIENT_KEY|Idempotency-Key|response_format|style/)
   const sizeSelect = detail.getByRole('combobox', { name: '输出尺寸', exact: true })
   await sizeSelect.focus()
@@ -1647,7 +1647,7 @@ test('OpenAI 插件拆分概览、接口文档和调用示例，并按模型生�
   await noHorizontalOverflow(page)
 
   await detail.getByRole('button', { name: '概览', exact: true }).click()
-  await expect(detail.getByText('2026-09-24', { exact: true })).toBeVisible()
+  await expect(detail.getByText('2026-12-05', { exact: true })).toBeVisible()
   await expect(detail.getByLabel('插件信息').getByText('1.0.0', { exact: true })).toBeVisible()
   await expect(detail.getByText('API 版本', { exact: true })).not.toBeVisible()
   await expect(detail.getByRole('link', { name: 'OpenAI 官方生成接口', exact: true })).toHaveAttribute('href', 'https://developers.openai.com/api/reference/resources/images/methods/generate')
@@ -1875,6 +1875,38 @@ test('已登录会话收到401后清除目录并回到登录，重新验证后�
   await connect(page)
   await expect(page).toHaveURL(/\/plugins$/)
   await expect(page.getByRole('heading', { name: '仅连接时可见插件', exact: true })).toBeVisible()
+})
+
+test('登录状态跨标签页共享，刷新遇临时502保留凭证并支持一键重连', async ({ page, context }) => {
+  let tenantDown = false
+  await context.route('**/operator/v1/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/operator/v1/tenants') {
+      if (tenantDown) return json(route, { error: { code: 'bad_gateway', message: 'Upstream restarting' } }, 502)
+      return json(route, { object: 'list', data: [tenant] })
+    }
+    if (path.startsWith('/operator/v1/plugins')) return json(route, catalog([descriptor('shared-tab', '跨标签共享插件')]))
+    return json(route, { object: 'list', data: [] })
+  })
+  await page.goto('/plugins')
+  await connect(page)
+  await expect(page.getByRole('heading', { name: '跨标签共享插件', exact: true })).toBeVisible()
+
+  const secondTab = await context.newPage()
+  await secondTab.goto('/plugins')
+  await expect(secondTab).toHaveURL(/\/plugins$/)
+  await expect(secondTab.getByRole('heading', { name: '跨标签共享插件', exact: true })).toBeVisible()
+  await secondTab.close()
+
+  tenantDown = true
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '管理服务暂时不可用', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/plugins$/)
+  await expectOperatorTokenStorage(page, true)
+
+  tenantDown = false
+  await page.getByRole('button', { name: '重新连接', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '跨标签共享插件', exact: true })).toBeVisible()
 })
 
 test('已安装插件503展示读取失败，显式重试后恢复而非假装空列表', async ({ page }) => {

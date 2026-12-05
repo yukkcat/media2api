@@ -143,7 +143,7 @@ func (manifest CompletionManifest) MatchesSource(source CompletionManifest) bool
 	comparable := source.Clone()
 	for position, declared := range comparable.OutputMediaTypes {
 		if declared == UnresolvedImageMediaType && manifest.OutputMediaTypes[position] != UnresolvedImageMediaType {
-			if _, err := CanonicalImageMediaType(manifest.OutputMediaTypes[position]); err != nil {
+			if _, err := CanonicalOutputImageMediaType(manifest.OutputMediaTypes[position]); err != nil {
 				return false
 			}
 			comparable.OutputMediaTypes[position] = manifest.OutputMediaTypes[position]
@@ -346,7 +346,7 @@ func (output StagedOutput) Validate(kind media.Kind) error {
 		return fmt.Errorf("staged output metadata: %w", err)
 	}
 	if kind == media.KindImage {
-		if _, err := CanonicalImageMediaType(output.Metadata.MediaType); err != nil {
+		if _, err := CanonicalOutputImageMediaType(output.Metadata.MediaType); err != nil {
 			return fmt.Errorf("staged output requires a verified image MIME: %w", err)
 		}
 	}

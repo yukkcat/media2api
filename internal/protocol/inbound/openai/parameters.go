@@ -14,7 +14,7 @@ import (
 // schema must reject them instead of treating them as optional extensions.
 func officialRequestField(name string) bool {
 	switch name {
-	case "model", "prompt", "n", "quality", "size", "response_format", "background", "output_format", "output_compression", "user", "input_fidelity", "moderation", "stream", "partial_images", "style", "image", "image[]", "images", "mask":
+	case "model", "prompt", "n", "quality", "size", "response_format", "background", "output_format", "output_compression", "frame_count", "frame_duration_ms", "user", "input_fidelity", "moderation", "stream", "partial_images", "style", "image", "image[]", "images", "mask":
 		return true
 	default:
 		return false

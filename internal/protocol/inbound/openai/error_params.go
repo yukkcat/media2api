@@ -23,6 +23,10 @@ func requestErrorParam(param string) string {
 		return "output_format"
 	case "provider_options.output_compression":
 		return "output_compression"
+	case "provider_options.frame_count":
+		return "frame_count"
+	case "provider_options.frame_duration_ms":
+		return "frame_duration_ms"
 	case "provider_options.moderation":
 		return "moderation"
 	case "provider_options.user":

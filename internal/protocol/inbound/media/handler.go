@@ -115,6 +115,10 @@ func (handler *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 		return
 	}
 	writer.Header().Set("Content-Type", mediaType)
+	writer.Header().Set("X-Content-Type-Options", "nosniff")
+	if mediaType == artifact.SVGMediaType {
+		writer.Header().Set("Content-Security-Policy", artifact.SVGContentSecurityPolicy)
+	}
 	writer.Header().Set("Cache-Control", fmt.Sprintf("private, max-age=%d", remaining))
 	writer.Header().Set("Content-Disposition", "inline")
 	if request.Method == http.MethodHead {
@@ -156,6 +160,9 @@ func validSignatureEncoding(value string) bool {
 }
 
 func contentType(key string, prefix []byte) string {
+	if detected, err := artifact.DetectOutputImageMediaType(prefix); err == nil {
+		return detected
+	}
 	if detected := http.DetectContentType(prefix); strings.HasPrefix(detected, "image/") {
 		return detected
 	}
@@ -168,6 +175,8 @@ func contentType(key string, prefix []byte) string {
 		return "image/webp"
 	case ".gif":
 		return "image/gif"
+	case ".svg":
+		return artifact.SVGMediaType
 	default:
 		return "application/octet-stream"
 	}

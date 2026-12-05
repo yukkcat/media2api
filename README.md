@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.1.0--rc.10-111827" alt="Version v0.1.0-rc.10" />
+  <img src="https://img.shields.io/badge/version-v0.1.0--rc.11-111827" alt="Version v0.1.0-rc.11" />
   <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go 1.26" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=111827" alt="React 19" />
   <img src="https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 16+" />
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.10">v0.1.0-rc.10 Release</a>
+  <a href="https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.11">v0.1.0-rc.11 Release</a>
   &nbsp;|&nbsp; <a href="./CHANGELOG.md">更新说明</a>
   &nbsp;|&nbsp; <a href="./docs/protocol-compatibility.zh-CN.md">协议兼容表</a>
   &nbsp;|&nbsp; <a href="./docs/README.md">维护文档</a>
@@ -37,11 +37,11 @@ Media2API 专注于图片生成与图片编辑协议的统一编排、格式互�
 |       | 领域         | 能力                                                                                                                 |
 | :---: | :----------- | :------------------------------------------------------------------------------------------------------------------- |
 |  🔌   | 跨协议互通   | 同时支持 M2A OpenAI、OpenAI Images、Google Gemini、M2A Async Jobs 及 19 种主流厂商图片协议双向转换                   |
-|  🎨   | 生图与编辑   | 文生图、单图/多图参考编辑、PNG 蒙版局部重绘、输入参考图魔数自动识别（自动兼容误标 MIME 与无填充 Base64）及边界安全校验 |
+|  🎨   | 生图与编辑   | 支持文生图、SVG 矢量与 GIF 多帧动图生成、单图/多图编辑、PNG 蒙版及 Gemini PDF/视频多模态理解输入 |
 |  🌊   | 流式与异步   | 支持 OpenAI SSE（含 `partial_images` 预览帧）与 Gemini 流式返回，同时提供统一异步任务提交、轮询、取图与取消接口       |
 |  🔀   | 模型与路由   | 自定义对外公开模型名，支持一对多绑定异构上游渠道，按优先级分层调度、同优先级按权重负载均衡                           |
 |  🛡️   | 并发与容灾   | 渠道级实时并发许可控制（支持有限额与不限并发节点）、异常状态码跨渠道自动重试切换、渠道自动冷却保护                   |
-|  📦   | 交付与存储   | 智能按需交付：同格式直通零落盘，跨格式自动完成 URL 与 Base64 互转及 PNG / JPEG / WebP 转码，支持本地磁盘与 S3 / R2 / OSS |
+|  📦   | 交付与存储   | 智能按需交付：同格式直通零落盘，跨格式自动完成 URL 与 Base64 互转、栅格转码及 SVG 沙箱安全托管，支持本地与 S3 / R2 / OSS |
 |  🧩   | 协议插件体系 | 内置 OpenAI、Gemini、Imagen、FLUX、Seedream、即梦、千问、万相、混元、智谱、MiniMax、Ideogram、Recraft、Grok 等插件   |
 |  🔑   | 客户端密钥   | 按密钥精细划分允许接入的客户端协议范围与公开模型白名单，支持一键启停与最近调用审计                                   |
 |  📊   | 全链路可观测 | 记录下游请求、中间态契约、历次上游重试报文与 Token 消耗，清晰区分流式/非流、499 下游断连与前置拦截，一键带入测试运行 |
@@ -105,11 +105,11 @@ curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/main/deploy/insta
 
 首次安装会交互询问应用端口（默认 `8080`）、安装目录、Git 分支或版本标签，以及拉取官方 GHCR 镜像、自定义镜像站或本地源码构建，直接回车即可采用默认值。脚本会自动生成随机密钥、初始化 PostgreSQL 与 Redis，并等待健康检查通过。
 
-固定安装指定版本（例如 `v0.1.0-rc.10`）：
+固定安装指定版本（例如 `v0.1.0-rc.11`）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/v0.1.0-rc.10/deploy/install.sh \
-  | bash -s -- install --install-dir "$HOME/media2api" --ref v0.1.0-rc.10
+curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/v0.1.0-rc.11/deploy/install.sh \
+  | bash -s -- install --install-dir "$HOME/media2api" --ref v0.1.0-rc.11
 ```
 
 ### 克隆仓库或手动 Docker Compose

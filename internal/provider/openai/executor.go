@@ -762,6 +762,8 @@ func outputSource(item imageData, maxBytes int64, requestedMediaType string, sna
 		if nativeFormat && strings.TrimSpace(item.MediaType) == "" {
 			if detected := http.DetectContentType(decoded); strings.HasPrefix(detected, "image/") {
 				mediaType = detected
+			} else if looksLikeSVGBytes(decoded) {
+				mediaType = "image/svg+xml"
 			}
 		}
 		return provider.OutputSource{Kind: provider.OutputSourceInline, MediaType: mediaType, Inline: io.NopCloser(bytes.NewReader(decoded))}, nil
@@ -1089,16 +1091,30 @@ func requestedImageMediaType(request media.Request) string {
 }
 
 func formatMediaType(format string) string {
-	switch format {
+	switch strings.ToLower(strings.TrimSpace(format)) {
 	case "png":
 		return "image/png"
-	case "jpeg":
+	case "jpeg", "jpg":
 		return "image/jpeg"
 	case "webp":
 		return "image/webp"
+	case "gif":
+		return "image/gif"
+	case "svg", "svg+xml":
+		return "image/svg+xml"
 	default:
 		return ""
 	}
+}
+
+func looksLikeSVGBytes(data []byte) bool {
+	trimmed := bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\uFEFF")))
+	if bytes.HasPrefix(trimmed, []byte("<?xml")) {
+		if end := bytes.Index(trimmed, []byte("?>")); end >= 0 {
+			trimmed = bytes.TrimSpace(trimmed[end+2:])
+		}
+	}
+	return len(trimmed) >= 4 && strings.EqualFold(string(trimmed[:4]), "<svg")
 }
 
 func safeFilename(value string, index int, mediaType string) string {

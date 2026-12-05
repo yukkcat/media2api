@@ -64,6 +64,8 @@ type requestFields struct {
 	InputFidelity     string
 	User              string
 	OutputCompression *int
+	FrameCount        *int
+	FrameDurationMs   *int
 	PartialImages     *int
 	Stream            bool
 	References        []reference
@@ -160,6 +162,20 @@ func decodeValues(values map[string]json.RawMessage, preloaded []reference, prel
 		}
 		fields.OutputCompression = &compression
 	}
+	if raw, ok := values["frame_count"]; ok {
+		var frameCount int
+		if err := json.Unmarshal(raw, &frameCount); err != nil || frameCount < 2 || frameCount > 16 {
+			return requestFields{}, fmt.Errorf("frame_count must be an integer between 2 and 16")
+		}
+		fields.FrameCount = &frameCount
+	}
+	if raw, ok := values["frame_duration_ms"]; ok {
+		var frameDuration int
+		if err := json.Unmarshal(raw, &frameDuration); err != nil || frameDuration < 20 || frameDuration > 2000 {
+			return requestFields{}, fmt.Errorf("frame_duration_ms must be an integer between 20 and 2000")
+		}
+		fields.FrameDurationMs = &frameDuration
+	}
 	if raw, ok := values["stream"]; ok {
 		if err := json.Unmarshal(raw, &fields.Stream); err != nil {
 			return requestFields{}, fmt.Errorf("stream must be a boolean")
@@ -249,9 +265,39 @@ func decodeValues(values map[string]json.RawMessage, preloaded []reference, prel
 		if fields.OutputFormat == "jpg" {
 			fields.OutputFormat = "jpeg"
 		}
-		if fields.OutputFormat != "png" && fields.OutputFormat != "jpeg" && fields.OutputFormat != "webp" {
-			return requestFields{}, fmt.Errorf("output_format must be png, jpeg, or webp")
+		switch fields.OutputFormat {
+		case "png", "jpeg", "webp", "svg", "gif":
+		default:
+			return requestFields{}, fmt.Errorf("output_format must be png, jpeg, webp, svg, or gif")
 		}
+		if (fields.OutputFormat == "svg" || fields.OutputFormat == "gif") && (len(fields.References) > 0 || fields.Mask != nil) {
+			return requestFields{}, fmt.Errorf("output_format %s is supported only for generation without reference images", fields.OutputFormat)
+		}
+		if fields.OutputFormat == "svg" {
+			if fields.Count != 1 {
+				return requestFields{}, fmt.Errorf("output_format svg requires n=1")
+			}
+			if fields.Stream {
+				return requestFields{}, fmt.Errorf("output_format svg does not support stream=true")
+			}
+			if fields.OutputCompression != nil {
+				return requestFields{}, fmt.Errorf("output_compression is not supported when output_format is svg")
+			}
+		}
+		if fields.OutputFormat == "gif" {
+			if fields.Stream {
+				return requestFields{}, fmt.Errorf("output_format gif does not support stream=true")
+			}
+			if fields.OutputCompression != nil {
+				return requestFields{}, fmt.Errorf("output_compression is not supported when output_format is gif")
+			}
+		}
+	}
+	if fields.FrameCount != nil && fields.OutputFormat != "gif" {
+		return requestFields{}, fmt.Errorf("frame_count requires output_format=gif")
+	}
+	if fields.FrameDurationMs != nil && fields.OutputFormat != "gif" {
+		return requestFields{}, fmt.Errorf("frame_duration_ms requires output_format=gif")
 	}
 	if fields.Background != "" {
 		fields.Background = strings.ToLower(strings.TrimSpace(fields.Background))
@@ -498,6 +544,9 @@ func buildCanonical(fields requestFields, refs []media.ArtifactReference, maskRe
 	}
 	if fields.OutputFormat != "" {
 		mediaType := "image/" + fields.OutputFormat
+		if fields.OutputFormat == "svg" {
+			mediaType = artifact.SVGMediaType
+		}
 		c.Output.MediaType = &mediaType
 	}
 	if fields.Background != "" {
@@ -523,6 +572,14 @@ func buildCanonical(fields requestFields, refs []media.ArtifactReference, maskRe
 	if fields.OutputCompression != nil {
 		encoded, _ := json.Marshal(*fields.OutputCompression)
 		options["output_compression"] = encoded
+	}
+	if fields.FrameCount != nil {
+		encoded, _ := json.Marshal(*fields.FrameCount)
+		options["frame_count"] = encoded
+	}
+	if fields.FrameDurationMs != nil {
+		encoded, _ := json.Marshal(*fields.FrameDurationMs)
+		options["frame_duration_ms"] = encoded
 	}
 	if len(options) > 0 {
 		c.Extensions = append(c.Extensions, ic.Extension{Namespace: "media2api.openai.options", Version: "1.0.0", Value: mustJSON(options)})
@@ -597,7 +654,7 @@ func buildCanonical(fields requestFields, refs []media.ArtifactReference, maskRe
 
 func platformRequestField(name string) bool {
 	switch name {
-	case "model", "prompt", "n", "negative_prompt", "size", "aspect_ratio", "aspectRatio", "resolution", "image_size", "imageSize", "response_format", "output_format", "quality", "background", "style", "moderation", "input_fidelity", "user", "output_compression", "stream", "partial_images", "mask",
+	case "model", "prompt", "n", "negative_prompt", "size", "aspect_ratio", "aspectRatio", "resolution", "image_size", "imageSize", "response_format", "output_format", "quality", "background", "style", "moderation", "input_fidelity", "user", "output_compression", "frame_count", "frame_duration_ms", "stream", "partial_images", "mask",
 		"images", "images[]", "reference_images", "reference_images[]", "input_images", "input_images[]", "input_image", "input_image[]", "image_url", "image_url[]", "image", "image[]":
 		return true
 	default:

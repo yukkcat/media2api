@@ -87,11 +87,15 @@ func TestDocumentedGPTImageGenerationAndEditWireFormats(t *testing.T) {
 		width, height  int
 		inputs         int
 	}{
+		{"gpt-image-2.6-sunburst", "max", media.OperationGenerate, 3840, 2160, 0},
+		{"gpt-image-2.6-flare", "xhigh", media.OperationGenerate, 2160, 3840, 0},
 		{"gpt-image-2", "high", media.OperationGenerate, 2048, 2048, 0},
 		{"gpt-image-2.5-sunburst", "max", media.OperationGenerate, 3840, 2160, 0},
 		{"gpt-image-2.5-flare-2026-09-08", "xhigh", media.OperationGenerate, 2160, 3840, 0},
 		{"gpt-image-1.5", "high", media.OperationEdit, 1024, 1024, 1},
 		{"gpt-image-2", "medium", media.OperationEdit, 2048, 2048, 1},
+		{"gpt-image-2.6-sunburst", "max", media.OperationEdit, 3840, 2160, 2},
+		{"gpt-image-2.6-flare", "xhigh", media.OperationEdit, 2160, 3840, 2},
 		{"gpt-image-2.5-sunburst-2026-09-08", "max", media.OperationEdit, 3840, 2160, 2},
 		{"gpt-image-2.5-flare", "xhigh", media.OperationEdit, 2160, 3840, 2},
 	} {

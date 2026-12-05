@@ -39,6 +39,9 @@ async function openCatalog(page: Page, entries: PluginDescriptor[]) {
     expect(request.method()).toBe('GET')
     expect(request.headers().authorization).toBe('Bearer ' + token)
     if (pathname === '/operator/v1/system/update-status') return json(route, currentUpdateStatus)
+    if (pathname === '/operator/v1/system/update') return json(route, { supported: true, phase: 'IDLE', current_version: 'v1.0.0', target_version: '', error_code: '', updated_at: '2026-12-03T00:00:00Z' })
+    if (pathname === '/operator/v1/plugin-sources') return json(route, { data: [] })
+    if (pathname === '/operator/v1/plugin-runtime') return json(route, { observed_at: '2026-12-03T00:00:00Z', nodes: [] })
     if (pathname === '/operator/v1/tenants') return json(route, { object: 'list', data: [tenant] })
     if (pathname === '/operator/v1/plugins') {
       return json(route, { data: entries, scope: 'operator_process', snapshot_id: 'plugin-documentation-test' })
@@ -51,8 +54,12 @@ async function openCatalog(page: Page, entries: PluginDescriptor[]) {
   await expect(page.getByRole('heading', { name: '协议插件', exact: true })).toBeVisible()
 }
 
+function rowButtonPattern(name: string) {
+  return new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:，|$)')
+}
+
 async function openDetail(page: Page, name: string) {
-  await page.getByRole('button', { name, exact: true }).click()
+  await page.getByRole('button', { name: rowButtonPattern(name) }).click()
   const detail = page.getByRole('dialog', { name, exact: true })
   await expect(detail).toBeVisible()
   return detail
@@ -77,7 +84,7 @@ const pairedCases = [
     clientPurpose: '接收 OpenAI 格式请求，转换为平台图片任务',
     providerPurpose: '将平台图片任务转换为 OpenAI 上游请求',
     publicModel: '公开模型 ID，例如 image-pro；参考模型用于查看上游取值范围',
-    firstModel: 'gpt-image-2.5-sunburst', secondModel: 'gpt-image-2.5-flare',
+    firstModel: 'gpt-image-2.6-sunburst', secondModel: 'gpt-image-2.6-flare',
     parameter: '生成质量', changed: 'high', initial: 'medium',
     clientEndpoint: 'https://your-media2api.example.com/v1/images/generations',
     providerEndpoint: 'https://api.openai.com/v1/images/generations',
@@ -290,7 +297,7 @@ test('公共文档仅展示一次，官方执行器包保留协议身份并可�
   client.execution_key = { kind: 'client', id: 'openai-images', version: '1.0.0' }
   provider.execution_key = { kind: 'provider', id: 'openai-images', version: '1.0.0' }
   await openCatalog(page, [fixture('client/openai-images'), fixture('provider/openai-images'), client, provider])
-  await expect(page.getByRole('button', { name: 'OpenAI Images', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: rowButtonPattern('OpenAI Images') })).toHaveCount(1)
   const detail = await openDetail(page, 'OpenAI Images')
   await chooseOption(page, detail.getByRole('combobox', { name: '插件版本', exact: true }), '1.2.0 · 已发布')
   await expect(detail.getByText('统一发布的公共文档', { exact: true })).toBeVisible()
@@ -391,6 +398,7 @@ for (const mode of ['executor', 'mapping'] as const) {
     const provider = fixture('provider/openai-images')
     const id = mode === 'executor' ? 'openai-images' : 'mapping-images'
     const name = mode === 'executor' ? 'OpenAI Images' : 'Mapping Images'
+    const version = client.manifest.key.version
     const revision = 'plugin-' + 'c'.repeat(64)
     for (const entry of [client, provider]) {
       entry.package_id = id
@@ -400,9 +408,9 @@ for (const mode of ['executor', 'mapping'] as const) {
       }
     }
     let record = {
-      id, name, author: 'Test', version: '1.0.0', description: '', status: 'PUBLISHED', draft_version: 1, runtime_revision: revision,
-      client_definition: mode === 'executor' ? { revision, executor: { id: 'openai-images', version: '1.0.0' } } : { ...starterClient, revision },
-      provider_definition: mode === 'executor' ? { revision, executor: { id: 'openai-images', version: '1.0.0' } } : { ...starterProvider, revision },
+      id, name, author: 'Test', version, description: '', status: 'PUBLISHED', draft_version: 1, runtime_revision: revision,
+      client_definition: mode === 'executor' ? { revision, executor: { id: 'openai-images', version } } : { ...starterClient, revision },
+      provider_definition: mode === 'executor' ? { revision, executor: { id: 'openai-images', version } } : { ...starterProvider, revision },
       created_at: '2026-11-09T00:00:00Z', updated_at: '2026-11-09T00:00:00Z', published_at: '2026-11-09T00:00:00Z', retired_at: undefined as string | undefined,
     }
     let retireCalls = 0
@@ -410,7 +418,7 @@ for (const mode of ['executor', 'mapping'] as const) {
     await page.route('**/operator/v1/protocol-plugins**', async route => {
       if (route.request().method() === 'GET') return json(route, { data: [record] })
       expect(route.request().method()).toBe('POST')
-      expect(new URL(route.request().url()).pathname).toBe('/operator/v1/protocol-plugins/' + id + '/versions/1.0.0/retire')
+      expect(new URL(route.request().url()).pathname).toBe('/operator/v1/protocol-plugins/' + id + '/versions/' + version + '/retire')
       expect(route.request().postDataJSON()).toEqual({ expected_version: 1 })
       retireCalls++
       record = { ...record, status: 'RETIRED', draft_version: 2, retired_at: '2026-11-09T00:00:00Z' }
@@ -418,7 +426,7 @@ for (const mode of ['executor', 'mapping'] as const) {
     })
     const detail = await openDetail(page, name)
     await detail.getByRole('button', { name: '管理插件', exact: true }).click()
-    const editor = page.getByRole('dialog', { name: name + ' · 1.0.0', exact: true })
+    const editor = page.getByRole('dialog', { name: name + ' · ' + version, exact: true })
     await editor.getByRole('button', { name: '使用方式', exact: true }).click()
     const description = mode === 'executor' ? '不会卸载已部署的执行器或关闭协议标准接口' : '新渠道绑定和接口调用'
     await expect(editor.getByRole('region', { name: '插件使用方式', exact: true })).toContainText(description)

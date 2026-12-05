@@ -50,6 +50,15 @@ func TestGeminiDocumentationRecipesAndDimensions(t *testing.T) {
 	if len(doc.Examples[2].Request.Body.InlineImages) != 2 {
 		t.Fatal("multi-reference image recipe lost images")
 	}
+	if doc.Examples[3].ID != "pdf" || len(doc.Examples[3].Request.Body.InlineImages) != 1 || doc.Examples[3].Request.Body.InlineImages[0].File != "document.pdf" {
+		t.Fatalf("pdf multimodal recipe missing or malformed: %+v", doc.Examples[3])
+	}
+	if doc.Examples[4].ID != "video" || len(doc.Examples[4].Request.Body.InlineImages) != 1 || doc.Examples[4].Request.Body.InlineImages[0].File != "clip.mp4" {
+		t.Fatalf("video multimodal recipe missing or malformed: %+v", doc.Examples[4])
+	}
+	if doc.Examples[5].ID != "video-uri" || len(doc.Examples[5].Request.Body.InlineImages) != 0 {
+		t.Fatalf("video-uri fileData recipe missing or malformed: %+v", doc.Examples[5])
+	}
 	doc.Models[0].Controls[1].OptionLabels["3:2"]["2K"] = "changed"
 	if ProtocolDocumentation(false).Models[0].Controls[1].OptionLabels["3:2"]["2K"] == "changed" {
 		t.Fatal("documentation snapshots share dimensions")

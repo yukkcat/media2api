@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/yukkcat/media2api/internal/artifact"
@@ -129,8 +130,8 @@ func (session Session) Validate() error {
 	case StatusCompleted:
 		if session.ArtifactStatus != artifact.ContentAvailable || session.SizeBytes < 1 ||
 			session.ChecksumSHA256 == ([sha256.Size]byte{}) || session.MediaType == "" ||
-			session.Width < 1 || session.Height < 1 || session.CompletedAt.IsZero() {
-			return fmt.Errorf("completed Ingress Session requires an available image Artifact")
+			(strings.HasPrefix(session.MediaType, "image/") && (session.Width < 1 || session.Height < 1)) || session.CompletedAt.IsZero() {
+			return fmt.Errorf("completed Ingress Session requires an available Artifact")
 		}
 	case StatusFailed, StatusExpired:
 		if session.ArtifactStatus != artifact.ContentFailed || session.ErrorCode == "" {
@@ -158,6 +159,7 @@ type CreateCommand struct {
 	Encoding         Encoding
 	MediaKind        media.Kind
 	MediaType        string
+	AllowMultimodal  bool
 }
 
 type CreateResult struct {

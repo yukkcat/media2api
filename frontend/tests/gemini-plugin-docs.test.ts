@@ -120,6 +120,25 @@ describe('Gemini recipes rendered by the shared example generator', () => {
     expect(python).toContain('base64.b64decode(data, validate=True)')
     expect(python).toContain('No image returned')
   })
+
+  it.each(directions)('renders PDF and video multimodal recipes across languages for %s', direction => {
+    const doc = documents[direction]
+    const selected = doc.models[0]
+    const pdfBound = bindExample(doc.examples.find(item => item.id === 'pdf')!, selected, { ratio: '16:9', size: '2K' })
+    const videoBound = bindExample(doc.examples.find(item => item.id === 'video')!, selected, { ratio: '16:9', size: '2K' })
+    const uriBound = bindExample(doc.examples.find(item => item.id === 'video-uri')!, selected, { ratio: '16:9', size: '2K' })
+    for (const language of ['curl', 'python', 'go', 'typescript', 'php'] as const) {
+      const pdfCode = buildExample(language, pdfBound.request, pdfBound.response_images)
+      expect(pdfCode).toContain('document.pdf')
+      expect(pdfCode).toContain('application/pdf')
+      const videoCode = buildExample(language, videoBound.request, videoBound.response_images)
+      expect(videoCode).toContain('clip.mp4')
+      expect(videoCode).toContain('video/mp4')
+      const uriCode = buildExample(language, uriBound.request, uriBound.response_images)
+      expect(uriCode).toContain('fileData')
+      expect(uriCode).toContain('SAMPLE_VIDEO_FILE')
+    }
+  })
 })
 
 // Git Bash covers Windows development; Unix CI uses its installed Bash.

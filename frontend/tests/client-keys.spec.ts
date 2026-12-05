@@ -107,7 +107,9 @@ test('接入 Key 列表只显示前缀，编辑时才读取完整密钥', async 
   expect(reads).toBe(2)
   const stored = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage }, cookie: document.cookie }))
   expect(JSON.stringify(stored)).not.toContain(secret)
-  expect(JSON.stringify([stored.local, stored.cookie])).not.toContain(token)
+  const { ['media2api.operator-token']: localToken, ...otherLocal } = stored.local
+  expect(localToken).toBe(token)
+  expect(JSON.stringify([otherLocal, stored.session, stored.cookie])).not.toContain(token)
   await result.getByRole('button', { name: '完成', exact: true }).click()
   await expect(page.getByText(secret, { exact: true })).toHaveCount(0)
   expect(secretReads).toBe(0)

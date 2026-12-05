@@ -213,7 +213,7 @@ func validateProviderInputArtifactRowAt(
 		return ErrInputArtifactUnavailable
 	}
 	mediaType := strings.ToLower(strings.TrimSpace(*row.MediaType))
-	if !strings.HasPrefix(mediaType, "image/") {
+	if !strings.HasPrefix(mediaType, "image/") && mediaType != "application/pdf" && !strings.HasPrefix(mediaType, "video/") {
 		return ErrInputArtifactUnavailable
 	}
 	return nil
@@ -263,6 +263,24 @@ func imageFilenameExtension(mediaType string) string {
 		return ".heif"
 	case "image/svg+xml":
 		return ".svg"
+	case "application/pdf":
+		return ".pdf"
+	case "video/mp4":
+		return ".mp4"
+	case "video/webm":
+		return ".webm"
+	case "video/quicktime", "video/mov":
+		return ".mov"
+	case "video/mpeg", "video/mpg":
+		return ".mpeg"
+	case "video/3gpp":
+		return ".3gp"
+	case "video/x-flv":
+		return ".flv"
+	case "video/wmv", "video/x-ms-wmv":
+		return ".wmv"
+	case "video/avi", "video/x-msvideo":
+		return ".avi"
 	default:
 		return ""
 	}

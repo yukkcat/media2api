@@ -41,10 +41,10 @@ export function ImageRuleValue({ rule, onChange }: { rule: ImageRule; onChange: 
     const value = rule.value as { profile: string; version: string; value: string }
     if (typeof value.value !== 'string') return <span className="m2-rules-help">请在 JSON 中填写有效质量档位</span>
     if (value.profile !== 'openai.images.quality') return <span className="m2-rules-help">{value.value}（自定义档位，在 JSON 中编辑）</span>
-    return <Select aria-label="生成质量值" value={value.value} options={options(['auto', 'low', 'medium', 'high'])} onValueChange={quality => onChange({ ...value, value: quality })} />
+    return <Select aria-label="生成质量值" value={value.value} options={options(['auto', 'low', 'medium', 'high', 'xhigh', 'max'])} onValueChange={quality => onChange({ ...value, value: quality })} />
   }
   if (rule.path === 'output.media_type' || rule.path === 'output.background') {
-    const values = rule.path === 'output.media_type' ? ['image/png', 'image/jpeg', 'image/webp'] : ['auto', 'transparent', 'opaque']
+    const values = rule.path === 'output.media_type' ? ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'] : ['auto', 'transparent', 'opaque']
     return <Select aria-label={`${field.label}值`} value={String(rule.value)} options={options([...new Set([...values, String(rule.value)])])} onValueChange={onChange} />
   }
   return <TextInput aria-label={`${field.label}值`} value={String(rule.value)} onChange={event => onChange(event.target.value)} />

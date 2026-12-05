@@ -263,7 +263,7 @@ export class OperatorClient {
       dispatched = true
       const response = await this.#fetch(path, {
         method,
-        headers: { Accept: image ? 'image/png, image/jpeg, image/webp, image/gif' : 'application/json', Authorization: `Bearer ${this.#token}`, ...(encodedBody !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { Accept: image ? 'image/png, image/jpeg, image/webp, image/gif, image/svg+xml' : 'application/json', Authorization: `Bearer ${this.#token}`, ...(encodedBody !== undefined ? { 'Content-Type': 'application/json' } : {}) },
         ...(encodedBody !== undefined ? { body: encodedBody } : {}),
         signal: request.signal,
         redirect: 'error',
@@ -294,7 +294,7 @@ export class OperatorClient {
       }
       if (image && response.ok) {
         const mediaType = response.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase()
-        if (!mediaType || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(mediaType)) {
+        if (!mediaType || !['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'].includes(mediaType)) {
           throw new OperatorError(response.status, 'invalid_image', '输出文件不是可预览的图片', response.headers.get('X-Request-ID'))
         }
         const invalidImage = () => new OperatorError(response.status, 'invalid_image', '输出图片长度与文件记录不一致', response.headers.get('X-Request-ID'))

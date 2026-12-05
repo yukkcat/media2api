@@ -67,7 +67,7 @@ func (executor *Executor) nativeRequestBody(ctx context.Context, snapshot provid
 		if strings.HasSuffix(binding.Pointer, "/inline_data/data") {
 			mimeKey = "/mime_type"
 		}
-		if err := nativeSet(body, strings.TrimSuffix(binding.Pointer, "/data")+mimeKey, imageMediaType(input.MediaType)); err != nil {
+		if err := nativeSet(body, strings.TrimSuffix(binding.Pointer, "/data")+mimeKey, inputMediaType(input.MediaType)); err != nil {
 			return nil, err
 		}
 	}

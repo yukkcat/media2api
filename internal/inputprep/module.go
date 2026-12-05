@@ -279,6 +279,9 @@ func (module *Module) verifyPublishComplete(ctx context.Context, preparation Pre
 	if closeErr != nil {
 		return module.retry(ctx, preparation, "input_staging_close_failed", closeErr)
 	}
+	if _, err := artifact.CanonicalImageMediaType(metadata.MediaType); err != nil {
+		return module.permanent(ctx, preparation, "unsupported_media_type", err)
+	}
 	if metadata.MediaType != "" && preparation.DeclaredMediaType != "" && metadata.MediaType != preparation.DeclaredMediaType {
 		return module.permanent(ctx, preparation, "invalid_image", errors.New("verified media type does not match declaration"))
 	}

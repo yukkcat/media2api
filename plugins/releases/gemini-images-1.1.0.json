@@ -1,0 +1,2896 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "gemini-images",
+  "name": "Gemini Images",
+  "author": "Media2API",
+  "version": "1.1.0",
+  "description": "Gemini image generation, editing and streaming",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "图片生成、编辑、多模态文档/视频理解与多轮对话",
+    "audience": "Media2API",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "Gemini generateContent JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、编辑、PDF / 视频多模态输入；多轮与流式范围见详情"
+      },
+      {
+        "name": "用途",
+        "value": "接收 Gemini 格式请求，转换为平台图片任务"
+      },
+      {
+        "name": "参考模型",
+        "value": "Gemini 3.1 Flash Image / Flash Lite Image、3 Pro Image、2.5 Flash Image"
+      },
+      {
+        "name": "接口范围",
+        "value": "图片生成、编辑、PDF 与视频理解生图、多轮对话、流式输出"
+      },
+      {
+        "name": "文档核对",
+        "value": "2026-12-05"
+      }
+    ],
+    "models": [
+      {
+        "id": "gemini-3.1-flash-image",
+        "label": "gemini-3.1-flash-image",
+        "facts": {
+          "name": "Nano Banana 2",
+          "ratios": "1:1、1:4、1:8、2:3、3:2、3:4、4:1、4:3、4:5、5:4、8:1、9:16、16:9、21:9",
+          "references": "最多 14 张参考图（官方区分最多 10 张对象参考与 4 张角色参考），并支持 PDF 文档与视频多模态上下文输入。",
+          "sizes": "512、1K、2K、4K；K 必须大写，512 不带 K。"
+        },
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "1:4",
+                "label": "1:4"
+              },
+              {
+                "value": "1:8",
+                "label": "1:8"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "4:1",
+                "label": "4:1"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              },
+              {
+                "value": "8:1",
+                "label": "8:1"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ]
+          },
+          {
+            "id": "size",
+            "label": "输出分辨率",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "512",
+                "label": "0.5K"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "depends_on": "ratio",
+            "option_labels": {
+              "16:9": {
+                "1K": "1K · 1376 × 768",
+                "2K": "2K · 2752 × 1536",
+                "4K": "4K · 5504 × 3072",
+                "512": "0.5K · 688 × 384",
+                "default": "使用上游默认"
+              },
+              "1:1": {
+                "1K": "1K · 1024 × 1024",
+                "2K": "2K · 2048 × 2048",
+                "4K": "4K · 4096 × 4096",
+                "512": "0.5K · 512 × 512",
+                "default": "使用上游默认"
+              },
+              "1:4": {
+                "1K": "1K · 512 × 2048",
+                "2K": "2K · 1024 × 4096",
+                "4K": "4K · 2048 × 8192",
+                "512": "0.5K · 256 × 1024",
+                "default": "使用上游默认"
+              },
+              "1:8": {
+                "1K": "1K · 384 × 3072",
+                "2K": "2K · 768 × 6144",
+                "4K": "4K · 1536 × 12288",
+                "512": "0.5K · 192 × 1536",
+                "default": "使用上游默认"
+              },
+              "21:9": {
+                "1K": "1K · 1584 × 672",
+                "2K": "2K · 3168 × 1344",
+                "4K": "4K · 6336 × 2688",
+                "512": "0.5K",
+                "default": "使用上游默认"
+              },
+              "2:3": {
+                "1K": "1K · 848 × 1264",
+                "2K": "2K · 1696 × 2528",
+                "4K": "4K · 3392 × 5056",
+                "512": "0.5K · 424 × 632",
+                "default": "使用上游默认"
+              },
+              "3:2": {
+                "1K": "1K · 1264 × 848",
+                "2K": "2K · 2528 × 1696",
+                "4K": "4K · 5056 × 3392",
+                "512": "0.5K · 632 × 424",
+                "default": "使用上游默认"
+              },
+              "3:4": {
+                "1K": "1K · 896 × 1200",
+                "2K": "2K · 1792 × 2400",
+                "4K": "4K · 3584 × 4800",
+                "512": "0.5K · 448 × 600",
+                "default": "使用上游默认"
+              },
+              "4:1": {
+                "1K": "1K · 2048 × 512",
+                "2K": "2K · 4096 × 1024",
+                "4K": "4K · 8192 × 2048",
+                "512": "0.5K · 1024 × 256",
+                "default": "使用上游默认"
+              },
+              "4:3": {
+                "1K": "1K · 1200 × 896",
+                "2K": "2K · 2400 × 1792",
+                "4K": "4K · 4800 × 3584",
+                "512": "0.5K · 600 × 448",
+                "default": "使用上游默认"
+              },
+              "4:5": {
+                "1K": "1K · 928 × 1152",
+                "2K": "2K · 1856 × 2304",
+                "4K": "4K · 3712 × 4608",
+                "512": "0.5K · 464 × 576",
+                "default": "使用上游默认"
+              },
+              "5:4": {
+                "1K": "1K · 1152 × 928",
+                "2K": "2K · 2304 × 1856",
+                "4K": "4K · 4608 × 3712",
+                "512": "0.5K · 576 × 464",
+                "default": "使用上游默认"
+              },
+              "8:1": {
+                "1K": "1K · 3072 × 384",
+                "2K": "2K · 6144 × 768",
+                "4K": "4K · 12288 × 1536",
+                "512": "0.5K · 1536 × 192",
+                "default": "使用上游默认"
+              },
+              "9:16": {
+                "1K": "1K · 768 × 1376",
+                "2K": "2K · 1536 × 2752",
+                "4K": "4K · 3072 × 5504",
+                "512": "0.5K · 384 × 688",
+                "default": "使用上游默认"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "gemini-3-pro-image",
+        "label": "gemini-3-pro-image",
+        "facts": {
+          "name": "Nano Banana Pro",
+          "ratios": "1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9",
+          "references": "最多 14 张参考图，并支持 PDF 文档与视频多模态上下文输入；高保真对象、人物和风格参考另有各自限制，见官方文档。",
+          "sizes": "1K、2K、4K；K 必须大写，512 不带 K。"
+        },
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ]
+          },
+          {
+            "id": "size",
+            "label": "输出分辨率",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "depends_on": "ratio",
+            "option_labels": {
+              "16:9": {
+                "1K": "1K · 1376 × 768",
+                "2K": "2K · 2752 × 1536",
+                "4K": "4K · 5504 × 3072",
+                "default": "使用上游默认"
+              },
+              "1:1": {
+                "1K": "1K · 1024 × 1024",
+                "2K": "2K · 2048 × 2048",
+                "4K": "4K · 4096 × 4096",
+                "default": "使用上游默认"
+              },
+              "21:9": {
+                "1K": "1K · 1584 × 672",
+                "2K": "2K · 3168 × 1344",
+                "4K": "4K · 6336 × 2688",
+                "default": "使用上游默认"
+              },
+              "2:3": {
+                "1K": "1K · 848 × 1264",
+                "2K": "2K · 1696 × 2528",
+                "4K": "4K · 3392 × 5056",
+                "default": "使用上游默认"
+              },
+              "3:2": {
+                "1K": "1K · 1264 × 848",
+                "2K": "2K · 2528 × 1696",
+                "4K": "4K · 5056 × 3392",
+                "default": "使用上游默认"
+              },
+              "3:4": {
+                "1K": "1K · 896 × 1200",
+                "2K": "2K · 1792 × 2400",
+                "4K": "4K · 3584 × 4800",
+                "default": "使用上游默认"
+              },
+              "4:3": {
+                "1K": "1K · 1200 × 896",
+                "2K": "2K · 2400 × 1792",
+                "4K": "4K · 4800 × 3584",
+                "default": "使用上游默认"
+              },
+              "4:5": {
+                "1K": "1K · 928 × 1152",
+                "2K": "2K · 1856 × 2304",
+                "4K": "4K · 3712 × 4608",
+                "default": "使用上游默认"
+              },
+              "5:4": {
+                "1K": "1K · 1152 × 928",
+                "2K": "2K · 2304 × 1856",
+                "4K": "4K · 4608 × 3712",
+                "default": "使用上游默认"
+              },
+              "9:16": {
+                "1K": "1K · 768 × 1376",
+                "2K": "2K · 1536 × 2752",
+                "4K": "4K · 3072 × 5504",
+                "default": "使用上游默认"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "gemini-3.1-flash-lite-image",
+        "label": "gemini-3.1-flash-lite-image",
+        "facts": {
+          "name": "Nano Banana 2 Lite",
+          "ratios": "1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9",
+          "references": "官方不推荐复杂的多参考图或连续多轮编辑。",
+          "sizes": "1K；K 必须大写，512 不带 K。"
+        },
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ]
+          },
+          {
+            "id": "size",
+            "label": "输出分辨率",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              }
+            ],
+            "depends_on": "ratio",
+            "option_labels": {
+              "16:9": {
+                "1K": "1K · 1376 × 768",
+                "default": "使用上游默认"
+              },
+              "1:1": {
+                "1K": "1K · 1024 × 1024",
+                "default": "使用上游默认"
+              },
+              "21:9": {
+                "1K": "1K · 1584 × 672",
+                "default": "使用上游默认"
+              },
+              "2:3": {
+                "1K": "1K · 848 × 1264",
+                "default": "使用上游默认"
+              },
+              "3:2": {
+                "1K": "1K · 1264 × 848",
+                "default": "使用上游默认"
+              },
+              "3:4": {
+                "1K": "1K · 896 × 1200",
+                "default": "使用上游默认"
+              },
+              "4:3": {
+                "1K": "1K · 1200 × 896",
+                "default": "使用上游默认"
+              },
+              "4:5": {
+                "1K": "1K · 928 × 1152",
+                "default": "使用上游默认"
+              },
+              "5:4": {
+                "1K": "1K · 1152 × 928",
+                "default": "使用上游默认"
+              },
+              "9:16": {
+                "1K": "1K · 768 × 1376",
+                "default": "使用上游默认"
+              }
+            }
+          }
+        ],
+        "notes": [
+          "官方正文明确仅支持 1K，但尺寸表另列 512 与额外比例，存在不一致。这里仅提供正文确认的 1K 与常见比例。"
+        ]
+      },
+      {
+        "id": "gemini-2.5-flash-image",
+        "label": "gemini-2.5-flash-image",
+        "facts": {
+          "name": "Nano Banana",
+          "ratios": "1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9",
+          "references": "官方建议最多 3 张输入图以获得较好效果；不是统一的 14 张保证。",
+          "sizes": "约 1K，具体像素随宽高比变化；省略 imageSize。"
+        },
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ]
+          },
+          {
+            "id": "size",
+            "label": "输出分辨率",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "depends_on": "ratio",
+            "option_labels": {
+              "16:9": {
+                "default": "使用上游默认"
+              },
+              "1:1": {
+                "default": "使用上游默认"
+              },
+              "21:9": {
+                "default": "使用上游默认"
+              },
+              "2:3": {
+                "default": "使用上游默认"
+              },
+              "3:2": {
+                "default": "使用上游默认"
+              },
+              "3:4": {
+                "default": "使用上游默认"
+              },
+              "4:3": {
+                "default": "使用上游默认"
+              },
+              "4:5": {
+                "default": "使用上游默认"
+              },
+              "5:4": {
+                "default": "使用上游默认"
+              },
+              "9:16": {
+                "default": "使用上游默认"
+              }
+            }
+          }
+        ],
+        "notes": [
+          "固定约 1K 输出，不提供 imageSize；实际像素随宽高比变化。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "model",
+            "value": "路由配置中的公开模型 ID，例如 image-pro；不是 Google 上游模型名"
+          },
+          {
+            "name": "API 版本",
+            "value": "generateContent / streamGenerateContent 均提供 v1beta 与 v1 入口；具体模型与参数以对应版本为准。"
+          },
+          {
+            "name": "contents / parts",
+            "value": "支持 user / model 多轮历史、交错的文字与图片、thoughtSignature 和工具内容。"
+          },
+          {
+            "name": "responseModalities",
+            "value": "generationConfig 下配置 [\"TEXT\", \"IMAGE\"] 或 [\"IMAGE\"]；保留返回文字、图片和思考签名。"
+          },
+          {
+            "name": "imageConfig.aspectRatio",
+            "value": "{{ratios}}"
+          },
+          {
+            "name": "imageConfig.imageSize",
+            "value": "{{sizes}}"
+          },
+          {
+            "name": "流式输出",
+            "value": "使用 :streamGenerateContent?alt=sse，逐段接收官方格式的事件。"
+          },
+          {
+            "name": "高级参数",
+            "value": "保留 systemInstruction、safetySettings、tools、toolConfig、generationConfig 及 responseFormat 配置。"
+          },
+          {
+            "name": "返回图片",
+            "value": "candidates[].content.parts[].inlineData，包含 mimeType 和 Base64 data。最终图片同时保存为平台任务产物；X-Media2API-Job-ID 标识平台任务。"
+          },
+          {
+            "name": "响应信息",
+            "value": "保留文字、候选信息、安全反馈、usageMetadata、responseId 和 thoughtSignature。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Google 官方 API 参数参考",
+            "url": "https://ai.google.dev/api/generate-content?hl=en#ImageConfig"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "图片编辑",
+        "fields": [
+          {
+            "name": "model",
+            "value": "路由配置中的公开模型 ID，例如 image-pro；不是 Google 上游模型名"
+          },
+          {
+            "name": "API 版本",
+            "value": "generateContent / streamGenerateContent 均提供 v1beta 与 v1 入口；具体模型与参数以对应版本为准。"
+          },
+          {
+            "name": "contents / parts",
+            "value": "支持 user / model 多轮历史、交错的文字与图片、thoughtSignature 和工具内容。"
+          },
+          {
+            "name": "inlineData / fileData",
+            "value": "支持 PNG / JPEG / GIF / WebP 参考图，以及 application/pdf 文档和 video/*（MP4、WebM、MOV 等）多模态输入；inlineData 使用 mimeType 与原始 Base64 data，fileData 使用 mimeType 与 fileUri（支持 Google Files URI、gs://、YouTube 链接或 HTTPS 媒体地址）。{{references}}"
+          },
+          {
+            "name": "编辑与多模态范围",
+            "value": "支持单图/多图参考编辑、结合 PDF 文档或视频片段生成信息图/分镜插图，以及保留思考签名的连续多轮编辑。"
+          },
+          {
+            "name": "responseModalities",
+            "value": "generationConfig 下配置 [\"TEXT\", \"IMAGE\"] 或 [\"IMAGE\"]；保留返回文字、图片和思考签名。"
+          },
+          {
+            "name": "imageConfig.aspectRatio",
+            "value": "{{ratios}}"
+          },
+          {
+            "name": "imageConfig.imageSize",
+            "value": "{{sizes}}"
+          },
+          {
+            "name": "流式输出",
+            "value": "使用 :streamGenerateContent?alt=sse，逐段接收官方格式的事件。"
+          },
+          {
+            "name": "高级参数",
+            "value": "保留 systemInstruction、safetySettings、tools、toolConfig、generationConfig 及 responseFormat 配置。"
+          },
+          {
+            "name": "返回图片",
+            "value": "candidates[].content.parts[].inlineData，包含 mimeType 和 Base64 data。最终图片同时保存为平台任务产物；X-Media2API-Job-ID 标识平台任务。"
+          },
+          {
+            "name": "响应信息",
+            "value": "保留文字、候选信息、安全反馈、usageMetadata、responseId 和 thoughtSignature。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Google 官方 API 参数参考",
+            "url": "https://ai.google.dev/api/generate-content?hl=en#ImageConfig"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1beta/models/image-pro:generateContent",
+          "headers": {
+            "x-goog-api-key": "YOUR_CLIENT_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "contents": [
+                {
+                  "parts": [
+                    {
+                      "text": "A small ceramic cup on a white table, soft natural light."
+                    }
+                  ],
+                  "role": "user"
+                }
+              ],
+              "generationConfig": {
+                "imageConfig": {
+                  "aspectRatio": "1:1",
+                  "imageSize": "1K"
+                },
+                "responseModalities": [
+                  "TEXT",
+                  "IMAGE"
+                ]
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "aspectRatio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "imageSize"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "Here is your image."
+                  },
+                  {
+                    "inlineData": {
+                      "data": "\u003cBASE64_IMAGE_DATA\u003e",
+                      "mimeType": "image/png"
+                    }
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ]
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。文字、用量与签名按上游实际返回保留；无图片时检查 promptFeedback 和 finishReason。",
+        "response_images": {
+          "path": [
+            "candidates",
+            "*",
+            "content",
+            "parts",
+            "*"
+          ],
+          "data_field": "inlineData.data",
+          "mime_field": "inlineData.mimeType",
+          "skip_field": "thought"
+        }
+      },
+      {
+        "id": "edit",
+        "label": "单图编辑",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1beta/models/image-pro:generateContent",
+          "headers": {
+            "x-goog-api-key": "YOUR_CLIENT_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "contents": [
+                {
+                  "parts": [
+                    {
+                      "text": "Turn the cup blue and preserve the rest of the reference image."
+                    },
+                    {
+                      "inlineData": {
+                        "data": "",
+                        "mimeType": "image/png"
+                      }
+                    }
+                  ],
+                  "role": "user"
+                }
+              ],
+              "generationConfig": {
+                "imageConfig": {
+                  "aspectRatio": "1:1",
+                  "imageSize": "1K"
+                },
+                "responseModalities": [
+                  "TEXT",
+                  "IMAGE"
+                ]
+              }
+            },
+            "inlineImages": [
+              {
+                "file": "reference.png",
+                "path": [
+                  "contents",
+                  0,
+                  "parts",
+                  1,
+                  "inlineData",
+                  "data"
+                ]
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "aspectRatio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "imageSize"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "Here is your image."
+                  },
+                  {
+                    "inlineData": {
+                      "data": "\u003cBASE64_IMAGE_DATA\u003e",
+                      "mimeType": "image/png"
+                    }
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ]
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。文字、用量与签名按上游实际返回保留；无图片时检查 promptFeedback 和 finishReason。",
+        "response_images": {
+          "path": [
+            "candidates",
+            "*",
+            "content",
+            "parts",
+            "*"
+          ],
+          "data_field": "inlineData.data",
+          "mime_field": "inlineData.mimeType",
+          "skip_field": "thought"
+        }
+      },
+      {
+        "id": "multi",
+        "label": "多图参考",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1beta/models/image-pro:generateContent",
+          "headers": {
+            "x-goog-api-key": "YOUR_CLIENT_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "contents": [
+                {
+                  "parts": [
+                    {
+                      "text": "Combine the cup from the first image and the table from the second image into one photograph."
+                    },
+                    {
+                      "inlineData": {
+                        "data": "",
+                        "mimeType": "image/png"
+                      }
+                    },
+                    {
+                      "inlineData": {
+                        "data": "",
+                        "mimeType": "image/png"
+                      }
+                    }
+                  ],
+                  "role": "user"
+                }
+              ],
+              "generationConfig": {
+                "imageConfig": {
+                  "aspectRatio": "1:1",
+                  "imageSize": "1K"
+                },
+                "responseModalities": [
+                  "TEXT",
+                  "IMAGE"
+                ]
+              }
+            },
+            "inlineImages": [
+              {
+                "file": "reference-1.png",
+                "path": [
+                  "contents",
+                  0,
+                  "parts",
+                  1,
+                  "inlineData",
+                  "data"
+                ]
+              },
+              {
+                "file": "reference-2.png",
+                "path": [
+                  "contents",
+                  0,
+                  "parts",
+                  2,
+                  "inlineData",
+                  "data"
+                ]
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "aspectRatio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "imageSize"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "Here is your image."
+                  },
+                  {
+                    "inlineData": {
+                      "data": "\u003cBASE64_IMAGE_DATA\u003e",
+                      "mimeType": "image/png"
+                    }
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ]
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。文字、用量与签名按上游实际返回保留；无图片时检查 promptFeedback 和 finishReason。",
+        "response_images": {
+          "path": [
+            "candidates",
+            "*",
+            "content",
+            "parts",
+            "*"
+          ],
+          "data_field": "inlineData.data",
+          "mime_field": "inlineData.mimeType",
+          "skip_field": "thought"
+        }
+      },
+      {
+        "id": "pdf",
+        "label": "PDF 文档生图",
+        "description": "准备本地 document.pdf，通过 inlineData（application/pdf）传入多模态上下文并生成信息图。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1beta/models/image-pro:generateContent",
+          "headers": {
+            "x-goog-api-key": "YOUR_CLIENT_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "contents": [
+                {
+                  "parts": [
+                    {
+                      "text": "Summarize the key architecture and metrics from this PDF into a clean visual infographic."
+                    },
+                    {
+                      "inlineData": {
+                        "data": "",
+                        "mimeType": "application/pdf"
+                      }
+                    }
+                  ],
+                  "role": "user"
+                }
+              ],
+              "generationConfig": {
+                "imageConfig": {
+                  "aspectRatio": "1:1",
+                  "imageSize": "1K"
+                },
+                "responseModalities": [
+                  "TEXT",
+                  "IMAGE"
+                ]
+              }
+            },
+            "inlineImages": [
+              {
+                "file": "document.pdf",
+                "path": [
+                  "contents",
+                  0,
+                  "parts",
+                  1,
+                  "inlineData",
+                  "data"
+                ]
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "aspectRatio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "imageSize"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "Here is your image."
+                  },
+                  {
+                    "inlineData": {
+                      "data": "\u003cBASE64_IMAGE_DATA\u003e",
+                      "mimeType": "image/png"
+                    }
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ]
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。文字、用量与签名按上游实际返回保留；无图片时检查 promptFeedback 和 finishReason。",
+        "response_images": {
+          "path": [
+            "candidates",
+            "*",
+            "content",
+            "parts",
+            "*"
+          ],
+          "data_field": "inlineData.data",
+          "mime_field": "inlineData.mimeType",
+          "skip_field": "thought"
+        }
+      },
+      {
+        "id": "video",
+        "label": "视频理解生图",
+        "description": "准备本地 clip.mp4，通过 inlineData（video/mp4）传入视频片段并生成海报或分镜插图。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1beta/models/image-pro:generateContent",
+          "headers": {
+            "x-goog-api-key": "YOUR_CLIENT_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "contents": [
+                {
+                  "parts": [
+                    {
+                      "text": "Create a cinematic storyboard poster capturing the key scene and lighting of this video clip."
+                    },
+                    {
+                      "inlineData": {
+                        "data": "",
+                        "mimeType": "video/mp4"
+                      }
+                    }
+                  ],
+                  "role": "user"
+                }
+              ],
+              "generationConfig": {
+                "imageConfig": {
+                  "aspectRatio": "1:1",
+                  "imageSize": "1K"
+                },
+                "responseModalities": [
+                  "TEXT",
+                  "IMAGE"
+                ]
+              }
+            },
+            "inlineImages": [
+              {
+                "file": "clip.mp4",
+                "path": [
+                  "contents",
+                  0,
+                  "parts",
+                  1,
+                  "inlineData",
+                  "data"
+                ]
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "aspectRatio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "imageSize"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "Here is your image."
+                  },
+                  {
+                    "inlineData": {
+                      "data": "\u003cBASE64_IMAGE_DATA\u003e",
+                      "mimeType": "image/png"
+                    }
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ]
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。文字、用量与签名按上游实际返回保留；无图片时检查 promptFeedback 和 finishReason。",
+        "response_images": {
+          "path": [
+            "candidates",
+            "*",
+            "content",
+            "parts",
+            "*"
+          ],
+          "data_field": "inlineData.data",
+          "mime_field": "inlineData.mimeType",
+          "skip_field": "thought"
+        }
+      },
+      {
+        "id": "video-uri",
+        "label": "视频 URI · fileData",
+        "description": "通过 fileData 直接引用已上传至 Google Files API、gs://、YouTube 或 HTTPS 地址的媒体文件，适合较大体积的视频或 PDF。",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1beta/models/image-pro:generateContent",
+          "headers": {
+            "x-goog-api-key": "YOUR_CLIENT_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "contents": [
+                {
+                  "parts": [
+                    {
+                      "text": "Design an illustrated cover thumbnail summarizing the main action in this video."
+                    },
+                    {
+                      "fileData": {
+                        "fileUri": "https://generativelanguage.googleapis.com/v1beta/files/SAMPLE_VIDEO_FILE",
+                        "mimeType": "video/mp4"
+                      }
+                    }
+                  ],
+                  "role": "user"
+                }
+              ],
+              "generationConfig": {
+                "imageConfig": {
+                  "aspectRatio": "1:1",
+                  "imageSize": "1K"
+                },
+                "responseModalities": [
+                  "TEXT",
+                  "IMAGE"
+                ]
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "aspectRatio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "imageSize"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "Here is your image."
+                  },
+                  {
+                    "inlineData": {
+                      "data": "\u003cBASE64_IMAGE_DATA\u003e",
+                      "mimeType": "image/png"
+                    }
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ]
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。文字、用量与签名按上游实际返回保留；无图片时检查 promptFeedback 和 finishReason。",
+        "response_images": {
+          "path": [
+            "candidates",
+            "*",
+            "content",
+            "parts",
+            "*"
+          ],
+          "data_field": "inlineData.data",
+          "mime_field": "inlineData.mimeType",
+          "skip_field": "thought"
+        }
+      }
+    ],
+    "links": [
+      {
+        "label": "Google 官方 API 参数参考",
+        "url": "https://ai.google.dev/api/generate-content?hl=en#ImageConfig"
+      },
+      {
+        "label": "Google 官方 generateContent 图片文档",
+        "url": "https://ai.google.dev/gemini-api/docs/generate-content/image-generation?hl=en"
+      },
+      {
+        "label": "Google 官方 Interactions 图片文档",
+        "url": "https://ai.google.dev/gemini-api/docs/image-generation?hl=en"
+      },
+      {
+        "label": "Google 官方模型目录",
+        "url": "https://ai.google.dev/gemini-api/docs/models"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "图片生成、编辑、多模态文档/视频理解与多轮对话",
+    "audience": "Google Gemini",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "Gemini generateContent JSON"
+      },
+      {
+        "name": "已接入",
+        "value": "生图、编辑、PDF / 视频多模态输入；多轮与流式范围见详情"
+      },
+      {
+        "name": "用途",
+        "value": "将平台图片任务转换为 Gemini 上游请求"
+      },
+      {
+        "name": "参考模型",
+        "value": "Gemini 3.1 Flash Image / Flash Lite Image、3 Pro Image、2.5 Flash Image"
+      },
+      {
+        "name": "接口范围",
+        "value": "图片生成、编辑、PDF 与视频理解生图、多轮对话、流式输出"
+      },
+      {
+        "name": "文档核对",
+        "value": "2026-12-05"
+      }
+    ],
+    "models": [
+      {
+        "id": "gemini-3.1-flash-image",
+        "label": "gemini-3.1-flash-image",
+        "facts": {
+          "name": "Nano Banana 2",
+          "ratios": "1:1、1:4、1:8、2:3、3:2、3:4、4:1、4:3、4:5、5:4、8:1、9:16、16:9、21:9",
+          "references": "最多 14 张参考图（官方区分最多 10 张对象参考与 4 张角色参考），并支持 PDF 文档与视频多模态上下文输入。",
+          "sizes": "512、1K、2K、4K；K 必须大写，512 不带 K。"
+        },
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "1:4",
+                "label": "1:4"
+              },
+              {
+                "value": "1:8",
+                "label": "1:8"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "4:1",
+                "label": "4:1"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              },
+              {
+                "value": "8:1",
+                "label": "8:1"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ]
+          },
+          {
+            "id": "size",
+            "label": "输出分辨率",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "512",
+                "label": "0.5K"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "depends_on": "ratio",
+            "option_labels": {
+              "16:9": {
+                "1K": "1K · 1376 × 768",
+                "2K": "2K · 2752 × 1536",
+                "4K": "4K · 5504 × 3072",
+                "512": "0.5K · 688 × 384",
+                "default": "使用上游默认"
+              },
+              "1:1": {
+                "1K": "1K · 1024 × 1024",
+                "2K": "2K · 2048 × 2048",
+                "4K": "4K · 4096 × 4096",
+                "512": "0.5K · 512 × 512",
+                "default": "使用上游默认"
+              },
+              "1:4": {
+                "1K": "1K · 512 × 2048",
+                "2K": "2K · 1024 × 4096",
+                "4K": "4K · 2048 × 8192",
+                "512": "0.5K · 256 × 1024",
+                "default": "使用上游默认"
+              },
+              "1:8": {
+                "1K": "1K · 384 × 3072",
+                "2K": "2K · 768 × 6144",
+                "4K": "4K · 1536 × 12288",
+                "512": "0.5K · 192 × 1536",
+                "default": "使用上游默认"
+              },
+              "21:9": {
+                "1K": "1K · 1584 × 672",
+                "2K": "2K · 3168 × 1344",
+                "4K": "4K · 6336 × 2688",
+                "512": "0.5K",
+                "default": "使用上游默认"
+              },
+              "2:3": {
+                "1K": "1K · 848 × 1264",
+                "2K": "2K · 1696 × 2528",
+                "4K": "4K · 3392 × 5056",
+                "512": "0.5K · 424 × 632",
+                "default": "使用上游默认"
+              },
+              "3:2": {
+                "1K": "1K · 1264 × 848",
+                "2K": "2K · 2528 × 1696",
+                "4K": "4K · 5056 × 3392",
+                "512": "0.5K · 632 × 424",
+                "default": "使用上游默认"
+              },
+              "3:4": {
+                "1K": "1K · 896 × 1200",
+                "2K": "2K · 1792 × 2400",
+                "4K": "4K · 3584 × 4800",
+                "512": "0.5K · 448 × 600",
+                "default": "使用上游默认"
+              },
+              "4:1": {
+                "1K": "1K · 2048 × 512",
+                "2K": "2K · 4096 × 1024",
+                "4K": "4K · 8192 × 2048",
+                "512": "0.5K · 1024 × 256",
+                "default": "使用上游默认"
+              },
+              "4:3": {
+                "1K": "1K · 1200 × 896",
+                "2K": "2K · 2400 × 1792",
+                "4K": "4K · 4800 × 3584",
+                "512": "0.5K · 600 × 448",
+                "default": "使用上游默认"
+              },
+              "4:5": {
+                "1K": "1K · 928 × 1152",
+                "2K": "2K · 1856 × 2304",
+                "4K": "4K · 3712 × 4608",
+                "512": "0.5K · 464 × 576",
+                "default": "使用上游默认"
+              },
+              "5:4": {
+                "1K": "1K · 1152 × 928",
+                "2K": "2K · 2304 × 1856",
+                "4K": "4K · 4608 × 3712",
+                "512": "0.5K · 576 × 464",
+                "default": "使用上游默认"
+              },
+              "8:1": {
+                "1K": "1K · 3072 × 384",
+                "2K": "2K · 6144 × 768",
+                "4K": "4K · 12288 × 1536",
+                "512": "0.5K · 1536 × 192",
+                "default": "使用上游默认"
+              },
+              "9:16": {
+                "1K": "1K · 768 × 1376",
+                "2K": "2K · 1536 × 2752",
+                "4K": "4K · 3072 × 5504",
+                "512": "0.5K · 384 × 688",
+                "default": "使用上游默认"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "gemini-3-pro-image",
+        "label": "gemini-3-pro-image",
+        "facts": {
+          "name": "Nano Banana Pro",
+          "ratios": "1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9",
+          "references": "最多 14 张参考图，并支持 PDF 文档与视频多模态上下文输入；高保真对象、人物和风格参考另有各自限制，见官方文档。",
+          "sizes": "1K、2K、4K；K 必须大写，512 不带 K。"
+        },
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ]
+          },
+          {
+            "id": "size",
+            "label": "输出分辨率",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "depends_on": "ratio",
+            "option_labels": {
+              "16:9": {
+                "1K": "1K · 1376 × 768",
+                "2K": "2K · 2752 × 1536",
+                "4K": "4K · 5504 × 3072",
+                "default": "使用上游默认"
+              },
+              "1:1": {
+                "1K": "1K · 1024 × 1024",
+                "2K": "2K · 2048 × 2048",
+                "4K": "4K · 4096 × 4096",
+                "default": "使用上游默认"
+              },
+              "21:9": {
+                "1K": "1K · 1584 × 672",
+                "2K": "2K · 3168 × 1344",
+                "4K": "4K · 6336 × 2688",
+                "default": "使用上游默认"
+              },
+              "2:3": {
+                "1K": "1K · 848 × 1264",
+                "2K": "2K · 1696 × 2528",
+                "4K": "4K · 3392 × 5056",
+                "default": "使用上游默认"
+              },
+              "3:2": {
+                "1K": "1K · 1264 × 848",
+                "2K": "2K · 2528 × 1696",
+                "4K": "4K · 5056 × 3392",
+                "default": "使用上游默认"
+              },
+              "3:4": {
+                "1K": "1K · 896 × 1200",
+                "2K": "2K · 1792 × 2400",
+                "4K": "4K · 3584 × 4800",
+                "default": "使用上游默认"
+              },
+              "4:3": {
+                "1K": "1K · 1200 × 896",
+                "2K": "2K · 2400 × 1792",
+                "4K": "4K · 4800 × 3584",
+                "default": "使用上游默认"
+              },
+              "4:5": {
+                "1K": "1K · 928 × 1152",
+                "2K": "2K · 1856 × 2304",
+                "4K": "4K · 3712 × 4608",
+                "default": "使用上游默认"
+              },
+              "5:4": {
+                "1K": "1K · 1152 × 928",
+                "2K": "2K · 2304 × 1856",
+                "4K": "4K · 4608 × 3712",
+                "default": "使用上游默认"
+              },
+              "9:16": {
+                "1K": "1K · 768 × 1376",
+                "2K": "2K · 1536 × 2752",
+                "4K": "4K · 3072 × 5504",
+                "default": "使用上游默认"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "gemini-3.1-flash-lite-image",
+        "label": "gemini-3.1-flash-lite-image",
+        "facts": {
+          "name": "Nano Banana 2 Lite",
+          "ratios": "1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9",
+          "references": "官方不推荐复杂的多参考图或连续多轮编辑。",
+          "sizes": "1K；K 必须大写，512 不带 K。"
+        },
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ]
+          },
+          {
+            "id": "size",
+            "label": "输出分辨率",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              }
+            ],
+            "depends_on": "ratio",
+            "option_labels": {
+              "16:9": {
+                "1K": "1K · 1376 × 768",
+                "default": "使用上游默认"
+              },
+              "1:1": {
+                "1K": "1K · 1024 × 1024",
+                "default": "使用上游默认"
+              },
+              "21:9": {
+                "1K": "1K · 1584 × 672",
+                "default": "使用上游默认"
+              },
+              "2:3": {
+                "1K": "1K · 848 × 1264",
+                "default": "使用上游默认"
+              },
+              "3:2": {
+                "1K": "1K · 1264 × 848",
+                "default": "使用上游默认"
+              },
+              "3:4": {
+                "1K": "1K · 896 × 1200",
+                "default": "使用上游默认"
+              },
+              "4:3": {
+                "1K": "1K · 1200 × 896",
+                "default": "使用上游默认"
+              },
+              "4:5": {
+                "1K": "1K · 928 × 1152",
+                "default": "使用上游默认"
+              },
+              "5:4": {
+                "1K": "1K · 1152 × 928",
+                "default": "使用上游默认"
+              },
+              "9:16": {
+                "1K": "1K · 768 × 1376",
+                "default": "使用上游默认"
+              }
+            }
+          }
+        ],
+        "notes": [
+          "官方正文明确仅支持 1K，但尺寸表另列 512 与额外比例，存在不一致。这里仅提供正文确认的 1K 与常见比例。"
+        ]
+      },
+      {
+        "id": "gemini-2.5-flash-image",
+        "label": "gemini-2.5-flash-image",
+        "facts": {
+          "name": "Nano Banana",
+          "ratios": "1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9",
+          "references": "官方建议最多 3 张输入图以获得较好效果；不是统一的 14 张保证。",
+          "sizes": "约 1K，具体像素随宽高比变化；省略 imageSize。"
+        },
+        "controls": [
+          {
+            "id": "ratio",
+            "label": "宽高比",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "4:5",
+                "label": "4:5"
+              },
+              {
+                "value": "5:4",
+                "label": "5:4"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ]
+          },
+          {
+            "id": "size",
+            "label": "输出分辨率",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "使用上游默认"
+              }
+            ],
+            "disabled": true,
+            "depends_on": "ratio",
+            "option_labels": {
+              "16:9": {
+                "default": "使用上游默认"
+              },
+              "1:1": {
+                "default": "使用上游默认"
+              },
+              "21:9": {
+                "default": "使用上游默认"
+              },
+              "2:3": {
+                "default": "使用上游默认"
+              },
+              "3:2": {
+                "default": "使用上游默认"
+              },
+              "3:4": {
+                "default": "使用上游默认"
+              },
+              "4:3": {
+                "default": "使用上游默认"
+              },
+              "4:5": {
+                "default": "使用上游默认"
+              },
+              "5:4": {
+                "default": "使用上游默认"
+              },
+              "9:16": {
+                "default": "使用上游默认"
+              }
+            }
+          }
+        ],
+        "notes": [
+          "固定约 1K 输出，不提供 imageSize；实际像素随宽高比变化。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "model",
+            "value": "{{model}} · {{name}}"
+          },
+          {
+            "name": "API 版本",
+            "value": "generateContent / streamGenerateContent 均提供 v1beta 与 v1 入口；具体模型与参数以对应版本为准。"
+          },
+          {
+            "name": "contents / parts",
+            "value": "支持 user / model 多轮历史、交错的文字与图片、thoughtSignature 和工具内容。"
+          },
+          {
+            "name": "responseModalities",
+            "value": "generationConfig 下配置 [\"TEXT\", \"IMAGE\"] 或 [\"IMAGE\"]；保留返回文字、图片和思考签名。"
+          },
+          {
+            "name": "imageConfig.aspectRatio",
+            "value": "{{ratios}}"
+          },
+          {
+            "name": "imageConfig.imageSize",
+            "value": "{{sizes}}"
+          },
+          {
+            "name": "流式输出",
+            "value": "使用 :streamGenerateContent?alt=sse，逐段接收官方格式的事件。"
+          },
+          {
+            "name": "高级参数",
+            "value": "保留 systemInstruction、safetySettings、tools、toolConfig、generationConfig 及 responseFormat 配置。"
+          },
+          {
+            "name": "返回图片",
+            "value": "candidates[].content.parts[].inlineData，包含 mimeType 和 Base64 data。可能同时返回文字或无图片结果，应检查 finishReason / promptFeedback。通过本插件接入平台时，最终图片同时保存为任务产物。"
+          },
+          {
+            "name": "响应信息",
+            "value": "保留文字、候选信息、安全反馈、usageMetadata、responseId 和 thoughtSignature。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Google 官方 API 参数参考",
+            "url": "https://ai.google.dev/api/generate-content?hl=en#ImageConfig"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "图片编辑",
+        "fields": [
+          {
+            "name": "model",
+            "value": "{{model}} · {{name}}"
+          },
+          {
+            "name": "API 版本",
+            "value": "generateContent / streamGenerateContent 均提供 v1beta 与 v1 入口；具体模型与参数以对应版本为准。"
+          },
+          {
+            "name": "contents / parts",
+            "value": "支持 user / model 多轮历史、交错的文字与图片、thoughtSignature 和工具内容。"
+          },
+          {
+            "name": "inlineData / fileData",
+            "value": "支持 PNG / JPEG / GIF / WebP 参考图，以及 application/pdf 文档和 video/*（MP4、WebM、MOV 等）多模态输入；inlineData 使用 mimeType 与原始 Base64 data，fileData 使用 mimeType 与 fileUri（支持 Google Files URI、gs://、YouTube 链接或 HTTPS 媒体地址）。{{references}}"
+          },
+          {
+            "name": "编辑与多模态范围",
+            "value": "支持单图/多图参考编辑、结合 PDF 文档或视频片段生成信息图/分镜插图，以及保留思考签名的连续多轮编辑。"
+          },
+          {
+            "name": "responseModalities",
+            "value": "generationConfig 下配置 [\"TEXT\", \"IMAGE\"] 或 [\"IMAGE\"]；保留返回文字、图片和思考签名。"
+          },
+          {
+            "name": "imageConfig.aspectRatio",
+            "value": "{{ratios}}"
+          },
+          {
+            "name": "imageConfig.imageSize",
+            "value": "{{sizes}}"
+          },
+          {
+            "name": "流式输出",
+            "value": "使用 :streamGenerateContent?alt=sse，逐段接收官方格式的事件。"
+          },
+          {
+            "name": "高级参数",
+            "value": "保留 systemInstruction、safetySettings、tools、toolConfig、generationConfig 及 responseFormat 配置。"
+          },
+          {
+            "name": "返回图片",
+            "value": "candidates[].content.parts[].inlineData，包含 mimeType 和 Base64 data。可能同时返回文字或无图片结果，应检查 finishReason / promptFeedback。通过本插件接入平台时，最终图片同时保存为任务产物。"
+          },
+          {
+            "name": "响应信息",
+            "value": "保留文字、候选信息、安全反馈、usageMetadata、responseId 和 thoughtSignature。"
+          }
+        ],
+        "links": [
+          {
+            "label": "Google 官方 API 参数参考",
+            "url": "https://ai.google.dev/api/generate-content?hl=en#ImageConfig"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "request": {
+          "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{{model}}:generateContent",
+          "headers": {
+            "x-goog-api-key": "YOUR_GEMINI_API_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "contents": [
+                {
+                  "parts": [
+                    {
+                      "text": "A small ceramic cup on a white table, soft natural light."
+                    }
+                  ],
+                  "role": "user"
+                }
+              ],
+              "generationConfig": {
+                "imageConfig": {
+                  "aspectRatio": "1:1",
+                  "imageSize": "1K"
+                },
+                "responseModalities": [
+                  "TEXT",
+                  "IMAGE"
+                ]
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "aspectRatio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "imageSize"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "Here is your image."
+                  },
+                  {
+                    "inlineData": {
+                      "data": "\u003cBASE64_IMAGE_DATA\u003e",
+                      "mimeType": "image/png"
+                    }
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ]
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。文字、用量与签名按上游实际返回保留；无图片时检查 promptFeedback 和 finishReason。",
+        "response_images": {
+          "path": [
+            "candidates",
+            "*",
+            "content",
+            "parts",
+            "*"
+          ],
+          "data_field": "inlineData.data",
+          "mime_field": "inlineData.mimeType",
+          "skip_field": "thought"
+        }
+      },
+      {
+        "id": "edit",
+        "label": "单图编辑",
+        "request": {
+          "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{{model}}:generateContent",
+          "headers": {
+            "x-goog-api-key": "YOUR_GEMINI_API_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "contents": [
+                {
+                  "parts": [
+                    {
+                      "text": "Turn the cup blue and preserve the rest of the reference image."
+                    },
+                    {
+                      "inlineData": {
+                        "data": "",
+                        "mimeType": "image/png"
+                      }
+                    }
+                  ],
+                  "role": "user"
+                }
+              ],
+              "generationConfig": {
+                "imageConfig": {
+                  "aspectRatio": "1:1",
+                  "imageSize": "1K"
+                },
+                "responseModalities": [
+                  "TEXT",
+                  "IMAGE"
+                ]
+              }
+            },
+            "inlineImages": [
+              {
+                "file": "reference.png",
+                "path": [
+                  "contents",
+                  0,
+                  "parts",
+                  1,
+                  "inlineData",
+                  "data"
+                ]
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "aspectRatio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "imageSize"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "Here is your image."
+                  },
+                  {
+                    "inlineData": {
+                      "data": "\u003cBASE64_IMAGE_DATA\u003e",
+                      "mimeType": "image/png"
+                    }
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ]
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。文字、用量与签名按上游实际返回保留；无图片时检查 promptFeedback 和 finishReason。",
+        "response_images": {
+          "path": [
+            "candidates",
+            "*",
+            "content",
+            "parts",
+            "*"
+          ],
+          "data_field": "inlineData.data",
+          "mime_field": "inlineData.mimeType",
+          "skip_field": "thought"
+        }
+      },
+      {
+        "id": "multi",
+        "label": "多图参考",
+        "request": {
+          "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{{model}}:generateContent",
+          "headers": {
+            "x-goog-api-key": "YOUR_GEMINI_API_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "contents": [
+                {
+                  "parts": [
+                    {
+                      "text": "Combine the cup from the first image and the table from the second image into one photograph."
+                    },
+                    {
+                      "inlineData": {
+                        "data": "",
+                        "mimeType": "image/png"
+                      }
+                    },
+                    {
+                      "inlineData": {
+                        "data": "",
+                        "mimeType": "image/png"
+                      }
+                    }
+                  ],
+                  "role": "user"
+                }
+              ],
+              "generationConfig": {
+                "imageConfig": {
+                  "aspectRatio": "1:1",
+                  "imageSize": "1K"
+                },
+                "responseModalities": [
+                  "TEXT",
+                  "IMAGE"
+                ]
+              }
+            },
+            "inlineImages": [
+              {
+                "file": "reference-1.png",
+                "path": [
+                  "contents",
+                  0,
+                  "parts",
+                  1,
+                  "inlineData",
+                  "data"
+                ]
+              },
+              {
+                "file": "reference-2.png",
+                "path": [
+                  "contents",
+                  0,
+                  "parts",
+                  2,
+                  "inlineData",
+                  "data"
+                ]
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "aspectRatio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "imageSize"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "Here is your image."
+                  },
+                  {
+                    "inlineData": {
+                      "data": "\u003cBASE64_IMAGE_DATA\u003e",
+                      "mimeType": "image/png"
+                    }
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ]
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。文字、用量与签名按上游实际返回保留；无图片时检查 promptFeedback 和 finishReason。",
+        "response_images": {
+          "path": [
+            "candidates",
+            "*",
+            "content",
+            "parts",
+            "*"
+          ],
+          "data_field": "inlineData.data",
+          "mime_field": "inlineData.mimeType",
+          "skip_field": "thought"
+        }
+      },
+      {
+        "id": "pdf",
+        "label": "PDF 文档生图",
+        "description": "准备本地 document.pdf，通过 inlineData（application/pdf）传入多模态上下文并生成信息图。",
+        "request": {
+          "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{{model}}:generateContent",
+          "headers": {
+            "x-goog-api-key": "YOUR_GEMINI_API_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "contents": [
+                {
+                  "parts": [
+                    {
+                      "text": "Summarize the key architecture and metrics from this PDF into a clean visual infographic."
+                    },
+                    {
+                      "inlineData": {
+                        "data": "",
+                        "mimeType": "application/pdf"
+                      }
+                    }
+                  ],
+                  "role": "user"
+                }
+              ],
+              "generationConfig": {
+                "imageConfig": {
+                  "aspectRatio": "1:1",
+                  "imageSize": "1K"
+                },
+                "responseModalities": [
+                  "TEXT",
+                  "IMAGE"
+                ]
+              }
+            },
+            "inlineImages": [
+              {
+                "file": "document.pdf",
+                "path": [
+                  "contents",
+                  0,
+                  "parts",
+                  1,
+                  "inlineData",
+                  "data"
+                ]
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "aspectRatio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "imageSize"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "Here is your image."
+                  },
+                  {
+                    "inlineData": {
+                      "data": "\u003cBASE64_IMAGE_DATA\u003e",
+                      "mimeType": "image/png"
+                    }
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ]
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。文字、用量与签名按上游实际返回保留；无图片时检查 promptFeedback 和 finishReason。",
+        "response_images": {
+          "path": [
+            "candidates",
+            "*",
+            "content",
+            "parts",
+            "*"
+          ],
+          "data_field": "inlineData.data",
+          "mime_field": "inlineData.mimeType",
+          "skip_field": "thought"
+        }
+      },
+      {
+        "id": "video",
+        "label": "视频理解生图",
+        "description": "准备本地 clip.mp4，通过 inlineData（video/mp4）传入视频片段并生成海报或分镜插图。",
+        "request": {
+          "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{{model}}:generateContent",
+          "headers": {
+            "x-goog-api-key": "YOUR_GEMINI_API_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "contents": [
+                {
+                  "parts": [
+                    {
+                      "text": "Create a cinematic storyboard poster capturing the key scene and lighting of this video clip."
+                    },
+                    {
+                      "inlineData": {
+                        "data": "",
+                        "mimeType": "video/mp4"
+                      }
+                    }
+                  ],
+                  "role": "user"
+                }
+              ],
+              "generationConfig": {
+                "imageConfig": {
+                  "aspectRatio": "1:1",
+                  "imageSize": "1K"
+                },
+                "responseModalities": [
+                  "TEXT",
+                  "IMAGE"
+                ]
+              }
+            },
+            "inlineImages": [
+              {
+                "file": "clip.mp4",
+                "path": [
+                  "contents",
+                  0,
+                  "parts",
+                  1,
+                  "inlineData",
+                  "data"
+                ]
+              }
+            ]
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "aspectRatio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "imageSize"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "Here is your image."
+                  },
+                  {
+                    "inlineData": {
+                      "data": "\u003cBASE64_IMAGE_DATA\u003e",
+                      "mimeType": "image/png"
+                    }
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ]
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。文字、用量与签名按上游实际返回保留；无图片时检查 promptFeedback 和 finishReason。",
+        "response_images": {
+          "path": [
+            "candidates",
+            "*",
+            "content",
+            "parts",
+            "*"
+          ],
+          "data_field": "inlineData.data",
+          "mime_field": "inlineData.mimeType",
+          "skip_field": "thought"
+        }
+      },
+      {
+        "id": "video-uri",
+        "label": "视频 URI · fileData",
+        "description": "通过 fileData 直接引用已上传至 Google Files API、gs://、YouTube 或 HTTPS 地址的媒体文件，适合较大体积的视频或 PDF。",
+        "request": {
+          "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{{model}}:generateContent",
+          "headers": {
+            "x-goog-api-key": "YOUR_GEMINI_API_KEY"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "contents": [
+                {
+                  "parts": [
+                    {
+                      "text": "Design an illustrated cover thumbnail summarizing the main action in this video."
+                    },
+                    {
+                      "fileData": {
+                        "fileUri": "https://generativelanguage.googleapis.com/v1beta/files/SAMPLE_VIDEO_FILE",
+                        "mimeType": "video/mp4"
+                      }
+                    }
+                  ],
+                  "role": "user"
+                }
+              ],
+              "generationConfig": {
+                "imageConfig": {
+                  "aspectRatio": "1:1",
+                  "imageSize": "1K"
+                },
+                "responseModalities": [
+                  "TEXT",
+                  "IMAGE"
+                ]
+              }
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "ratio",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "aspectRatio"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "generationConfig",
+              "imageConfig",
+              "imageSize"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "Here is your image."
+                  },
+                  {
+                    "inlineData": {
+                      "data": "\u003cBASE64_IMAGE_DATA\u003e",
+                      "mimeType": "image/png"
+                    }
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ]
+        },
+        "response_note": "非流式成功返回示意，Base64 图片内容已省略。文字、用量与签名按上游实际返回保留；无图片时检查 promptFeedback 和 finishReason。",
+        "response_images": {
+          "path": [
+            "candidates",
+            "*",
+            "content",
+            "parts",
+            "*"
+          ],
+          "data_field": "inlineData.data",
+          "mime_field": "inlineData.mimeType",
+          "skip_field": "thought"
+        }
+      }
+    ],
+    "links": [
+      {
+        "label": "Google 官方 API 参数参考",
+        "url": "https://ai.google.dev/api/generate-content?hl=en#ImageConfig"
+      },
+      {
+        "label": "Google 官方 generateContent 图片文档",
+        "url": "https://ai.google.dev/gemini-api/docs/generate-content/image-generation?hl=en"
+      },
+      {
+        "label": "Google 官方 Interactions 图片文档",
+        "url": "https://ai.google.dev/gemini-api/docs/image-generation?hl=en"
+      },
+      {
+        "label": "Google 官方模型目录",
+        "url": "https://ai.google.dev/gemini-api/docs/models"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-b309381f3538837f6bb409fac43adcad5f70950da698709d7345c5a46fd217e6",
+    "executor": {
+      "id": "gemini-images",
+      "version": "1.1.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-b309381f3538837f6bb409fac43adcad5f70950da698709d7345c5a46fd217e6",
+    "executor": {
+      "id": "gemini-images",
+      "version": "1.1.0"
+    }
+  }
+}

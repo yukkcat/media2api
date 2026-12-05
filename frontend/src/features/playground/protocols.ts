@@ -10,8 +10,9 @@ function base64Artifact(data: unknown, mime?: unknown): Artifact {
   let mediaType = typeof mime === 'string' && mime ? mime : ''
   if (!mediaType) {
     let prefix = ''
-    try { prefix = atob(data.slice(0, 24)) } catch { /* retain the legacy PNG fallback */ }
-    mediaType = data.startsWith('/9j/') ? 'image/jpeg' : data.startsWith('R0lGOD') ? 'image/gif' : prefix.startsWith('RIFF') && prefix.slice(8, 12) === 'WEBP' ? 'image/webp' : prefix.slice(4, 12) === 'ftypavif' ? 'image/avif' : 'image/png'
+    try { prefix = atob(data.slice(0, 344)) } catch { /* retain the legacy PNG fallback */ }
+    const looksSvg = /^(?:\s*(?:<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->))*\s*<svg(?:[\s>/]|$)/i.test(prefix.replace(/^\uFEFF/, ''))
+    mediaType = data.startsWith('/9j/') ? 'image/jpeg' : data.startsWith('R0lGOD') ? 'image/gif' : looksSvg ? 'image/svg+xml' : prefix.startsWith('RIFF') && prefix.slice(8, 12) === 'WEBP' ? 'image/webp' : prefix.slice(4, 12) === 'ftypavif' ? 'image/avif' : 'image/png'
   }
   return { b64_json: data, media_type: mediaType }
 }
@@ -75,12 +76,14 @@ export function readArtifacts(value: unknown, protocol: TestProtocol): Artifact[
   }
   const data = Array.isArray(result.data) ? result.data : Array.isArray(result.artifacts) ? result.artifacts : Array.isArray(result.images) ? result.images : Array.isArray(result.outputs) ? result.outputs : Array.isArray(result.image_result) ? result.image_result : undefined
   if (!data) throw new Error('服务未返回有效的图片结果。')
+  const rawFormat = typeof result.output_format === 'string' ? result.output_format.trim().toLowerCase() : ''
+  const envelopeMime = rawFormat === 'svg' ? 'image/svg+xml' : rawFormat === 'gif' ? 'image/gif' : rawFormat === 'jpeg' || rawFormat === 'jpg' ? 'image/jpeg' : rawFormat === 'webp' ? 'image/webp' : rawFormat === 'png' ? 'image/png' : undefined
   return data.map(item => {
     const entry = responseObject(item)
     const image = entry.image && typeof entry.image === 'object' && !Array.isArray(entry.image) ? entry.image as Record<string, unknown> : entry
     const width = typeof image.width === 'number' ? image.width : undefined
     const height = typeof image.height === 'number' ? image.height : undefined
     const base64 = typeof image.b64_json === 'string' ? image.b64_json : typeof image.base64 === 'string' ? image.base64 : typeof image.data === 'string' && typeof image.mime_type === 'string' ? image.data : undefined
-    return { ...(typeof image.id === 'string' ? { id: image.id } : {}), ...(typeof image.url === 'string' ? { url: image.url } : {}), ...(width !== undefined ? { width } : {}), ...(height !== undefined ? { height } : {}), ...(base64 ? base64Artifact(base64, image.media_type ?? image.mime_type) : {}) }
+    return { ...(typeof image.id === 'string' ? { id: image.id } : {}), ...(typeof image.url === 'string' ? { url: image.url } : {}), ...(width !== undefined ? { width } : {}), ...(height !== undefined ? { height } : {}), ...(base64 ? base64Artifact(base64, image.media_type ?? image.mime_type ?? envelopeMime) : {}) }
   })
 }

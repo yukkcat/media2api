@@ -26,7 +26,7 @@ OpenAI Responses API 和 Gemini Interactions API 不属于这次图片接口实�
 
 | 入口 | 请求与返回 |
 | --- | --- |
-| `POST /v1/images/generations` | prompt、model、n、size、quality、background、output_format、output_compression、moderation、user；stream/partial_images |
+| `POST /v1/images/generations` | prompt、model、n、size、quality、background、output_format（png/jpeg/webp/svg/gif）、frame_count、frame_duration_ms、output_compression、moderation、user；stream/partial_images |
 | `POST /v1/images/edits` | multipart 单图或有序 image[]、PNG mask；JSON images 中的 image_url/file_id；input_fidelity、moderation、生成参数和 SSE |
 | `POST /v1/images/variations` | multipart image、model、n、size、response_format、user；选择支持变体的模型 |
 | 非流式响应 | created、data、每张 revised_prompt、usage 及尺寸/质量/格式等上游元数据 |
@@ -40,7 +40,7 @@ OpenAI Responses API 和 Gemini Interactions API 不属于这次图片接口实�
 也不把 `size` 改为比例或分辨率档位。
 省略生成/编辑模型使用实现中的默认模型；生产接入建议明确传平台公开模型 ID。
 
-PNG/JPEG/WebP 编辑输入、PNG/JPEG/WebP 输出均已接通。multipart 蒙版须与第一张图片
+PNG/JPEG/WebP 编辑输入，以及 PNG/JPEG/WebP/SVG/GIF 生成输出（编辑输出为 PNG/JPEG/WebP）均已接通；SVG 输出经 XML 白名单校验并以 CSP 沙箱响应头安全交付。multipart 蒙版须与第一张图片
 同尺寸，透明语义由上游处理。JSON 图片 URL/file ID 使用上游原生引用语义，
 data URL 图片物化为 Artifact。file ID 必须属于所选上游账号，平台不实现供应商 Files API。
 
@@ -58,14 +58,14 @@ Base64 转 URL 会保存图片并返回平台链接。异步任务和“保存�
 | `/v1beta/models/{model}:generateContent`、`/v1/models/{model}:generateContent` | 原生同步请求/响应 |
 | 两个版本的 `:streamGenerateContent` | SSE 或 JSON 数组流；保留候选顺序和响应字段 |
 | contents、role、parts | 多轮 user/model 历史、图文交错、多张参考图、thoughtSignature 保留 |
-| inlineData | 图片先校验并存储，提交时从 Artifact 重建 Base64 |
-| fileData | 公共 HTTPS 图片通过 Input Preparation；Google Files URI 按所选上游账号引用 |
+| inlineData | 图片（PNG/JPEG/GIF/WebP）、PDF（`application/pdf`）与视频（`video/*`）先经魔数校验并存储，提交时从 Artifact 重建 Base64 |
+| fileData | 公共 HTTPS 图片通过 Input Preparation；Google Files URI、`gs://`、YouTube 与 HTTPS PDF/视频地址按原生 `fileData` 引用 |
 | generationConfig | responseModalities、imageConfig、responseFormat、采样/思考配置等原生字段保留 |
 | 图片尺寸 | 按模型支持 512/1K/2K/4K、aspectRatio；两种图片配置形状均保留 |
 | systemInstruction、tools、toolConfig、safetySettings、cachedContent | 原生结构保留 |
 | 响应 | 文字、图片、候选、finishReason、安全/检索信息、usageMetadata、thoughtSignature、responseId 保留 |
 
-共享输入验证接受 PNG/JPEG/GIF/WebP。Google Files 引用、cachedContent 和 file ID
+共享输入验证接受 PNG/JPEG/GIF/WebP，Gemini 原生多模态入口额外支持经容器头校验的 PDF（`application/pdf`）与主流视频容器（MP4/MOV/3GPP/WebM/AVI/FLV/WMV/MPEG）。Google Files 引用、cachedContent 和 file ID
 仍受真实上游账号和 API 版本权限约束。HEIC/HEIF 等未进入共享图片解码器的格式不能
 作为已验证 Artifact 输入；不将可保留 JSON 字段等同于已实现音频/视频交付。
 

@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.1.0--rc.10-111827" alt="Version v0.1.0-rc.10" />
+  <img src="https://img.shields.io/badge/version-v0.1.0--rc.11-111827" alt="Version v0.1.0-rc.11" />
   <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go 1.26" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=111827" alt="React 19" />
   <img src="https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 16+" />
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.10">v0.1.0-rc.10 Release</a>
+  <a href="https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.11">v0.1.0-rc.11 Release</a>
   &nbsp;|&nbsp; <a href="./CHANGELOG.md">Changelog</a>
   &nbsp;|&nbsp; <a href="./docs/protocol-compatibility.zh-CN.md">Protocol Matrix</a>
   &nbsp;|&nbsp; <a href="./docs/README.en.md">Documentation</a>
@@ -35,11 +35,11 @@
 |       | Domain               | Highlights                                                                                                              |
 | :---: | :------------------- | :---------------------------------------------------------------------------------------------------------------------- |
 |  🔌   | Protocol Translation | Bidirectional translation across M2A OpenAI, OpenAI Images, Google Gemini, M2A Async Jobs, and 19 bundled vendor plugins |
-|  🎨   | Generation & Editing | Text-to-image, single/multi-reference edits, PNG mask inpainting, magic-byte MIME auto-detection, and bounded validation |
+|  🎨   | Generation & Editing | Text-to-image, SVG vector & multi-frame GIF generation, single/multi-reference edits, PNG masks, and Gemini PDF/video multimodal inputs |
 |  🌊   | Streaming & Async    | OpenAI SSE (`partial_images` + completion frames), Gemini SSE streaming, and asynchronous job submission/polling        |
 |  🔀   | Models & Routing     | Custom public model IDs mapped to heterogeneous upstream channels with priority tiers and weighted load balancing       |
 |  🛡️   | Concurrency & HA     | Per-channel live concurrency permits (bounded or unlimited), automatic cross-channel failover retries, and cooldowns     |
-|  📦   | Storage & Delivery   | Zero-copy passthrough when formats match; automatic URL/Base64 & PNG/JPEG/WebP conversion with local or S3 / R2 storage |
+|  📦   | Storage & Delivery   | Zero-copy passthrough when formats match; automatic URL/Base64 conversion, raster transcoding & CSP-sandboxed SVG hosting on local or S3 / R2 |
 |  🧩   | Bundled Plugins      | Built-in packages for OpenAI, Gemini, Imagen, FLUX, Seedream, Jimeng, Qwen, Wan, Hunyuan, Zhipu, Ideogram, Recraft, Grok |
 |  🔑   | Client Keys          | Fine-grained per-key protocol permissions, public model allowlists, instant enable/disable, and last-used tracking       |
 |  📊   | Full-Chain Tracing   | Captures downstream payloads, normalized contracts, upstream retry attempts, token usage, and one-click Playground replay |
@@ -101,11 +101,11 @@ curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/main/deploy/insta
   | bash -s -- install --install-dir "$HOME/media2api"
 ```
 
-Pin a specific release tag (e.g., `v0.1.0-rc.10`):
+Pin a specific release tag (e.g., `v0.1.0-rc.11`):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/v0.1.0-rc.10/deploy/install.sh \
-  | bash -s -- install --install-dir "$HOME/media2api" --ref v0.1.0-rc.10
+curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/v0.1.0-rc.11/deploy/install.sh \
+  | bash -s -- install --install-dir "$HOME/media2api" --ref v0.1.0-rc.11
 ```
 
 ### Repository Clone & Docker Compose

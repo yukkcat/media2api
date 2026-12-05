@@ -265,7 +265,7 @@ components:
       type: object
       additionalProperties:
         x-go-type: json.RawMessage
-      description: In requests, data is a nonempty Base64 image (PNG, JPEG, GIF, or WebP), verified by Artifact ingress before Job acceptance.
+      description: In requests, data is nonempty Base64 multimodal content (PNG, JPEG, GIF, WebP, application/pdf, or video/*), verified before Job acceptance.
       required: [mimeType, data]
       properties:
         mimeType:

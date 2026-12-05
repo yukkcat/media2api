@@ -217,7 +217,11 @@ func decodeOpenAIImage(r Request) (ic.Request, error) {
 			if json.Unmarshal(v, &s) != nil {
 				return c, fmt.Errorf("invalid format")
 			}
-			s = "image/" + s
+			if s == "svg" || s == "svg+xml" {
+				s = "image/svg+xml"
+			} else {
+				s = "image/" + s
+			}
 			c.Output.MediaType = &s
 		default:
 			opts[k] = v
@@ -680,7 +684,11 @@ func encodeOpenAIImage(out Request, c ic.Request, model string) (Request, error)
 		if !strings.HasPrefix(*c.Output.MediaType, "image/") {
 			return out, conversionError("output.media_type", "invalid output type")
 		}
-		opts["output_format"], _ = json.Marshal(strings.TrimPrefix(*c.Output.MediaType, "image/"))
+		format := strings.TrimPrefix(*c.Output.MediaType, "image/")
+		if format == "svg+xml" {
+			format = "svg"
+		}
+		opts["output_format"], _ = json.Marshal(format)
 	}
 	if c.Output.Background != nil {
 		opts["background"], _ = json.Marshal(*c.Output.Background)

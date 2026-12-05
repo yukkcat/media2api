@@ -145,6 +145,45 @@ describe('playground request preparation', () => {
     expect(JSON.parse(prepared.init.body as string).output_format).toBe('png')
   })
 
+  it('passes GIF frame controls only for gif output and enforces n=1 for svg output', () => {
+    const documentation = readDocumentation(fixture['client/openai-images'].manifest.documentation)!
+    const gifPrepared = prepareSubmission({
+      ...settings,
+      model: 'gpt-image-2.6-sunburst',
+      count: 1,
+      protocolContext: { documentation },
+      modelCapabilities: { allowed_provider_options: [] },
+      protocolFields: { format: 'gif', frame_count: '12', frame_duration_ms: '150' },
+    })
+    expect(JSON.parse(gifPrepared.init.body as string)).toMatchObject({
+      output_format: 'gif',
+      frame_count: 12,
+      frame_duration_ms: 150,
+    })
+
+    const pngPrepared = prepareSubmission({
+      ...settings,
+      model: 'gpt-image-2.6-sunburst',
+      count: 1,
+      protocolContext: { documentation },
+      modelCapabilities: { allowed_provider_options: [] },
+      protocolFields: { format: 'png', frame_count: '12', frame_duration_ms: '150' },
+    })
+    const pngBody = JSON.parse(pngPrepared.init.body as string)
+    expect(pngBody.output_format).toBe('png')
+    expect(pngBody).not.toHaveProperty('frame_count')
+    expect(pngBody).not.toHaveProperty('frame_duration_ms')
+
+    expect(() => prepareSubmission({
+      ...settings,
+      model: 'gpt-image-2.6-sunburst',
+      count: 2,
+      protocolContext: { documentation },
+      modelCapabilities: { allowed_provider_options: [] },
+      protocolFields: { format: 'svg' },
+    })).toThrow('SVG 矢量格式仅支持生成单张图片（n=1）')
+  })
+
   it('keeps documented native parameters and multipart encoding in the prepared request', () => {
     const documentation = readDocumentation(fixture['client/stability-images'].manifest.documentation)!
     const prepared = prepareSubmission({ ...settings, protocol: 'STABILITY_IMAGES', protocolContext: { documentation }, protocolFields: { aspect_ratio: '16:9' } })
@@ -166,6 +205,8 @@ describe('playground response display snapshots', () => {
       error: { message: `Echo ${settings.key}` },
       data: [{ b64_json: 'image_bytes', revised_prompt: 'A paper boat' }],
       inlineData: { mimeType: 'image/png', data: 'gemini_image_bytes' },
+      pdfPart: { inlineData: { mimeType: 'application/pdf', data: 'JVBERi0xLjQK' } },
+      videoPart: { inlineData: { mimeType: 'video/mp4', data: 'AAAAIGZ0eXBpc29t' } },
       url: 'https://example.test/image?token=private&size=1024',
     }
     const text = JSON.stringify(body)

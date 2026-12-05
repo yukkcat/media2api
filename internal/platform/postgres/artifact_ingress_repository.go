@@ -341,8 +341,12 @@ func (repository *ArtifactIngressRepository) MarkAvailable(
 	if err := validateIngressTransition(request.TransitionRequest); err != nil {
 		return artifactingress.Session{}, err
 	}
-	if err := request.Metadata.Validate(request.Session.MediaKind); err != nil {
-		return artifactingress.Session{}, fmt.Errorf("invalid verified Input Artifact metadata: %w", err)
+	if strings.HasPrefix(request.Metadata.MediaType, "image/") {
+		if err := request.Metadata.Validate(request.Session.MediaKind); err != nil {
+			return artifactingress.Session{}, fmt.Errorf("invalid verified Input Artifact metadata: %w", err)
+		}
+	} else if request.Metadata.MediaType == "" || request.Metadata.Width != 0 || request.Metadata.Height != 0 || request.Metadata.DurationMillis < 0 {
+		return artifactingress.Session{}, fmt.Errorf("invalid verified multimodal Input Artifact metadata")
 	}
 	if request.Metadata.MediaType != request.Session.DeclaredMediaType ||
 		request.Metadata.Width > math.MaxInt32 || request.Metadata.Height > math.MaxInt32 {
@@ -363,10 +367,14 @@ func (repository *ArtifactIngressRepository) MarkAvailable(
 			return artifactingress.Session{}, "", nil, ingressStateConflict()
 		}
 		mediaType := request.Metadata.MediaType
-		width, height := int32(request.Metadata.Width), int32(request.Metadata.Height)
+		var widthPtr, heightPtr *int32
+		if request.Metadata.Width > 0 && request.Metadata.Height > 0 {
+			w, h := int32(request.Metadata.Width), int32(request.Metadata.Height)
+			widthPtr, heightPtr = &w, &h
+		}
 		duration := request.Metadata.DurationMillis
 		artifactRows, err := queries.MarkInputArtifactAvailable(ctx, postgresdb.MarkInputArtifactAvailableParams{
-			MediaType: &mediaType, Width: &width, Height: &height, DurationMillis: &duration,
+			MediaType: &mediaType, Width: widthPtr, Height: heightPtr, DurationMillis: &duration,
 			UpdatedAt: timestamptz(request.Now), TenantID: ids.tenantID, ArtifactID: ids.artifactID,
 			ExpectedVersion: int64(stored.ArtifactVersion),
 		})

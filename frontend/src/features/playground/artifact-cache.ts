@@ -4,7 +4,7 @@ const MAX_IMAGE_BYTES = 16 * 1024 * 1024
 const MAX_TOTAL_BYTES = 48 * 1024 * 1024
 const MAX_IMAGES = 16
 const FETCH_TIMEOUT_MS = 10_000
-const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'])
+const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'image/svg+xml'])
 
 function imageType(value: string | null | undefined): string {
   const type = value?.split(';', 1)[0].trim().toLowerCase() ?? ''
@@ -32,6 +32,10 @@ function detectedType(bytes: Uint8Array): string {
       if (index !== 12 && ['avif', 'avis'].includes(ascii(index, index + 4))) return 'image/avif'
     }
   }
+  try {
+    const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes).replace(/^\uFEFF/, '')
+    if (/^(?:\s*(?:<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->))*\s*<svg(?:[\s>/]|$)/i.test(text) && !/<!(?:DOCTYPE|ENTITY)|<\s*(?:script|foreignobject|iframe|object|embed)\b|\bon[a-z0-9_-]+\s*=|javascript\s*:/i.test(text)) return 'image/svg+xml'
+  } catch { /* Non-UTF8 bytes are not valid SVG. */ }
   return ''
 }
 

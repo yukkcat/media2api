@@ -184,3 +184,75 @@ func TestParseSizeAndAspectRatio(t *testing.T) {
 		})
 	}
 }
+
+func TestGPTImage26SVGAndGIFGenerationMappingAndConstraints(t *testing.T) {
+	t.Parallel()
+
+	svgFmt := generated.ImageGenerationRequestOutputFormat("svg")
+	gifFmt := generated.ImageGenerationRequestOutputFormat("gif")
+	pngFmt := generated.ImageGenerationRequestOutputFormat("png")
+	frames := 12
+	duration := 180
+	two := 2
+	streamTrue := true
+
+	svgCmd, _, err := toCreateCommand(generated.CreateImageRequestObject{
+		Body: &generated.CreateImageJSONRequestBody{
+			Model: "gpt-image-2.6-sunburst", Prompt: "vector geometric logo", OutputFormat: &svgFmt,
+		},
+	})
+	if err != nil {
+		t.Fatalf("svg generation mapping error = %v", err)
+	}
+	if err := svgCmd.CanonicalRequest.BindImageContract("OPENAI"); err != nil {
+		t.Fatalf("BindImageContract(svg) error = %v", err)
+	}
+	if svgCmd.CanonicalRequest.ImageContract == nil || svgCmd.CanonicalRequest.ImageContract.Output.MediaType == nil || *svgCmd.CanonicalRequest.ImageContract.Output.MediaType != "image/svg+xml" {
+		t.Fatalf("svg contract media_type = %+v, want image/svg+xml", svgCmd.CanonicalRequest.ImageContract)
+	}
+	projectedSVG, err := svgCmd.CanonicalRequest.ProjectImageProtocol("OPENAI", "gpt-image-2.6-sunburst")
+	if err != nil || string(projectedSVG.ProviderOptions["output_format"]) != `"svg"` {
+		t.Fatalf("ProjectImageProtocol(svg) = %+v, err=%v", projectedSVG.ProviderOptions, err)
+	}
+
+	gifCmd, _, err := toCreateCommand(generated.CreateImageRequestObject{
+		Body: &generated.CreateImageJSONRequestBody{
+			Model: "gpt-image-2.6-flare", Prompt: "looping neon wave", OutputFormat: &gifFmt,
+			FrameCount: &frames, FrameDurationMs: &duration,
+		},
+	})
+	if err != nil {
+		t.Fatalf("gif generation mapping error = %v", err)
+	}
+	if err := gifCmd.CanonicalRequest.BindImageContract("OPENAI"); err != nil {
+		t.Fatalf("BindImageContract(gif) error = %v", err)
+	}
+	projectedGIF, err := gifCmd.CanonicalRequest.ProjectImageProtocol("OPENAI", "gpt-image-2.6-flare")
+	if err != nil || string(projectedGIF.ProviderOptions["output_format"]) != `"gif"` || string(projectedGIF.ProviderOptions["frame_count"]) != "12" || string(projectedGIF.ProviderOptions["frame_duration_ms"]) != "180" {
+		t.Fatalf("ProjectImageProtocol(gif) = %+v, err=%v", projectedGIF.ProviderOptions, err)
+	}
+	decision := provideropenai.PlanSubmission(provider.CapabilitySnapshot{
+		Protocol: "OPENAI", UpstreamModelID: "gpt-image-2.6-flare", AdapterRevision: provideropenai.AdapterRevision, Request: gifCmd.CanonicalRequest,
+	})
+	if !decision.IsLossless() {
+		t.Fatalf("PlanSubmission(gif) = %+v", decision)
+	}
+
+	invalidCases := []struct {
+		name string
+		body generated.CreateImageJSONRequestBody
+	}{
+		{name: "svg n>1", body: generated.CreateImageJSONRequestBody{Model: "gpt-image-2.6-sunburst", Prompt: "logo", OutputFormat: &svgFmt, N: &two}},
+		{name: "svg stream", body: generated.CreateImageJSONRequestBody{Model: "gpt-image-2.6-sunburst", Prompt: "logo", OutputFormat: &svgFmt, Stream: &streamTrue}},
+		{name: "gif stream", body: generated.CreateImageJSONRequestBody{Model: "gpt-image-2.6-flare", Prompt: "wave", OutputFormat: &gifFmt, Stream: &streamTrue}},
+		{name: "frame_count with png", body: generated.CreateImageJSONRequestBody{Model: "gpt-image-2.6-flare", Prompt: "wave", OutputFormat: &pngFmt, FrameCount: &frames}},
+		{name: "frame_duration_ms without gif", body: generated.CreateImageJSONRequestBody{Model: "gpt-image-2.6-flare", Prompt: "wave", FrameDurationMs: &duration}},
+	}
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, _, err := toCreateCommand(generated.CreateImageRequestObject{Body: &tc.body}); err == nil {
+				t.Fatalf("toCreateCommand(%s) succeeded, want rejection", tc.name)
+			}
+		})
+	}
+}

@@ -350,9 +350,9 @@ test('游标分页在总数未知时不伪造分母，读到末页后显示真�
 async function noStoredSecrets(page: Page) {
   const stored = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage }, cookie: document.cookie }))
   expect(JSON.stringify(stored)).not.toContain(upstreamSecret)
-  const { ['media2api.operator-token']: sessionToken, ...otherSession } = stored.session
-  expect(sessionToken).toBe(operatorToken)
-  expect(JSON.stringify({ ...stored, session: otherSession })).not.toContain(operatorToken)
+  const { ['media2api.operator-token']: localToken, ...otherLocal } = stored.local
+  expect(localToken).toBe(operatorToken)
+  expect(JSON.stringify({ ...stored, local: otherLocal })).not.toContain(operatorToken)
 }
 async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)

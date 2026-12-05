@@ -1476,7 +1476,7 @@ CROSS JOIN LATERAL (
       AND artifact.content_status <> 'RESERVED'
       AND (NOT $2::boolean OR (
           artifact.content_status = 'AVAILABLE' AND artifact.retention_status = 'RETAINED'
-          AND artifact.media_type IN ('image/png', 'image/jpeg', 'image/webp', 'image/gif')
+          AND artifact.media_type IN ('image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml')
           AND (artifact.expires_at IS NULL OR artifact.expires_at > statement_timestamp())
       ))
     UNION ALL
@@ -1806,7 +1806,7 @@ WHERE job.tenant_id = $1
       WHERE retained_image.tenant_id = job.tenant_id AND retained_image.job_id = job.id
         AND retained_image.kind = 'OUTPUT'
         AND retained_image.content_status = 'AVAILABLE' AND retained_image.retention_status = 'RETAINED'
-        AND retained_image.media_type IN ('image/png', 'image/jpeg', 'image/webp', 'image/gif')
+        AND retained_image.media_type IN ('image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml')
         AND (retained_image.expires_at IS NULL OR retained_image.expires_at > statement_timestamp())
   )))
   AND (cardinality($6::text[]) = 0 OR job.status = ANY($6::text[]))

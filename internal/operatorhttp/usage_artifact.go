@@ -68,6 +68,9 @@ func (response verifiedUsageImage) VisitGetUsageArtifactContentResponse(w http.R
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if response.mediaType == artifact.SVGMediaType {
+		w.Header().Set("Content-Security-Policy", artifact.SVGContentSecurityPolicy)
+	}
 	w.Header().Set("Content-Type", response.mediaType)
 	w.Header().Set("Content-Length", fmt.Sprint(response.size))
 	disposition := "inline"
@@ -121,7 +124,7 @@ func (adapter *Adapter) GetUsageArtifactContent(ctx context.Context, request gen
 	if adapter.usageArtifactStore == nil || adapter.usageArtifactStoreName == "" {
 		return usageImageUnavailable(ctx), nil
 	}
-	mediaType, err := artifact.CanonicalImageMediaType(object.MediaType)
+	mediaType, err := artifact.CanonicalOutputImageMediaType(object.MediaType)
 	if err != nil || artifact.ValidateObjectKey(object.ObjectKey) != nil ||
 		object.SizeBytes < 1 || object.SizeBytes > adapter.usageArtifactMaxBytes || object.SizeBytes > adapter.usageImageStaging.limit || object.ChecksumSHA256 == ([32]byte{}) {
 		return notFound()
@@ -189,7 +192,7 @@ func (adapter *Adapter) GetUsageArtifactContent(ctx context.Context, request gen
 	if _, err = io.ReadFull(file, header); err != nil {
 		return internalFailure("staged read", err)
 	}
-	detected, err := artifact.CanonicalImageMediaType(http.DetectContentType(header))
+	detected, err := artifact.DetectOutputImageMediaType(header)
 	if err != nil || detected != mediaType {
 		return notFound()
 	}
@@ -203,8 +206,11 @@ func (adapter *Adapter) GetUsageArtifactContent(ctx context.Context, request gen
 
 func usageImageResponse(request generated.GetUsageArtifactContentRequestObject, mediaType string, size int64, reader io.Reader, release func(), cleanup func() error) verifiedUsageImage {
 	extension := strings.TrimPrefix(mediaType, "image/")
-	if extension == "jpeg" {
+	switch extension {
+	case "jpeg":
 		extension = "jpg"
+	case "svg+xml":
+		extension = "svg"
 	}
 	return verifiedUsageImage{reader: reader, cleanup: cleanup, release: release, size: size, mediaType: mediaType,
 		filename: request.ArtifactId + "." + extension, download: request.Params.Download != nil && *request.Params.Download}

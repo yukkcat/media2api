@@ -231,3 +231,61 @@ func (manager *geminiInputManager) Upload(_ context.Context, _ intake.Authentica
 	manager.contents[command.SessionID] = content
 	return artifactingress.Session{Status: artifactingress.StatusCompleted, ArtifactID: "art_" + command.SessionID}, nil
 }
+
+func TestGeminiAcceptsPDFAndVideoMultimodalInputsAndRejectsMismatchedMagicBytes(t *testing.T) {
+	t.Parallel()
+
+	pdfBytes := []byte("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF")
+	mp4Bytes := []byte{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'm', 'p', '4', '2', 0x00, 0x00, 0x00, 0x00}
+	webmBytes := []byte{0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81}
+
+	manager := &geminiInputManager{}
+	creator := &geminiRecordingCreator{result: geminiAcceptedJob()}
+	options := defaultGeminiHandlerOptions()
+	options.InputIngress = manager
+	handler, _ := newGeminiHTTPFixture(t, creator, inlineController(), defaultGeminiWaitConfig(), options)
+
+	prompt := "draw an infographic summarizing this PDF and video"
+	pdfURI := "https://example.test/docs/report.pdf"
+	pdfMIME := "application/pdf"
+	ytURI := "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+	videoMIME := "video/mp4"
+	modalities := []generated.GenerationConfigResponseModalities{generated.TEXT, generated.IMAGE}
+
+	reqBody, err := json.Marshal(generated.GenerateContentJSONRequestBody{
+		Contents: []generated.Content{{Parts: []generated.Part{
+			{Text: &prompt},
+			{InlineData: &generated.Blob{MimeType: "application/pdf", Data: pdfBytes}},
+			{InlineData: &generated.Blob{MimeType: "video/mp4", Data: mp4Bytes}},
+			{InlineData: &generated.Blob{MimeType: "video/webm", Data: webmBytes}},
+			{FileData: &generated.FileData{FileUri: pdfURI, MimeType: &pdfMIME}},
+			{FileData: &generated.FileData{FileUri: ytURI, MimeType: &videoMIME}},
+		}}},
+		GenerationConfig: &generated.GenerationConfig{ResponseModalities: &modalities},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp := performGenerateContent(t, handler, "m2a_live_gemini", "multimodal-job-1", string(reqBody))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("multimodal request failed: status=%d body=%s", resp.Code, resp.Body.String())
+	}
+	cmd := creator.command
+	if cmd.CanonicalRequest.Operation != media.OperationEdit || len(cmd.CanonicalRequest.Inputs) != 3 {
+		t.Fatalf("canonical multimodal request = %+v", cmd.CanonicalRequest)
+	}
+	if len(cmd.InputPreparations) != 0 {
+		t.Fatalf("non-image fileData must remain native references, got preparations = %+v", cmd.InputPreparations)
+	}
+	if cmd.CanonicalRequest.NativeRequestCompatibleWith("OPENAI") {
+		t.Fatal("PDF/video Gemini request must not claim OpenAI compatibility")
+	}
+	if !bytes.Contains(cmd.CanonicalRequest.NativeRequest.Body, []byte(pdfURI)) || !bytes.Contains(cmd.CanonicalRequest.NativeRequest.Body, []byte(ytURI)) {
+		t.Fatalf("native fileData URIs were dropped: %s", cmd.CanonicalRequest.NativeRequest.Body)
+	}
+
+	// Fake PDF (plain text declared as application/pdf) must fail with 422 before Intake.
+	badResp := performGenerateContent(t, handler, "m2a_live_gemini", "multimodal-bad-pdf", inlineBody(generated.Blob{MimeType: "application/pdf", Data: []byte("not a real pdf")}))
+	assertGeminiError(t, badResp, http.StatusUnprocessableEntity, "FAILED_PRECONDITION")
+}

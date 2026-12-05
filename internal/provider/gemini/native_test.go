@@ -363,3 +363,73 @@ func TestNativeStreamingPublishesTextBeforeUpstreamFinishesAndDefersImages(t *te
 	default:
 	}
 }
+
+func TestNativeRequestPreservesPDFAndVideoInlineMediaTypes(t *testing.T) {
+	t.Parallel()
+
+	pdfBytes := []byte("%PDF-1.7\n%%EOF")
+	mp4Bytes := []byte{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'm', 'p', '4', '2'}
+
+	var captured map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&captured); err != nil {
+			t.Errorf("decode upstream request: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"aW1hZ2U="}}]},"finishReason":"STOP"}]}`)
+	}))
+	defer server.Close()
+
+	executor := newTestExecutor(t, server.URL, Config{
+		InputResolver: inputResolverFunc(func(_ context.Context, _ provider.ExecutionSnapshot, ref media.ArtifactReference) (Input, error) {
+			switch ref.ArtifactID {
+			case "art_pdf":
+				return Input{Reader: io.NopCloser(bytes.NewReader(pdfBytes)), MediaType: "application/pdf", Filename: "doc.pdf", SizeBytes: int64(len(pdfBytes))}, nil
+			case "art_video":
+				return Input{Reader: io.NopCloser(bytes.NewReader(mp4Bytes)), MediaType: "video/mp4", Filename: "clip.mp4", SizeBytes: int64(len(mp4Bytes))}, nil
+			default:
+				return Input{}, errors.New("unexpected artifact " + ref.ArtifactID)
+			}
+		}),
+	})
+
+	snapshot := testSnapshot(media.OperationEdit)
+	snapshot.UpstreamModelID = "gemini-3.1-flash-image-preview"
+	snapshot.Request.Inputs = []media.ArtifactReference{
+		{ArtifactID: "art_pdf", MediaType: "application/pdf"},
+		{ArtifactID: "art_video", MediaType: "video/mp4"},
+	}
+	snapshot.Request.NativeRequest = &media.ProtocolPayload{
+		Protocol: "GEMINI",
+		Body:     json.RawMessage(`{"contents":[{"role":"user","parts":[{"text":"visualize"},{"inlineData":{"mimeType":"application/pdf","data":""}},{"inlineData":{"mimeType":"video/mp4","data":""}}]}],"generationConfig":{"responseModalities":["TEXT","IMAGE"]}}`),
+		Images: []media.ProtocolImageBinding{
+			{Pointer: "/contents/0/parts/1/inlineData/data", Index: 0},
+			{Pointer: "/contents/0/parts/2/inlineData/data", Index: 1},
+		},
+	}
+
+	outcome := executor.Submit(context.Background(), snapshot)
+	if outcome.Disposition != provider.SubmissionCompleted {
+		t.Fatalf("Submit() = %+v, failure = %+v", outcome, outcome.Failure)
+	}
+	for _, out := range outcome.Completion.Outputs {
+		if out.Inline != nil {
+			_ = out.Inline.Close()
+		}
+	}
+
+	contents, _ := captured["contents"].([]any)
+	firstContent, _ := contents[0].(map[string]any)
+	parts, _ := firstContent["parts"].([]any)
+	if len(parts) != 3 {
+		t.Fatalf("upstream parts = %+v", parts)
+	}
+	pdfPart, _ := parts[1].(map[string]any)["inlineData"].(map[string]any)
+	videoPart, _ := parts[2].(map[string]any)["inlineData"].(map[string]any)
+	if pdfPart["mimeType"] != "application/pdf" || pdfPart["data"] != base64.StdEncoding.EncodeToString(pdfBytes) {
+		t.Fatalf("PDF inlineData corrupted: %+v", pdfPart)
+	}
+	if videoPart["mimeType"] != "video/mp4" || videoPart["data"] != base64.StdEncoding.EncodeToString(mp4Bytes) {
+		t.Fatalf("video inlineData corrupted: %+v", videoPart)
+	}
+}

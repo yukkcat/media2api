@@ -56,9 +56,21 @@ function ManagementPages() {
   const location = useLocation()
   const navigate = useNavigate()
   const connect = useCallback(() => navigate('/login'), [navigate])
-  if (!session.connected) return session.connecting
-    ? <LoginLoading />
-    : <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search + location.hash }} />
+  if (!session.connected) {
+    if (session.connecting) return <LoginLoading />
+    if (session.restoreFailed) {
+      return <div className="m2-not-found" role="alert">
+        <span>连接中断</span>
+        <h1>管理服务暂时不可用</h1>
+        <p>{session.connectionError ?? '正在等待后端服务恢复，已保留当前登录凭证。'}</p>
+        <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <Button variant="primary" onClick={() => void session.retryRestore()}>重新连接</Button>
+          <Button variant="secondary" onClick={() => { session.disconnect(); navigate('/login', { replace: true, state: { returnTo: location.pathname + location.search + location.hash } }) }}>重新登录</Button>
+        </div>
+      </div>
+    }
+    return <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search + location.hash }} />
+  }
   return <ToastProvider key={`${session.sessionId}:${session.tenant?.id}`}><Shell onNavigateIntent={preloadManagementRoute}><PageErrorBoundary resetKey={location.pathname}><Suspense fallback={<RouteLoading pathname={location.pathname} />}><Routes>
     <Route path="/" element={<Overview onConnect={connect} />} />
     <Route path="/channels" element={<ChannelsPage onConnect={connect} />} />

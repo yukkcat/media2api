@@ -254,7 +254,9 @@ test('测试运行草稿跨刷新和裸路径回访保留，清空输入后恢�
 
   const stored = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage }, url: location.href }))
   expect(JSON.stringify(stored)).not.toContain(clientKey)
-  expect(JSON.stringify([stored.local, stored.url])).not.toContain(operatorToken)
+  const { ['media2api.operator-token']: localToken, ...otherLocal } = stored.local
+  expect(localToken).toBe(operatorToken)
+  expect(JSON.stringify([otherLocal, stored.session, stored.url])).not.toContain(operatorToken)
 
   await page.getByRole('button', { name: '清空输入', exact: true }).click()
   await expect(page.getByRole('combobox', { name: '接入 Key', exact: true })).toContainText(key.key_prefix)

@@ -383,7 +383,7 @@ func (executor *Executor) requestBody(ctx context.Context, snapshot provider.Exe
 			}
 			inputBytes += int64(len(data))
 			parts = append(parts, map[string]any{"inlineData": map[string]any{
-				"mimeType": imageMediaType(input.MediaType),
+				"mimeType": inputMediaType(input.MediaType),
 				"data":     base64.StdEncoding.EncodeToString(data),
 			}})
 		}()
@@ -839,6 +839,15 @@ func decodeBase64(value string, maxBytes int64) ([]byte, error) {
 func imageMediaType(value string) string {
 	value = strings.TrimSpace(value)
 	if strings.HasPrefix(strings.ToLower(value), "image/") {
+		return value
+	}
+	return defaultImageMIME
+}
+
+func inputMediaType(value string) string {
+	value = strings.TrimSpace(value)
+	lower := strings.ToLower(value)
+	if strings.HasPrefix(lower, "image/") || lower == "application/pdf" || strings.HasPrefix(lower, "video/") {
 		return value
 	}
 	return defaultImageMIME

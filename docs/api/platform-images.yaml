@@ -253,7 +253,7 @@ components:
           minLength: 1
           maxLength: 128
           description: 已配置的模型名称或别名；有渠道映射时按映射调用上游模型。
-          example: gpt-image-2.5-sunburst
+          example: gpt-image-2.6-sunburst
         prompt:
           type: string
           minLength: 1
@@ -290,8 +290,8 @@ components:
           description: 平台扩展的返回方式。默认策略只补未指定值，强制策略覆盖请求值。GPT Image 官方返回 Base64，URL 由平台保存图片后提供。
         output_format:
           type: string
-          enum: [png, jpeg, webp]
-          description: 目标图片编码。只有目标上游能表达时才会发送。
+          enum: [png, jpeg, webp, svg, gif]
+          description: 目标图片编码（svg 与 gif 仅支持无参考图的文生图；svg 要求 n=1 且非流式）。只有目标上游能表达时才会发送。
         quality:
           type: string
           maxLength: 64
@@ -321,6 +321,16 @@ components:
           minimum: 0
           maximum: 100
           description: OpenAI Images 输出压缩质量（0-100）。
+        frame_count:
+          type: integer
+          minimum: 2
+          maximum: 16
+          description: 动图 GIF 帧数（2-16，默认 9）；仅在 output_format 为 gif 且无参考图时有效。
+        frame_duration_ms:
+          type: integer
+          minimum: 20
+          maximum: 2000
+          description: 动图 GIF 单帧时长毫秒数（20-2000，默认 200）；仅在 output_format 为 gif 且无参考图时有效。
         stream:
           type: boolean
           default: false

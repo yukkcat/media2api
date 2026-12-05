@@ -93,7 +93,7 @@ function pythonImageOutput(images: ResponseImages): string[] {
     '    if not isinstance(data, str) or not data:',
     '        continue',
     `    mime = ${images.mime_field ? `lookup(image, ${JSON.stringify(images.mime_field.split('.'))}) or ` : ''}${JSON.stringify(images.mime_type ?? 'application/octet-stream')}`,
-    '    extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif"}.get(mime, "bin")',
+    '    extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/svg+xml": "svg", "image/avif": "avif"}.get(mime, "bin")',
     '    saved += 1',
     '    output = Path(f"output-{saved}.{extension}")',
     '    output.write_bytes(base64.b64decode(data, validate=True))',

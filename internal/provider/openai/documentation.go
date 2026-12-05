@@ -18,10 +18,10 @@ func ProtocolDocumentation(client bool) *publicplugin.Documentation {
 		Summary: "图片生成、编辑、变体与流式输出", Audience: "OpenAI",
 		Overview: []publicplugin.DocField{
 			{Name: "接口格式", Value: "OpenAI Images JSON / multipart"},
-			{Name: "已接入", Value: "生图、编辑、变体；流式范围见详情"},
+			{Name: "已接入", Value: "生图（含 SVG 矢量与 GIF 动图）、编辑、变体；流式范围见详情"},
 			{Name: "用途", Value: "将平台图片任务转换为 OpenAI 上游请求"},
-			{Name: "模型范围", Value: "GPT Image 2.5 sunburst / flare、GPT Image 2"},
-			{Name: "接口范围", Value: "图片生成、编辑、变体、流式输出"},
+			{Name: "模型范围", Value: "GPT Image 2.6 / 2.5 sunburst / flare、GPT Image 2"},
+			{Name: "接口范围", Value: "图片生成、SVG 矢量与 GIF 动图生成、编辑、变体、流式输出"},
 			{Name: "文档核对", Value: catalog.CheckedAt},
 			{Name: "参数支持", Value: "以下模型取值为官方文档参考；平台不按模型名拦截尺寸、质量或操作，实际支持由上游响应决定。"},
 		},
@@ -37,7 +37,7 @@ func ProtocolDocumentation(client bool) *publicplugin.Documentation {
 	}
 	for _, profile := range catalog.Profiles {
 		switch profile.ID {
-		case "gpt-image-2.5-sunburst", "gpt-image-2.5-flare", "gpt-image-2":
+		case "gpt-image-2.6-sunburst", "gpt-image-2.6-flare", "gpt-image-2.5-sunburst", "gpt-image-2.5-flare", "gpt-image-2":
 		default:
 			continue
 		}
@@ -84,9 +84,40 @@ func ProtocolDocumentation(client bool) *publicplugin.Documentation {
 		}
 		format := publicplugin.DocControl{ID: "format", Label: "图片格式", Default: "png"}
 		for _, value := range catalog.Defaults.OutputFormats {
-			format.Options = append(format.Options, publicplugin.DocOption{Value: value, Label: value})
+			label := value
+			switch value {
+			case "svg":
+				label = "svg · 矢量图"
+			case "gif":
+				label = "gif · 动图"
+			}
+			format.Options = append(format.Options, publicplugin.DocOption{Value: value, Label: label})
 		}
-		model.Controls = []publicplugin.DocControl{size, quality, format}
+		editFormat := publicplugin.DocControl{ID: "edit_format", Label: "图片格式", Default: "png"}
+		for _, value := range []string{"png", "jpeg", "webp"} {
+			editFormat.Options = append(editFormat.Options, publicplugin.DocOption{Value: value, Label: value})
+		}
+		frameOptions := []publicplugin.DocOption{
+			{Value: "default", Label: "默认 · 不指定"},
+			{Value: "4", Label: "4 帧"},
+			{Value: "8", Label: "8 帧"},
+			{Value: "9", Label: "9 帧（官方默认）"},
+			{Value: "12", Label: "12 帧"},
+			{Value: "16", Label: "16 帧"},
+		}
+		durationOptions := []publicplugin.DocOption{
+			{Value: "default", Label: "默认 · 不指定"},
+			{Value: "100", Label: "100 ms"},
+			{Value: "150", Label: "150 ms"},
+			{Value: "200", Label: "200 ms（官方默认）"},
+			{Value: "300", Label: "300 ms"},
+			{Value: "500", Label: "500 ms"},
+		}
+		frameCount := publicplugin.DocControl{ID: "frame_count", Label: "动图帧数", Default: "default", Options: frameOptions, Help: "仅 output_format=gif 生图可用（2–16 帧，上游默认 9 帧）。"}
+		frameDuration := publicplugin.DocControl{ID: "frame_duration_ms", Label: "单帧时长", Default: "default", Options: durationOptions, Help: "仅 output_format=gif 生图可用（20–2000 ms，上游默认 200 ms）。"}
+		gifFrameCount := publicplugin.DocControl{ID: "gif_frame_count", Label: "动图帧数", Default: "9", Options: append([]publicplugin.DocOption(nil), frameOptions...), Help: "2–16 帧，选择默认时省略字段并由上游采用默认 9 帧。"}
+		gifFrameDuration := publicplugin.DocControl{ID: "gif_frame_duration_ms", Label: "单帧时长", Default: "200", Options: append([]publicplugin.DocOption(nil), durationOptions...), Help: "20–2000 ms，选择默认时省略字段并由上游采用默认 200 ms。"}
+		model.Controls = []publicplugin.DocControl{size, quality, format, editFormat, frameCount, frameDuration, gifFrameCount, gifFrameDuration}
 		model.Facts["size_rules"] = size.Help
 		if profile.TransparentPreview {
 			model.Facts["background_note"] = "此模型的透明背景能力处于预览阶段。"
@@ -113,18 +144,27 @@ func ProtocolDocumentation(client bool) *publicplugin.Documentation {
 				publicplugin.DocField{Name: "images", Value: "JSON：每项通过 image_url 或 file_id 引用一张图片。"},
 				publicplugin.DocField{Name: "mask", Value: "可选 PNG 蒙版，与第一张参考图尺寸一致；支持文件上传或 JSON 引用。"})
 		}
+		outputFormatValue := strings.Join(catalog.Defaults.OutputFormats, "、") + "；其中 svg（仅支持 n=1 且不支持流式输出）与 gif 仅在图片生成接口可用。"
+		if operation == "edit" {
+			outputFormatValue = "png、jpeg、webp（图片编辑接口不支持 svg 与 gif）"
+		}
 		fields = append(fields,
-			publicplugin.DocField{Name: "n", Value: fmt.Sprintf("1–%d 张", catalog.Defaults.MaxOutputs)},
+			publicplugin.DocField{Name: "n", Value: fmt.Sprintf("1–%d 张（output_format=svg 时固定为 1 张）", catalog.Defaults.MaxOutputs)},
 			publicplugin.DocField{Name: "size", Value: "auto 或 {{sizes}}。{{size_rules}}"},
 			publicplugin.DocField{Name: "quality", Value: "{{qualities}}"},
-			publicplugin.DocField{Name: "output_format", Value: strings.Join(catalog.Defaults.OutputFormats, "、")},
+			publicplugin.DocField{Name: "output_format", Value: outputFormatValue})
+		if operation == "generate" {
+			fields = append(fields,
+				publicplugin.DocField{Name: "frame_count / frame_duration_ms", Value: "仅 output_format=gif 可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。"})
+		}
+		fields = append(fields,
 			publicplugin.DocField{Name: "background", Value: strings.Join(catalog.Defaults.Backgrounds, "、") + "；透明背景需 png 或 webp。{{background_note}}"},
 			publicplugin.DocField{Name: "output_compression", Value: "0–100 的整数，仅 jpeg / webp 可用"},
 			publicplugin.DocField{Name: "moderation", Value: strings.Join(catalog.Defaults.Moderation, "、")},
-			publicplugin.DocField{Name: "stream / partial_images", Value: "stream=true 开启 SSE；partial_images 为 0–3，控制中间图片数量。"})
+			publicplugin.DocField{Name: "stream / partial_images", Value: "stream=true 开启 SSE；partial_images 为 0–3，控制中间图片数量（output_format=svg 不支持流式输出）。"})
 		if operation == "edit" {
 			fields = append(fields,
-				publicplugin.DocField{Name: "input_fidelity", Value: "输入保真度；GPT Image 1 / 1.5 使用 low 或 high，GPT Image 2 / 2.5 省略此参数。"},
+				publicplugin.DocField{Name: "input_fidelity", Value: "输入保真度；GPT Image 1 / 1.5 使用 low 或 high，GPT Image 2 / 2.5 / 2.6 省略此参数。"},
 				publicplugin.DocField{Name: "图片变体", Value: "使用独立的 /v1/images/variations 接口，需支持变体的上游模型；GPT Image 系列不支持变体。"})
 		}
 		fields = append(fields,
@@ -136,7 +176,7 @@ func ProtocolDocumentation(client bool) *publicplugin.Documentation {
 		}
 		doc.Operations = append(doc.Operations, publicplugin.DocOperation{ID: operation, Label: label, Fields: fields, Links: []publicplugin.DocLink{link}})
 	}
-	for _, scenario := range []string{"generate", "edit", "multi", "mask"} {
+	for _, scenario := range []string{"generate", "svg", "gif", "edit", "multi", "mask"} {
 		doc.Examples = append(doc.Examples, openAIDocExample(baseURL, client, scenario))
 	}
 	return doc
@@ -144,7 +184,17 @@ func ProtocolDocumentation(client bool) *publicplugin.Documentation {
 
 func openAIDocExample(baseURL string, client bool, scenario string) publicplugin.DocExample {
 	label, endpoint, prompt := "图片生成", "/v1/images/generations", "A small ceramic cup on a white table, soft natural light."
+	outputFormat, mimeType, dataPlaceholder := "png", "image/png", "<BASE64_IMAGE_DATA>"
+	description := ""
 	switch scenario {
+	case "svg":
+		label, prompt = "SVG 矢量生图", "Minimalist geometric mountain logo icon, flat vector style, clean paths."
+		outputFormat, mimeType, dataPlaceholder = "svg", "image/svg+xml", "<BASE64_SVG_DATA>"
+		description = "生成可无损缩放的 SVG 矢量图形（仅支持单张 n=1 与非流式调用）。"
+	case "gif":
+		label, prompt = "GIF 动图生成", "A paper lantern gently floating upward in the night sky, subtle looping animation."
+		outputFormat, mimeType, dataPlaceholder = "gif", "image/gif", "<BASE64_GIF_DATA>"
+		description = "生成多帧 GIF 动图，可通过 frame_count 与 frame_duration_ms 控制帧数和帧间隔。"
 	case "edit":
 		label, prompt = "单图编辑", "Turn the cup in the reference image into a blue ceramic cup; preserve the composition."
 	case "multi":
@@ -156,13 +206,17 @@ func openAIDocExample(baseURL string, client bool, scenario string) publicplugin
 	if client {
 		model, key = "image-pro", "YOUR_CLIENT_KEY"
 	}
-	payload := map[string]any{"model": model, "prompt": prompt, "n": 1, "size": "1024x1024", "quality": "medium", "output_format": "png"}
+	payload := map[string]any{"model": model, "prompt": prompt, "n": 1, "size": "1024x1024", "quality": "medium", "output_format": outputFormat}
+	if scenario == "generate" || scenario == "gif" {
+		payload["frame_count"] = 9
+		payload["frame_duration_ms"] = 200
+	}
 	if client {
 		payload["response_format"] = "b64_json"
 	}
 	body := publicplugin.DocBody{Kind: "json", Payload: payload}
-	description := ""
-	if scenario != "generate" {
+	isEdit := scenario == "edit" || scenario == "multi" || scenario == "mask"
+	if isEdit {
 		endpoint = "/v1/images/edits"
 		files := []publicplugin.DocFile{{Field: "image[]", File: "reference.png", MimeType: "image/png"}}
 		description = "准备 reference.png 参考图。"
@@ -176,15 +230,38 @@ func openAIDocExample(baseURL string, client bool, scenario string) publicplugin
 		}
 		body = publicplugin.DocBody{Kind: "multipart", Fields: payload, Files: files}
 	}
-	bindings := []publicplugin.DocBinding{{Source: "format", Target: "body", Path: []string{"output_format"}}, {Source: "size", Target: "body", Path: []string{"size"}}, {Source: "quality", Target: "body", Path: []string{"quality"}}, {Source: "size", Target: "response", Path: []string{"size"}, OmitValues: []string{"auto"}}, {Source: "quality", Target: "response", Path: []string{"quality"}, OmitValues: []string{"auto"}}}
+	var bindings []publicplugin.DocBinding
+	switch scenario {
+	case "generate":
+		bindings = append(bindings,
+			publicplugin.DocBinding{Source: "format", Target: "body", Path: []string{"output_format"}},
+			publicplugin.DocBinding{Source: "format", Target: "response", Path: []string{"output_format"}},
+			publicplugin.DocBinding{Source: "frame_count", Target: "body", Path: []string{"frame_count"}, OmitValues: []string{"default"}},
+			publicplugin.DocBinding{Source: "frame_duration_ms", Target: "body", Path: []string{"frame_duration_ms"}, OmitValues: []string{"default"}})
+	case "gif":
+		bindings = append(bindings,
+			publicplugin.DocBinding{Source: "gif_frame_count", Target: "body", Path: []string{"frame_count"}, OmitValues: []string{"default"}},
+			publicplugin.DocBinding{Source: "gif_frame_duration_ms", Target: "body", Path: []string{"frame_duration_ms"}, OmitValues: []string{"default"}})
+	default:
+		if isEdit {
+			bindings = append(bindings,
+				publicplugin.DocBinding{Source: "edit_format", Target: "body", Path: []string{"output_format"}},
+				publicplugin.DocBinding{Source: "edit_format", Target: "response", Path: []string{"output_format"}})
+		}
+	}
+	bindings = append(bindings,
+		publicplugin.DocBinding{Source: "size", Target: "body", Path: []string{"size"}},
+		publicplugin.DocBinding{Source: "quality", Target: "body", Path: []string{"quality"}},
+		publicplugin.DocBinding{Source: "size", Target: "response", Path: []string{"size"}, OmitValues: []string{"auto"}},
+		publicplugin.DocBinding{Source: "quality", Target: "response", Path: []string{"quality"}, OmitValues: []string{"auto"}})
 	if !client {
 		bindings = append(bindings, publicplugin.DocBinding{Source: "model", Target: "body", Path: []string{"model"}})
 	}
 	headers := map[string]string{"Authorization": "Bearer " + key}
 	return publicplugin.DocExample{ID: scenario, Label: label, Description: description,
 		Request: publicplugin.DocRequest{Endpoint: baseURL + endpoint, Headers: headers, Body: body}, Bindings: bindings,
-		Response:       map[string]any{"created": 1790208000, "data": []any{map[string]any{"b64_json": "<BASE64_IMAGE_DATA>"}}, "output_format": "png", "size": "1024x1024", "quality": "medium"},
-		ResponseNote:   "非流式成功返回示意，Base64 图片内容已省略。size、quality、usage 等字段按上游实际返回保留。",
-		ResponseImages: &publicplugin.DocResponseImages{Path: []string{"data", "*"}, DataField: "b64_json", MimeType: "image/png"},
+		Response:       map[string]any{"created": 1790208000, "data": []any{map[string]any{"b64_json": dataPlaceholder}}, "output_format": outputFormat, "size": "1024x1024", "quality": "medium"},
+		ResponseNote:   "非流式成功返回示意，Base64 内容已省略。size、quality、usage 等字段按上游实际返回保留。",
+		ResponseImages: &publicplugin.DocResponseImages{Path: []string{"data", "*"}, DataField: "b64_json", MimeType: mimeType},
 	}
 }

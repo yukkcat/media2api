@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	generated "github.com/yukkcat/media2api/internal/generated/geminiimages"
+	"github.com/yukkcat/media2api/internal/inputsource"
 	"github.com/yukkcat/media2api/internal/intake"
 	"github.com/yukkcat/media2api/internal/media"
 	"github.com/yukkcat/media2api/internal/protocol/inbound/clienthttp"
@@ -175,14 +176,27 @@ func extractNativeImages(value any, pointer string, command *intake.CreateComman
 			} else {
 				uri, _ := file["fileUri"].(string)
 				mimeType, _ := file["mimeType"].(string)
-				parsed, err := url.Parse(uri)
-				if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil || parsed.Fragment != "" {
-					return contentFault(pointer+"/fileData/fileUri", "Image fileUri must be an HTTPS URL")
+				canonicalMIME := ""
+				if strings.TrimSpace(mimeType) != "" {
+					var mimeErr error
+					canonicalMIME, mimeErr = inputsource.CanonicalMultimodalInputMediaType(mimeType)
+					if mimeErr != nil {
+						return contentFault(pointer+"/fileData/mimeType", "Gemini fileData mimeType must be a supported image, PDF, or video type")
+					}
+					file["mimeType"] = canonicalMIME
+					mimeType = canonicalMIME
 				}
-				// Google Files references are scoped to the selected Provider credential.
-				// Keep the reference for Gemini to resolve; never send provider secrets
-				// through the public URL input-preparation fetcher.
-				if strings.EqualFold(parsed.Hostname(), "generativelanguage.googleapis.com") && strings.HasPrefix(parsed.Path, "/v1beta/files/") {
+				parsed, err := url.Parse(uri)
+				if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "gs") || parsed.Host == "" || parsed.User != nil || parsed.Fragment != "" {
+					return contentFault(pointer+"/fileData/fileUri", "Gemini fileUri must be an HTTPS or gs:// URI")
+				}
+				// Google Files API, GCS URIs, YouTube URLs, and non-image PDF/video URLs
+				// remain native fileData references for Gemini upstreams to resolve.
+				if parsed.Scheme == "gs" ||
+					isGoogleFilesAPIURI(parsed) ||
+					isYouTubeVideoURI(parsed) ||
+					canonicalMIME == "application/pdf" ||
+					strings.HasPrefix(canonicalMIME, "video/") {
 					command.CanonicalRequest.Operation = media.OperationEdit
 					return nil
 				}
@@ -249,4 +263,25 @@ func imageOutput(config *generated.GenerationConfig) (int, string, error) {
 
 func contentFault(param, message string) error {
 	return intake.NewFault(intake.FaultBadRequest, "invalid_content_part", message, param)
+}
+
+func isGoogleFilesAPIURI(parsed *url.URL) bool {
+	if !strings.EqualFold(parsed.Hostname(), "generativelanguage.googleapis.com") {
+		return false
+	}
+	return strings.HasPrefix(parsed.Path, "/v1beta/files/") ||
+		strings.HasPrefix(parsed.Path, "/v1/files/") ||
+		strings.HasPrefix(parsed.Path, "/upload/v1beta/files/")
+}
+
+func isYouTubeVideoURI(parsed *url.URL) bool {
+	if !strings.EqualFold(parsed.Scheme, "https") {
+		return false
+	}
+	switch strings.ToLower(parsed.Hostname()) {
+	case "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be":
+		return true
+	default:
+		return false
+	}
 }

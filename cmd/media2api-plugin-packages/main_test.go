@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	providerbuiltin "github.com/yukkcat/media2api/internal/provider/builtin"
 )
 
 func TestReleaseGenerationNeverOverwritesExistingVersion(t *testing.T) {
@@ -38,7 +40,7 @@ func TestGenerationRetainsHistoryOutsideBundledBaseline(t *testing.T) {
 	if err := generate(output, "main", false); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(output, "releases", "openai-images-1.0.0.json"))
+	raw, err := os.ReadFile(filepath.Join(output, "releases", "openai-images-"+providerbuiltin.PluginVersion+".json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,16 +48,16 @@ func TestGenerationRetainsHistoryOutsideBundledBaseline(t *testing.T) {
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		t.Fatal(err)
 	}
-	fields["version"] = json.RawMessage(`"1.1.0"`)
+	fields["version"] = json.RawMessage(`"0.9.0"`)
 	next, err := encode(fields)
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(output, "releases", "openai-images-1.1.0.json")
+	path := filepath.Join(output, "releases", "openai-images-0.9.0.json")
 	if err := os.WriteFile(path, next, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := generate(output, "release-1.1", false); err != nil {
+	if err := generate(output, "release-0.9", false); err != nil {
 		t.Fatal(err)
 	}
 	var index packageIndex
@@ -70,10 +72,10 @@ func TestGenerationRetainsHistoryOutsideBundledBaseline(t *testing.T) {
 		t.Fatalf("historical release lost: %d entries", len(index.Plugins))
 	}
 	for _, entry := range index.Plugins {
-		if entry.ID == "openai-images" && entry.Version == "1.1.0" && entry.URL != "https://raw.githubusercontent.com/yukkcat/media2api/release-1.1/plugins/releases/openai-images-1.1.0.json" {
+		if entry.ID == "openai-images" && entry.Version == "0.9.0" && entry.URL != "https://raw.githubusercontent.com/yukkcat/media2api/release-0.9/plugins/releases/openai-images-0.9.0.json" {
 			t.Fatalf("new release ref missing: %+v", entry)
 		}
-		if entry.Version == "1.0.0" && !strings.Contains(entry.URL, "/main/") {
+		if entry.ID == "openai-images" && entry.Version == providerbuiltin.PluginVersion && !strings.Contains(entry.URL, "/main/") {
 			t.Fatalf("old source URL changed: %+v", entry)
 		}
 	}
@@ -85,7 +87,7 @@ func TestGenerationRetainsHistoryOutsideBundledBaseline(t *testing.T) {
 	if err := json.Unmarshal(raw, &baseline); err != nil {
 		t.Fatal(err)
 	}
-	if len(baseline) != 19 || slices.Contains(baseline, "releases/openai-images-1.1.0.json") {
+	if len(baseline) != 19 || slices.Contains(baseline, "releases/openai-images-0.9.0.json") {
 		t.Fatal("history leaked into startup baseline")
 	}
 	if err := generate(output, "main", true); err != nil {

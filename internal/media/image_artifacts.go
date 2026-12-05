@@ -19,9 +19,13 @@ func (r *Request) BindVerifiedImageArtifacts(protocol string, artifacts []Verifi
 	if r == nil || r.Kind != KindImage {
 		return nil
 	}
+	normalizeMIME := inputsource.CanonicalImageMediaType
+	if protocol == "GEMINI" {
+		normalizeMIME = inputsource.CanonicalMultimodalInputMediaType
+	}
 	verified := make(map[string]string, len(artifacts))
 	for _, artifact := range artifacts {
-		canonical, err := inputsource.CanonicalImageMediaType(artifact.MediaType)
+		canonical, err := normalizeMIME(artifact.MediaType)
 		if artifact.ArtifactID == "" || err != nil || canonical != artifact.MediaType {
 			return fmt.Errorf("verified image Artifact identity or media type is invalid")
 		}
@@ -36,7 +40,7 @@ func (r *Request) BindVerifiedImageArtifacts(protocol string, artifacts []Verifi
 			return nil
 		}
 		if *declared != "" && *declared != "image/unknown" {
-			canonical, err := inputsource.CanonicalImageMediaType(*declared)
+			canonical, err := normalizeMIME(*declared)
 			if err != nil || canonical != resolved {
 				return fmt.Errorf("image Artifact media type differs from verified metadata")
 			}

@@ -58,18 +58,21 @@ describe('artifact image caching', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('leaves failed, non-image and falsely labelled results intact and continues with later images', async () => {
+  it('leaves failed, non-image, unsafe SVG and falsely labelled results intact while caching safe SVG and PNG', async () => {
     const fetch = vi.fn()
       .mockRejectedValueOnce(new TypeError('CORS failure'))
       .mockResolvedValueOnce(new Response('not found', { status: 404 }))
-      .mockResolvedValueOnce(new Response('<svg/>', { headers: { 'content-type': 'image/svg+xml' } }))
+      .mockResolvedValueOnce(new Response('<svg><script>alert(1)</script></svg>', { headers: { 'content-type': 'image/svg+xml' } }))
       .mockResolvedValueOnce(new Response('<html/>', { headers: { 'content-type': 'image/png' } }))
+      .mockResolvedValueOnce(new Response('<svg xmlns="http://www.w3.org/2000/svg"/>', { headers: { 'content-type': 'image/svg+xml' } }))
       .mockResolvedValueOnce(imageResponse())
     vi.stubGlobal('fetch', fetch)
-    const inputs = Array.from({ length: 5 }, (_, index) => artifact(index))
+    const inputs = Array.from({ length: 6 }, (_, index) => artifact(index))
     const result = await cacheArtifactImages(inputs, signal())
     result.slice(0, 4).forEach((item, index) => expect(item).toBe(inputs[index]))
-    expect(result[4].b64_json).toBe(pngBase64)
+    expect(result[4].media_type).toBe('image/svg+xml')
+    expect(atob(result[4].b64_json!)).toBe('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    expect(result[5].b64_json).toBe(pngBase64)
   })
 
   it('rejects a declared image over 16 MiB before reading the body', async () => {

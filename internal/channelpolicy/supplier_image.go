@@ -55,6 +55,9 @@ func SupplierImageRequest(r media.Request, p Media) media.Request {
 		}
 	}
 	if p.OutputFormatMode == "LOCAL" {
+		if p.OutputFormat == "NONE" && preservesUpstreamAnimationOrVectorFormat(r) {
+			return r
+		}
 		if r.ImageContract != nil {
 			clonedContract := media.CloneImageRequest(r.ImageContract)
 			clonedContract.Output.MediaType = nil
@@ -62,9 +65,9 @@ func SupplierImageRequest(r media.Request, p Media) media.Request {
 			r.ImageContract = clonedContract
 		}
 		if _, hasFormat := r.ProviderOptions["output_format"]; hasFormat {
-			r.ProviderOptions = withoutProviderOptions(r.ProviderOptions, "output_format", "output_compression")
+			r.ProviderOptions = withoutProviderOptions(r.ProviderOptions, "output_format", "output_compression", "frame_count", "frame_duration_ms")
 		} else if _, hasCompression := r.ProviderOptions["output_compression"]; hasCompression {
-			r.ProviderOptions = withoutProviderOptions(r.ProviderOptions, "output_compression")
+			r.ProviderOptions = withoutProviderOptions(r.ProviderOptions, "output_compression", "frame_count", "frame_duration_ms")
 		}
 		mark("output.media_type")
 	}
@@ -100,6 +103,8 @@ func stripContractOutputCompression(contract *ic.Request) {
 			continue
 		}
 		delete(opts, "output_compression")
+		delete(opts, "frame_count")
+		delete(opts, "frame_duration_ms")
 		if len(opts) == 0 {
 			continue
 		}
@@ -112,4 +117,23 @@ func stripContractOutputCompression(contract *ic.Request) {
 		filtered = append(filtered, ext)
 	}
 	contract.Extensions = filtered
+}
+
+func preservesUpstreamAnimationOrVectorFormat(r media.Request) bool {
+	if r.ImageContract != nil && r.ImageContract.Output.MediaType != nil {
+		switch strings.ToLower(strings.TrimSpace(*r.ImageContract.Output.MediaType)) {
+		case "image/svg+xml", "image/gif":
+			return true
+		}
+	}
+	if raw, ok := r.ProviderOptions["output_format"]; ok {
+		var format string
+		if json.Unmarshal(raw, &format) == nil {
+			switch strings.ToLower(strings.TrimSpace(format)) {
+			case "svg", "svg+xml", "gif":
+				return true
+			}
+		}
+	}
+	return false
 }

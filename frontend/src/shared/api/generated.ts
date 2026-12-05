@@ -4865,6 +4865,7 @@ export interface operations {
                     "image/jpeg": string;
                     "image/gif": string;
                     "image/webp": string;
+                    "image/svg+xml": string;
                 };
             };
             400: components["responses"]["BadRequest"];

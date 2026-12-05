@@ -232,17 +232,23 @@ func (e ImageEditRequestModeration) Valid() bool {
 
 // Defines values for ImageEditRequestOutputFormat.
 const (
+	ImageEditRequestOutputFormatGif  ImageEditRequestOutputFormat = "gif"
 	ImageEditRequestOutputFormatJpeg ImageEditRequestOutputFormat = "jpeg"
 	ImageEditRequestOutputFormatPng  ImageEditRequestOutputFormat = "png"
+	ImageEditRequestOutputFormatSvg  ImageEditRequestOutputFormat = "svg"
 	ImageEditRequestOutputFormatWebp ImageEditRequestOutputFormat = "webp"
 )
 
 // Valid indicates whether the value is a known member of the ImageEditRequestOutputFormat enum.
 func (e ImageEditRequestOutputFormat) Valid() bool {
 	switch e {
+	case ImageEditRequestOutputFormatGif:
+		return true
 	case ImageEditRequestOutputFormatJpeg:
 		return true
 	case ImageEditRequestOutputFormatPng:
+		return true
+	case ImageEditRequestOutputFormatSvg:
 		return true
 	case ImageEditRequestOutputFormatWebp:
 		return true
@@ -364,17 +370,23 @@ func (e ImageGenerationRequestModeration) Valid() bool {
 
 // Defines values for ImageGenerationRequestOutputFormat.
 const (
+	ImageGenerationRequestOutputFormatGif  ImageGenerationRequestOutputFormat = "gif"
 	ImageGenerationRequestOutputFormatJpeg ImageGenerationRequestOutputFormat = "jpeg"
 	ImageGenerationRequestOutputFormatPng  ImageGenerationRequestOutputFormat = "png"
+	ImageGenerationRequestOutputFormatSvg  ImageGenerationRequestOutputFormat = "svg"
 	ImageGenerationRequestOutputFormatWebp ImageGenerationRequestOutputFormat = "webp"
 )
 
 // Valid indicates whether the value is a known member of the ImageGenerationRequestOutputFormat enum.
 func (e ImageGenerationRequestOutputFormat) Valid() bool {
 	switch e {
+	case ImageGenerationRequestOutputFormatGif:
+		return true
 	case ImageGenerationRequestOutputFormatJpeg:
 		return true
 	case ImageGenerationRequestOutputFormatPng:
+		return true
+	case ImageGenerationRequestOutputFormatSvg:
 		return true
 	case ImageGenerationRequestOutputFormatWebp:
 		return true
@@ -557,6 +569,12 @@ type ImageEditJSONRequestStyle string
 type ImageEditRequest struct {
 	Background *ImageEditRequestBackground `json:"background,omitempty"`
 
+	// FrameCount Number of animation frames when output_format is gif (2-16, default 9); supported on generations only
+	FrameCount *int `json:"frame_count,omitempty"`
+
+	// FrameDurationMs Frame display duration in milliseconds when output_format is gif (20-2000, default 200); supported on generations only
+	FrameDurationMs *int `json:"frame_duration_ms,omitempty"`
+
 	// Image One PNG, JPEG, or WebP image; mutually exclusive with image[]
 	Image *openapi_types.File `json:"image,omitempty"`
 
@@ -611,8 +629,14 @@ type ImageEditRequest1 = interface{}
 
 // ImageGenerationRequest defines model for ImageGenerationRequest.
 type ImageGenerationRequest struct {
-	Background    *ImageGenerationRequestBackground    `json:"background,omitempty"`
-	InputFidelity *ImageGenerationRequestInputFidelity `json:"input_fidelity,omitempty"`
+	Background *ImageGenerationRequestBackground `json:"background,omitempty"`
+
+	// FrameCount Number of animation frames when output_format is gif (2-16, default 9); supported on generations only
+	FrameCount *int `json:"frame_count,omitempty"`
+
+	// FrameDurationMs Frame display duration in milliseconds when output_format is gif (20-2000, default 200); supported on generations only
+	FrameDurationMs *int                                 `json:"frame_duration_ms,omitempty"`
+	InputFidelity   *ImageGenerationRequestInputFidelity `json:"input_fidelity,omitempty"`
 
 	// Model Media2API Public Model ID
 	Model             string                              `json:"model,omitempty"`
@@ -1069,6 +1093,20 @@ func (t ImageEditRequest) MarshalJSON() ([]byte, error) {
 		}
 	}
 
+	if t.FrameCount != nil {
+		object["frame_count"], err = json.Marshal(t.FrameCount)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'frame_count': %w", err)
+		}
+	}
+
+	if t.FrameDurationMs != nil {
+		object["frame_duration_ms"], err = json.Marshal(t.FrameDurationMs)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'frame_duration_ms': %w", err)
+		}
+	}
+
 	if t.Image != nil {
 		object["image"], err = json.Marshal(t.Image)
 		if err != nil {
@@ -1195,6 +1233,20 @@ func (t *ImageEditRequest) UnmarshalJSON(b []byte) error {
 		err = json.Unmarshal(raw, &t.Background)
 		if err != nil {
 			return fmt.Errorf("error reading 'background': %w", err)
+		}
+	}
+
+	if raw, found := object["frame_count"]; found {
+		err = json.Unmarshal(raw, &t.FrameCount)
+		if err != nil {
+			return fmt.Errorf("error reading 'frame_count': %w", err)
+		}
+	}
+
+	if raw, found := object["frame_duration_ms"]; found {
+		err = json.Unmarshal(raw, &t.FrameDurationMs)
+		if err != nil {
+			return fmt.Errorf("error reading 'frame_duration_ms': %w", err)
 		}
 	}
 
@@ -2557,55 +2609,57 @@ func (sh *strictHandler) CreateImageVariation(w http.ResponseWriter, r *http.Req
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"O18i79L19fo/AQAA//8=",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

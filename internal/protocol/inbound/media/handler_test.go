@@ -70,6 +70,50 @@ func TestHandlerServesSignedImageAndHead(t *testing.T) {
 	}
 }
 
+func TestHandlerServesSignedSVGWithCSPSandbox(t *testing.T) {
+	t.Parallel()
+
+	store, err := objectstorelocal.NewWithConfig(objectstorelocal.Config{
+		Root:           filepath.Join(t.TempDir(), "objects"),
+		PublicEndpoint: "http://media.example.test",
+		SigningKey:     []byte("test-signing-key"),
+	})
+	if err != nil {
+		t.Fatalf("NewWithConfig() error = %v", err)
+	}
+	content := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><circle cx="64" cy="64" r="48" fill="#2563eb"/></svg>`)
+	const key = "tenants/t/jobs/j/outputs/0000-vector"
+	if _, err := store.Put(context.Background(), artifact.PutRequest{Key: key, Body: bytes.NewReader(content), MaxBytes: 1 << 20}); err != nil {
+		t.Fatalf("Put() error = %v", err)
+	}
+	signed, err := store.PresignGet(context.Background(), key, 5*time.Minute)
+	if err != nil {
+		t.Fatalf("PresignGet() error = %v", err)
+	}
+	handler, err := NewHandler(store, store)
+	if err != nil {
+		t.Fatalf("NewHandler() error = %v", err)
+	}
+
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, signed.URL, nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("GET status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if response.Header().Get("Content-Type") != artifact.SVGMediaType {
+		t.Fatalf("GET Content-Type = %q, want %q", response.Header().Get("Content-Type"), artifact.SVGMediaType)
+	}
+	if response.Header().Get("Content-Security-Policy") != artifact.SVGContentSecurityPolicy {
+		t.Fatalf("GET CSP = %q, want %q", response.Header().Get("Content-Security-Policy"), artifact.SVGContentSecurityPolicy)
+	}
+	if response.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("GET X-Content-Type-Options = %q", response.Header().Get("X-Content-Type-Options"))
+	}
+	if !bytes.Equal(response.Body.Bytes(), content) {
+		t.Fatalf("GET body differs from stored SVG")
+	}
+}
+
 func TestHandlerRejectsInvalidExpiredAndUnsafeCapabilities(t *testing.T) {
 	t.Parallel()
 

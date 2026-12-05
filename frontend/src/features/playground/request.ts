@@ -83,13 +83,32 @@ export function prepareRequest(settings: RequestSettings, path: string, body?: u
 export function prepareSubmission(settings: RequestSettings): PreparedRequest {
   const submission = buildSubmission(settings.protocol, settings)
   const allowedProviderOptions = settings.modelCapabilities?.allowed_provider_options ?? []
-  if (settings.protocol === 'OPENAI' && Object.hasOwn(submission.body, 'output_format')) {
+  const bodyRecord = submission.body && typeof submission.body === 'object' && !('kind' in submission.body && (submission.body as MultipartSubmissionBody).kind === 'multipart')
+    ? submission.body as Record<string, unknown>
+    : null
+  if (settings.protocol === 'OPENAI' && bodyRecord && Object.hasOwn(bodyRecord, 'output_format')) {
     // A documentation example's format is not an explicit user choice.
     const explicitFormat = ['output_format', 'format', 'outputFormat'].some(name => settings.protocolFields?.[name]?.trim())
     if (!explicitFormat) {
-      delete (submission.body as Record<string, unknown>).output_format
+      delete bodyRecord.output_format
     } else if (allowedProviderOptions.length > 0 && !allowedProviderOptions.includes('output_format')) {
       throw new Error('当前公共模型未允许 output_format 参数，请使用模型支持的图片编码设置。')
+    }
+  }
+  if (bodyRecord) {
+    const activeFormat = typeof bodyRecord.output_format === 'string' ? bodyRecord.output_format.trim().toLowerCase() : ''
+    if (activeFormat !== 'gif') {
+      delete bodyRecord.frame_count
+      delete bodyRecord.frame_duration_ms
+    } else if (settings.protocol === 'OPENAI' && allowedProviderOptions.length > 0) {
+      for (const option of ['frame_count', 'frame_duration_ms'] as const) {
+        if (Object.hasOwn(bodyRecord, option) && !allowedProviderOptions.includes(option)) {
+          throw new Error(`当前公共模型未允许 ${option} 参数，请调整模型允许的扩展参数。`)
+        }
+      }
+    }
+    if (activeFormat === 'svg' && typeof bodyRecord.n === 'number' && bodyRecord.n > 1) {
+      throw new Error('SVG 矢量格式仅支持生成单张图片（n=1）。')
     }
   }
   return prepareRequest(settings, submission.path, submission.body, submission.headers)
@@ -109,7 +128,7 @@ export function prepareResponseSnapshot(response: Pick<Response, 'status' | 'hea
     let result = value
     if (result.length > characters) { result = result.slice(0, characters + key.length); truncated = true }
     if (key) result = result.replaceAll(key, '<API_KEY>')
-    result = result.replace(/data:image\/[^;,\s]+;base64,[a-z\d+/=\s]+/gi, () => { mediaOmitted = true; return '<IMAGE_DATA>' })
+    result = result.replace(/data:(?:image\/[^;,\s]+|application\/pdf|video\/[^;,\s]+);base64,[a-z\d+/=\s]+/gi, () => { mediaOmitted = true; return '<IMAGE_DATA>' })
     if (/^https?:\/\//i.test(result)) {
       try {
         const url = new URL(result)
@@ -136,7 +155,7 @@ export function prepareResponseSnapshot(response: Pick<Response, 'status' | 'hea
     if (value && typeof value === 'object') {
       const record = value as Record<string, unknown>
       const mime = record.mimeType ?? record.mime_type ?? record.media_type
-      const isImage = typeof mime === 'string' && mime.startsWith('image/')
+      const isImage = typeof mime === 'string' && (mime.startsWith('image/') || mime === 'application/pdf' || mime.startsWith('video/'))
       const entries = Object.entries(record)
       if (entries.length > 100) truncated = true
       const result: [string, unknown][] = []

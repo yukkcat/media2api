@@ -57,7 +57,7 @@ func TestAppPluginCatalogUsesBuiltinAndTrustedRegistrations(t *testing.T) {
 		if identity == "client/unified-async" && (descriptor.ClientPermission != "UNIFIED_ASYNC" || !reflect.DeepEqual(descriptor.Routes, []string{"/v1/jobs", "/v1/jobs/"})) {
 			t.Fatalf("async protocol is not discoverable: %+v", descriptor)
 		}
-		if identity == "client/openai-images" && (key.Version != "1.0.0" || !reflect.DeepEqual(descriptor.Routes, []string{"/v1/images/edits", "/v1/images/generations", "/v1/images/variations"})) {
+		if identity == "client/openai-images" && (key.Version != providerbuiltin.PluginVersion || !reflect.DeepEqual(descriptor.Routes, []string{"/v1/images/edits", "/v1/images/generations", "/v1/images/variations"})) {
 			t.Fatalf("native Client declaration changed: %+v", descriptor)
 		}
 		if identity == "client/app-test-client" && !reflect.DeepEqual(descriptor.Routes, []string{"/v1/app-test/"}) {

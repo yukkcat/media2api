@@ -4,6 +4,15 @@
 
 ## 未发布
 
+## v0.1.0-rc.11
+
+- 升级 `OpenAI Images`（`openai-images@1.1.0`）与 `M2A OpenAI Images`（`platform-images@1.1.0`）协议插件：新增 `gpt-image-2.6-sunburst`、`gpt-image-2.6-flare` 模型档位，文生图全面支持 `output_format: svg`（矢量图形，`n=1`）与 `output_format: gif`（多帧动图，支持 `frame_count` `2–16` 与 `frame_duration_ms` `20–2000`），并同步更新测试运行台与多语言交互式调用示例。
+- 实现 `image/svg+xml` 矢量图与多帧 `image/gif` 动图的安全存储校验及沙箱交付：服务端对 SVG 执行严格 XML 白名单净化校验（拦截外部实体、脚本、内嵌对象、事件属性与外部引用）并附带 `Content-Security-Policy` 沙箱响应头，支持本地/对象存储托管链接、使用日志预览、瀑布流媒体库展示与原文件下载。
+- 升级 `Google Gemini`（`gemini-images@1.1.0`）协议插件多模态输入兼容：`:generateContent` 与 `:streamGenerateContent` 原生兼容 `application/pdf` 文档与 `video/*`（MP4、WebM、MOV、3GPP 等）的 `inlineData` 容器魔数校验存储及 `fileData`（Google Files URI、`gs://`、YouTube 与 HTTPS 媒体地址）引用，新增 PDF 文档生图与视频理解生图多语言调用示例。
+- 优化管理控制台登录态持久化与恢复体验，并还原系统设置页头部标签导航：管理令牌改为跨标签页持久化保存且兼容浏览器密码填充，网络抖动或管理服务短暂重启时自动退避重试并展示就地恢复面板而不再频繁掉登录；「系统设置」恢复左对齐页头与经典图标下划线标签栏。
+
+这是预发布版本，数据库结构、数据模型和历史记录仍可能发生不兼容变化。
+
 ## v0.1.0-rc.10
 
 - 全新重做「系统设置」界面：采用居中偏好面板与原生分段胶囊导航，消除多层灰白套娃边框；右侧控件按内容收窄并内嵌单位后缀，「运行超时」收敛为 2×2 细线网格，新增未保存更改提示与一键放弃按钮，按需缩进展开本地策略子项与重试/冷却状态码规则。

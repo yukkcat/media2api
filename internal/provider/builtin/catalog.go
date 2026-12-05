@@ -23,14 +23,14 @@ import (
 	publicplugin "github.com/yukkcat/media2api/sdk/plugin"
 )
 
-// PluginVersion is the initial published release of the shipped code plugins.
-// Durable adapter revisions remain independent so existing route snapshots
-// continue to resolve when public names or release metadata change.
-const PluginVersion = "1.0.0"
+// PluginVersion is the current published release of the OpenAI / M2A OpenAI
+// shipped code plugins. Durable adapter revisions remain independent so
+// existing route snapshots continue to resolve when release metadata updates.
+const PluginVersion = "1.1.0"
 
 // GeminiPluginVersion advances independently because package revisions are
 // immutable once persisted by an installation.
-const GeminiPluginVersion = "1.0.1"
+const GeminiPluginVersion = "1.1.0"
 
 // UnifiedAsyncPluginVersion includes delivery-aware image artifact queries.
 const UnifiedAsyncPluginVersion = "1.0.1"
