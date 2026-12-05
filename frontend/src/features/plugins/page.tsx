@@ -91,7 +91,18 @@ function ConnectedCatalog() {
       && (!needle || `${family.name} ${family.author ?? ''} ${family.entries.map(entry => `${entry.manifest.name} ${entry.manifest.key.id} ${entry.manifest.documentation?.overview.find(field => field.name === '接口格式')?.value ?? ''} ${entry.manifest.documentation?.models.map(model => `${model.id} ${model.label}`).join(' ') ?? ''}`).join(' ')}`.toLowerCase().includes(needle)))
   }, [catalog.families, category, search])
   const versionStatuses = useMemo(() => new Map(catalog.families.map(family => [family.key, pluginVersionStatus(family, sources.data ?? [])])), [catalog.families, sources.data])
-  const hasUpdates = [...versionStatuses.values()].some(status => status?.updateAvailable)
+  const updatableCount = useMemo(() => [...versionStatuses.values()].filter(status => status?.updateAvailable).length, [versionStatuses])
+  const hasUpdates = updatableCount > 0
+  const activeCatalogVersions = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const family of catalog.families) {
+      const status = versionStatuses.get(family.key)
+      if (!status?.current) continue
+      const packageIDs = [...new Set(family.entries.map(entry => entry.package_id || entry.manifest.key.id))]
+      if (packageIDs.length === 1 && packageIDs[0]) map.set(packageIDs[0], status.current)
+    }
+    return map
+  }, [catalog.families, versionStatuses])
   // A later page can supply another implementation. Keep the open family current.
   const detailFamily = catalog.families.find(family => family.key === selected?.key) ?? selected
   function refresh() {
@@ -123,6 +134,7 @@ function ConnectedCatalog() {
   return <>
     <div className="m2-resource-list-workspace">
     <PageHeader title="协议插件" actions={<>
+      {hasUpdates && <Button variant="secondary" size="sm" onClick={() => setSourcesOpen(true)}><Download size={14} />插件更新（{updatableCount}）</Button>}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild><Button variant="quiet" size="sm" aria-label="工具菜单"><Wrench size={14} />工具<ChevronDown size={13} aria-hidden="true" /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={6} collisionPadding={8}>
@@ -154,7 +166,7 @@ function ConnectedCatalog() {
     </div>
     <PluginDetail key={detailSelection} family={detailFamily} open={detailOpen} onClose={() => setDetailOpen(false)} onManage={manage} />
     {importing && <PluginReleaseImport onClose={() => setImporting(false)} onImport={release => { setImporting(false); setEditor({ imported: release.plugin }) }} />}
-    {sourcesOpen && <PluginSources onClose={() => setSourcesOpen(false)} onManage={identity => { setSourcesOpen(false); setEditor({ identity }) }} onChanged={changed} />}
+    {sourcesOpen && <PluginSources onClose={() => setSourcesOpen(false)} onManage={identity => { setSourcesOpen(false); setEditor({ identity }) }} onChanged={changed} activeCatalogVersions={activeCatalogVersions} />}
     {previewOpen && <ImageConversionPreviewDialog onClose={() => setPreviewOpen(false)} />}
     {intermediateOpen && <ImageContractSheet open onClose={() => setIntermediateOpen(false)} />}
     {newApiExportOpen && <NewApiPluginExportDialog onClose={() => setNewApiExportOpen(false)} />}

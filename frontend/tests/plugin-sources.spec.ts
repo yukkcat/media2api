@@ -12,10 +12,15 @@ const source = () => ({ id, name: 'My repository', url: 'https://raw.githubuserc
 const plugin = (version: string) => ({ id: 'my-images', name: 'My Images', version, author: 'Test', description: '', runtime_revision: 'plugin-' + 'e'.repeat(64), status: 'PUBLISHED', draft_version: 1, created_at: timestamp, updated_at: timestamp, published_at: timestamp, client_definition: { ...starterClient, revision: 'plugin-' + 'e'.repeat(64) }, provider_definition: { ...starterProvider, revision: 'plugin-' + 'e'.repeat(64) } })
 async function json(route: Route, body: unknown, status = 200) { await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) }) }
 async function openSources(page: Page) {
-  await page.route('**/operator/v1/system/update-status', route => {
+  await page.route('**/operator/v1/system/update-status**', route => {
     expect(route.request().method()).toBe('GET')
     expect(route.request().headers().authorization).toBe('Bearer ' + token)
     return json(route, currentUpdateStatus)
+  })
+  await page.route('**/operator/v1/system/update', route => {
+    expect(route.request().method()).toBe('GET')
+    expect(route.request().headers().authorization).toBe('Bearer ' + token)
+    return json(route, { supported: true, phase: 'IDLE', current_version: 'v1.0.0', target_version: '', error_code: '', updated_at: timestamp })
   })
   await page.goto('/plugins')
   await page.getByLabel('管理令牌', { exact: true }).fill(token)
@@ -181,4 +186,55 @@ test('缺少执行器的本地版本仍可管理，已发布包可停用而草�
   await expect(draftEditor.getByRole('status')).toContainText('执行器不可用')
   await expect(draftEditor.getByRole('button', { name: '发布版本', exact: true })).toBeDisabled()
   await expect(draftEditor.getByRole('button', { name: '保存草稿', exact: true })).toBeEnabled()
+})
+
+test('自动折叠已替代的历史旧版并消除误报，支持一键更新全部及联动打开系统版本更新', async ({ page }) => {
+  const gemini100 = { id: 'gemini-images', name: 'Gemini Images', version: '1.0.0', url: 'https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/gemini-images-1.0.0.json', sha256: '1'.repeat(64) }
+  const gemini110 = { id: 'gemini-images', name: 'Gemini Images', version: '1.1.0', url: 'https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/gemini-images-1.1.0.json', sha256: '2'.repeat(64) }
+  const flux101 = { id: 'flux-images', name: 'FLUX Images', version: '1.0.1', url: 'https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/flux-images-1.0.1.json', sha256: '3'.repeat(64) }
+  const openai200 = { id: 'openai-images', name: 'OpenAI Images', version: '2.0.0', url: 'https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/openai-images-2.0.0.json', sha256: '4'.repeat(64) }
+  const saved = { ...source(), url: officialURL, entries: [gemini100, gemini110, flux101, openai200] }
+  const installedRecords = [
+    { ...plugin('1.0.0'), id: 'gemini-images', name: 'Gemini Images', executor_available: false },
+    { ...plugin('1.1.0'), id: 'gemini-images', name: 'Gemini Images', executor_available: true },
+  ]
+  const synced: string[] = []
+  await page.route('**/operator/v1/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    const method = route.request().method()
+    if (path === '/operator/v1/system/update-status') return json(route, currentUpdateStatus)
+    if (path === '/operator/v1/system/update') return json(route, { supported: true, phase: 'IDLE', current_version: 'v1.0.0', target_version: '', error_code: '', updated_at: timestamp })
+    if (path === '/operator/v1/tenants') return json(route, { object: 'list', data: [{ id: 'ten_01ARZ3NDEKTSV4RRFFQ69G5FAV', name: 'Mock', status: 'ACTIVE' }] })
+    if (path === '/operator/v1/plugins') return json(route, { scope: 'operator_process', snapshot_id: 'batch-update-mock', data: [] })
+    if (path === '/operator/v1/protocol-plugins' && method === 'GET') return json(route, { data: installedRecords })
+    if (path === base && method === 'GET') return json(route, { data: [saved] })
+    if (path === base + '/' + id + '/install' && method === 'POST') {
+      const body = route.request().postDataJSON() as { plugin_id: string; version: string }
+      synced.push(`${body.plugin_id}@${body.version}`)
+      if (body.plugin_id === 'openai-images') {
+        return json(route, { error: { code: 'plugin_executor_unavailable', message: 'Executor unavailable', request_id: 'mock' } }, 409)
+      }
+      const added = { ...plugin(body.version), id: body.plugin_id, name: 'FLUX Images' }
+      installedRecords.push(added as typeof installedRecords[number])
+      return json(route, added)
+    }
+    throw new Error('Unexpected batch test request: ' + method + ' ' + path)
+  })
+  await openSources(page)
+  const dialog = page.getByRole('dialog', { name: '协议包更新', exact: true })
+  // Superseded 1.0.0 is folded into history and must NOT show an executor error in the main list.
+  await expect(dialog.getByText('执行器不可用')).toHaveCount(0)
+  await expect(dialog.locator('.m2-plugin-source-history > summary')).toContainText('历史旧版本（1）')
+  await dialog.locator('.m2-plugin-source-history > summary').click()
+  await expect(dialog.locator('.m2-plugin-source-history')).toContainText('当前已启用 v1.1.0')
+  await expect(dialog.getByText('执行器不可用')).toHaveCount(0)
+
+  const batchButton = dialog.getByRole('button', { name: '一键更新全部（2）', exact: true })
+  await expect(batchButton).toBeVisible()
+  await batchButton.click()
+  await expect.poll(() => synced).toEqual(['flux-images@1.0.1', 'openai-images@2.0.0'])
+  await expect(dialog.getByRole('alert')).toContainText('已同步 1 个协议包')
+  await expect(dialog.getByRole('alert')).toContainText('请先升级 Media2API')
+  await dialog.getByRole('button', { name: '打开版本与更新', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '版本与更新', exact: true })).toBeVisible()
 })

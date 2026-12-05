@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { PluginFamily } from '../src/features/plugins/plugin-families'
 import { DEFAULT_PLUGIN_SOURCE_URL } from '../src/features/plugins/plugin-source-data'
 import type { PluginSource } from '../src/features/plugins/plugin-source-data'
-import { comparePluginVersions, pluginVersionStatus } from '../src/features/plugins/plugin-version-status'
+import { comparePluginVersions, partitionPluginSourceEntries, pluginVersionStatus } from '../src/features/plugins/plugin-version-status'
+import type { ProtocolPluginRecord } from '../src/features/plugins/protocol-plugin-data'
 
 function family(versions: string[]): PluginFamily {
   return {
@@ -52,5 +53,35 @@ describe('protocol plugin version status', () => {
   it('ignores an unrelated source that happens to reuse the same plugin ID', () => {
     const unrelated = [{ url: 'https://raw.githubusercontent.com/other/repo/main/index.json', entries: [{ id: 'openai-images', version: '9.0.0' }], imports: [] } as unknown as PluginSource]
     expect(pluginVersionStatus(family(['1.0.0']), unrelated)).toEqual({ current: '1.0.0', updateAvailable: false })
+  })
+
+  it('collapses superseded historical versions without flagging false executor errors', () => {
+    const entries = [
+      { id: 'gemini-images', name: 'Gemini Images', version: '1.0.0', url: 'https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/gemini-images-1.0.0.json', sha256: 'a'.repeat(64) },
+      { id: 'gemini-images', name: 'Gemini Images', version: '1.0.1', url: 'https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/gemini-images-1.0.1.json', sha256: 'b'.repeat(64) },
+      { id: 'gemini-images', name: 'Gemini Images', version: '1.1.0', url: 'https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/gemini-images-1.1.0.json', sha256: 'c'.repeat(64) },
+      { id: 'openai-images', name: 'OpenAI Images', version: '1.1.0', url: 'https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/openai-images-1.1.0.json', sha256: 'd'.repeat(64) },
+      { id: 'openai-images', name: 'OpenAI Images', version: '1.2.0', url: 'https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/openai-images-1.2.0.json', sha256: 'e'.repeat(64) },
+    ]
+    const installed = [
+      { id: 'gemini-images', version: '1.0.0', status: 'PUBLISHED', executor_available: false },
+      { id: 'gemini-images', version: '1.0.1', status: 'PUBLISHED', executor_available: false },
+      { id: 'gemini-images', version: '1.1.0', status: 'PUBLISHED', executor_available: true },
+      { id: 'openai-images', version: '1.1.0', status: 'PUBLISHED', executor_available: true },
+    ] as unknown as ProtocolPluginRecord[]
+
+    const result = partitionPluginSourceEntries(entries, [], installed)
+    expect(result.primary.map(item => `${item.entry.id}@${item.entry.version}`)).toEqual([
+      'gemini-images@1.1.0',
+      'openai-images@1.2.0',
+    ])
+    expect(result.updatable.map(item => `${item.entry.id}@${item.entry.version}`)).toEqual([
+      'openai-images@1.2.0',
+    ])
+    expect(result.historical.map(item => ({ key: `${item.entry.id}@${item.entry.version}`, supersededBy: item.supersededBy }))).toEqual([
+      { key: 'gemini-images@1.0.0', supersededBy: '1.1.0' },
+      { key: 'gemini-images@1.0.1', supersededBy: '1.1.0' },
+      { key: 'openai-images@1.1.0', supersededBy: undefined },
+    ])
   })
 })

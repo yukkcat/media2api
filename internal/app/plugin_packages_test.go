@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yukkcat/media2api/internal/controlplane"
+	providerbuiltin "github.com/yukkcat/media2api/internal/provider/builtin"
 	bundledplugins "github.com/yukkcat/media2api/plugins"
 )
 
@@ -96,5 +97,45 @@ func TestBundledProtocolPackagesMatchInstalledExecutorsAndIndex(t *testing.T) {
 	}
 	if !reflect.DeepEqual(files, map[string][]byte{}) {
 		t.Fatal("unregistered embedded package")
+	}
+}
+
+func TestBuiltinPackageVersionDecouplesMetadataReleaseFromInstalledExecutor(t *testing.T) {
+	inputs, err := buildBuiltinProtocolPackages(t.Context(), map[string]string{
+		"openai-images": "1.2.0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := New(Config{}, nil, "package-decouple-test")
+	installed, err := application.buildPluginCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, input := range inputs {
+		if input.ID != "openai-images" {
+			continue
+		}
+		found = true
+		if input.Version != "1.2.0" {
+			t.Fatalf("got package version %q, want 1.2.0", input.Version)
+		}
+		if !strings.Contains(string(input.ClientDefinition), `"version":"`+providerbuiltin.PluginVersion+`"`) ||
+			!strings.Contains(string(input.ProviderDefinition), `"version":"`+providerbuiltin.PluginVersion+`"`) {
+			t.Fatalf("package bumped executor version instead of reusing %s: client=%s provider=%s",
+				providerbuiltin.PluginVersion, input.ClientDefinition, input.ProviderDefinition)
+		}
+		input.ClientDocumentation.Summary = "Online-synced model catalog update"
+		validated, err := controlplane.ValidateProtocolPlugin(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := controlplane.ValidateProtocolPluginExecutors(validated.Input, installed); err != nil {
+			t.Fatalf("online metadata update rejected by existing executor %s: %v", providerbuiltin.PluginVersion, err)
+		}
+	}
+	if !found {
+		t.Fatal("openai-images package not exported")
 	}
 }

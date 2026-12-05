@@ -304,10 +304,25 @@ function useSystemUpdateTask(api: OperatorClient, open: boolean, onFinished: () 
   return { task, busy, checkingOutcome, reconnecting, error: submitError || error, start, refresh: () => { setSubmitError(null); void load() } }
 }
 
+export const OPEN_SYSTEM_UPDATE_EVENT = 'media2api:open-system-update'
+
+export function requestOpenSystemUpdate() {
+  window.dispatchEvent(new CustomEvent(OPEN_SYSTEM_UPDATE_EVENT))
+}
+
 export function SystemUpdateControl({ api }: { api: OperatorClient }) {
   const [open, setOpen] = useState(false)
   const update = useSystemUpdateStatus(api)
   const install = useSystemUpdateTask(api, open, update.refresh)
+  const refreshUpdate = update.refresh
+  useEffect(() => {
+    const handleOpen = () => {
+      setOpen(true)
+      refreshUpdate()
+    }
+    window.addEventListener(OPEN_SYSTEM_UPDATE_EVENT, handleOpen)
+    return () => window.removeEventListener(OPEN_SYSTEM_UPDATE_EVENT, handleOpen)
+  }, [refreshUpdate])
   const label = install.busy ? '更新中' : update.status?.status === 'UPDATE_AVAILABLE' ? '发现更新' : '版本'
   return <>
     <Button type="button" variant="quiet" size="sm" className={`m2-update-trigger${update.status?.status === 'UPDATE_AVAILABLE' ? ' is-update' : ''}`} onClick={() => setOpen(true)} aria-label="查看版本与更新">

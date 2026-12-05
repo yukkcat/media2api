@@ -14,9 +14,30 @@ import (
 	publicplugin "github.com/yukkcat/media2api/sdk/plugin"
 )
 
+// builtinPackageVersions overrides the published protocol package version when
+// documentation, model profiles, or interactive examples advance without
+// changing the compiled Go executor contract. Leave an ID unset (or equal to
+// its executor version) when package and executor advance together; set a
+// higher semver here to ship an online-installable metadata update that runs on
+// existing hosts without requiring a binary upgrade.
+var builtinPackageVersions = map[string]string{}
+
+// BuiltinPackageVersion returns the published protocol package version for one
+// built-in protocol family ID, defaulting to its compiled executor version.
+func BuiltinPackageVersion(id, executorVersion string) string {
+	if override := strings.TrimSpace(builtinPackageVersions[id]); override != "" {
+		return override
+	}
+	return executorVersion
+}
+
 // BuiltinProtocolPackages exports package metadata from the actual registered
 // executors. It keeps release documents and runtime declarations from drifting.
 func BuiltinProtocolPackages(ctx context.Context) ([]controlplane.ProtocolPluginInput, error) {
+	return buildBuiltinProtocolPackages(ctx, builtinPackageVersions)
+}
+
+func buildBuiltinProtocolPackages(ctx context.Context, packageVersions map[string]string) ([]controlplane.ProtocolPluginInput, error) {
 	application := New(Config{}, nil, "protocol-package-export")
 	catalog, err := application.buildPluginCatalog()
 	if err != nil {
@@ -63,9 +84,14 @@ func BuiltinProtocolPackages(ctx context.Context) ([]controlplane.ProtocolPlugin
 			value, _ := json.Marshal(map[string]any{"executor": controlplane.ExecutorReference{ID: descriptor.Manifest.Key.ID, Version: descriptor.Manifest.Key.Version}})
 			return value
 		}
+		id := strings.TrimPrefix(family.ID, "media2api/")
+		version := entry.client.Manifest.Key.Version
+		if override := strings.TrimSpace(packageVersions[id]); override != "" {
+			version = override
+		}
 		input := controlplane.ProtocolPluginInput{
-			ID: strings.TrimPrefix(family.ID, "media2api/"), Name: family.Name, Author: family.Author,
-			Version: entry.client.Manifest.Key.Version, Description: entry.client.Manifest.Description,
+			ID: id, Name: family.Name, Author: family.Author,
+			Version: version, Description: entry.client.Manifest.Description,
 			ClientDocumentation: entry.client.Manifest.Documentation, ProviderDocumentation: entry.provider.Manifest.Documentation,
 			ClientDefinition: definition(entry.client), ProviderDefinition: definition(entry.provider),
 		}

@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useOperatorSession } from '@/app/session'
 import { readPluginPage } from '@/shared/api/operator-catalog'
+import { comparePluginVersions } from '@/shared/domain/plugin-order'
 import { pluginDisplayName } from '@/shared/domain/protocol-display'
 import { inspectPluginPages } from '@/shared/domain/plugin-catalog-pages'
 import type { ProviderPlugin } from '@/shared/domain/plugins'
@@ -38,6 +39,7 @@ export function useClientProtocols() {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, error])
   const options = useMemo<ClientProtocolOption[]>(() => [...new Map((query.data?.pages.flatMap(page => page.data) ?? [])
     .filter(plugin => plugin.manifest.lifecycle === 'published' && plugin.client_permission)
+    .sort((a, b) => comparePluginVersions(a.manifest.key.version, b.manifest.key.version))
     .map(plugin => {
       const family = plugin.manifest.protocol_family
       const category = family?.category ?? (plugin.origin === 'custom' ? 'custom' : plugin.origin === 'builtin' ? 'platform' : 'official')
