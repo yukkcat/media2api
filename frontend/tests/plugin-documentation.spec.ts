@@ -441,3 +441,67 @@ for (const mode of ['executor', 'mapping'] as const) {
     await noHorizontalOverflow(page, editor)
   })
 }
+
+test('切换参考模型动态过滤示例场景与接口说明，并渲染模型说明 Markdown 对照表', async ({ page }, testInfo) => {
+  await openCatalog(page, [
+    fixture('client/gemini-images'),
+    fixture('provider/gemini-images'),
+    fixture('client/openai-images'),
+    fixture('provider/openai-images'),
+  ])
+
+  const geminiDetail = await openDetail(page, 'Gemini Images')
+  await section(geminiDetail, '模型说明')
+  await expect(geminiDetail.getByRole('heading', { name: 'Gemini 生图模型官方能力对照', exact: true })).toBeVisible()
+  await expect(geminiDetail.getByRole('table')).toContainText('gemini-nano-banana-2.1')
+  await expect(geminiDetail.getByRole('table')).toContainText('不支持 PDF 与视频输入')
+  await noHorizontalOverflow(page, geminiDetail)
+  await page.screenshot({ path: testInfo.outputPath('gemini-model-guide-markdown.png'), animations: 'disabled' })
+
+  await section(geminiDetail, '调用示例')
+  const geminiModel = geminiDetail.getByRole('combobox', { name: '参考模型', exact: true })
+  const geminiScenario = geminiDetail.getByRole('combobox', { name: '示例场景', exact: true })
+  await chooseOption(page, geminiScenario, 'PDF 文档生图')
+  await expect(geminiDetail.locator('pre[aria-label="请求代码"]')).toContainText('application/pdf')
+
+  // Switching to gemini-3-pro-image (Text + Image only) hides PDF/video scenarios and falls back to generation.
+  await chooseOption(page, geminiModel, 'gemini-3-pro-image')
+  await expect(geminiScenario).toContainText('图片生成')
+  await geminiScenario.click()
+  await expect(page.getByRole('option', { name: 'PDF 文档生图', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('option', { name: '视频理解生图', exact: true })).toHaveCount(0)
+  await page.getByRole('option', { name: '多图参考', exact: true }).click()
+
+  // Switching to gemini-3.1-flash-lite-image hides multi-reference but exposes PDF/video scenarios.
+  await chooseOption(page, geminiModel, 'gemini-3.1-flash-lite-image')
+  await expect(geminiScenario).toContainText('图片生成')
+  await geminiScenario.click()
+  await expect(page.getByRole('option', { name: '多图参考', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('option', { name: 'PDF 文档生图', exact: true })).toBeVisible()
+  await page.getByRole('option', { name: 'PDF 文档生图', exact: true }).click()
+
+  await section(geminiDetail, '接口文档')
+  await geminiDetail.getByRole('group', { name: '接口操作', exact: true }).getByRole('button', { name: '图片编辑', exact: true }).click()
+  await chooseOption(page, geminiDetail.getByRole('combobox', { name: '参考模型', exact: true }), 'gemini-3-pro-image')
+  await expect(geminiDetail.getByRole('region', { name: '接口文档', exact: true })).toContainText('不支持 PDF 与视频输入')
+  await geminiDetail.getByRole('button', { name: '关闭插件详情', exact: true }).click()
+
+  // OpenAI Images: SVG & GIF scenarios appear on 2.6 and hide on 2.5 / 2.
+  const openAIDetail = await openDetail(page, 'OpenAI Images')
+  await section(openAIDetail, '模型说明')
+  await expect(openAIDetail.getByRole('heading', { name: 'OpenAI GPT Image 模型官方能力对照', exact: true })).toBeVisible()
+  await noHorizontalOverflow(page, openAIDetail)
+
+  await section(openAIDetail, '调用示例')
+  const openAIModel = openAIDetail.getByRole('combobox', { name: '参考模型', exact: true })
+  const openAIScenario = openAIDetail.getByRole('combobox', { name: '示例场景', exact: true })
+  await chooseOption(page, openAIScenario, 'SVG 矢量生图')
+  await expect(openAIDetail.locator('pre[aria-label="请求代码"]')).toContainText('"output_format": "svg"')
+  await chooseOption(page, openAIModel, 'gpt-image-2.5-sunburst')
+  await expect(openAIScenario).toContainText('图片生成')
+  await openAIScenario.click()
+  await expect(page.getByRole('option', { name: 'SVG 矢量生图', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('option', { name: 'GIF 动图生成', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await noHorizontalOverflow(page, openAIDetail)
+})

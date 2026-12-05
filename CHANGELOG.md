@@ -4,6 +4,13 @@
 
 ## 未发布
 
+## v0.1.0-rc.14
+
+- 升级 `Gemini Images`（`gemini-images@1.2.0`）、`OpenAI Images`（`openai-images@1.2.0`）与 `M2A OpenAI Images`（`platform-images@1.2.0`）协议包并按官方规范严格区分各模型能力：新增 Google 主力生图模型 `gemini-nano-banana-2.1`；按官方模型卡区分仅支持 Text + Image 输入的模型（`gemini-3-pro-image`、`gemini-2.5-flash-image` 不支持 PDF/视频输入）与支持 PDF/视频多模态输入的模型（`gemini-nano-banana-2.1`、`gemini-3.1-flash-image`、`gemini-3.1-flash-lite-image`），并将 OpenAI `output_format: svg / gif` 及动图帧参数严格限定在 `gpt-image-2.6-sunburst` / `gpt-image-2.6-flare`。
+- 新增插件详情「模型说明」Markdown 文档页签与「参考模型 → 接口说明 / 示例场景」动态联动过滤：提供各模型输入模态、分辨率、宽高比、输出格式与限制条件的完整对照表格，并在切换参考模型时自动隐藏当前模型不支持的接口字段、格式选项与调用示例场景。
+
+这是预发布版本，数据库结构、数据模型和历史记录仍可能发生不兼容变化。
+
 ## v0.1.0-rc.13
 
 - 修复渠道「统计口径 → 自定义状态码」成功率统计未排除非指定错误状态码的问题：当渠道启用自定义状态码（例如设置失败状态码为 `401-599` 以忽略客户端参数或审核拦截导致的 `400` 错误）时，渠道成功率统计、模型监控与概览统计以及渠道调用状态失败日志钻取均严格按配置范围判定计入结果，未列入的 `4xx/5xx` 错误状态码不再计入失败次数（原始使用日志仍完整保留以便排查）。

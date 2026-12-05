@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.1.0--rc.13-111827" alt="Version v0.1.0-rc.13" />
+  <img src="https://img.shields.io/badge/version-v0.1.0--rc.14-111827" alt="Version v0.1.0-rc.14" />
   <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go 1.26" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=111827" alt="React 19" />
   <img src="https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 16+" />
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.13">v0.1.0-rc.13 Release</a>
+  <a href="https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.14">v0.1.0-rc.14 Release</a>
   &nbsp;|&nbsp; <a href="./CHANGELOG.md">Changelog</a>
   &nbsp;|&nbsp; <a href="./docs/protocol-compatibility.zh-CN.md">Protocol Matrix</a>
   &nbsp;|&nbsp; <a href="./docs/README.en.md">Documentation</a>
@@ -101,11 +101,11 @@ curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/main/deploy/insta
   | bash -s -- install --install-dir "$HOME/media2api"
 ```
 
-Pin a specific release tag (e.g., `v0.1.0-rc.13`):
+Pin a specific release tag (e.g., `v0.1.0-rc.14`):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/v0.1.0-rc.13/deploy/install.sh \
-  | bash -s -- install --install-dir "$HOME/media2api" --ref v0.1.0-rc.13
+curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/v0.1.0-rc.14/deploy/install.sh \
+  | bash -s -- install --install-dir "$HOME/media2api" --ref v0.1.0-rc.14
 ```
 
 ### Repository Clone & Docker Compose

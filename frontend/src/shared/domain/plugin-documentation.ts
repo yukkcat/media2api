@@ -1,4 +1,4 @@
-import type { DocControl, DocExample, DocModel, DocSizeRules, ProtocolDocumentation } from './plugin-documentation-types'
+import type { DocControl, DocExample, DocField, DocModel, DocOperation, DocSizeRules, ProtocolDocumentation } from './plugin-documentation-types'
 
 const forbidden = new Set(['__proto__', 'prototype', 'constructor'])
 function object(value: unknown): Record<string, unknown> {
@@ -33,7 +33,19 @@ export function safeDocURL(value: string): boolean {
   if (value.length > 2048 || /[\s\\{}]/.test(value)) return false
   try { const url = new URL(value); return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password } catch { return false }
 }
-function fields(value: unknown) { array(value).forEach(item => { const field = object(item); string(field.name); string(field.value) }) }
+function modelRefs(value: unknown, validModels: Set<string>) {
+  if (value === undefined) return
+  const list = array(value)
+  if (!list.length || !validModels.size) throw new Error('Invalid model refs')
+  const seen = new Set<string>()
+  for (const item of list) {
+    string(item)
+    if (!validModels.has(item) || seen.has(item)) throw new Error('Unknown or duplicate model ref')
+    seen.add(item)
+  }
+}
+function overviewFields(value: unknown) { array(value).forEach(item => { const field = object(item); string(field.name); string(field.value); if (field.models !== undefined) throw new Error('Overview fields cannot filter by model') }) }
+function fields(value: unknown, validModels: Set<string>) { array(value).forEach(item => { const field = object(item); string(field.name); string(field.value); modelRefs(field.models, validModels) }) }
 function links(value: unknown) {
   if (value === undefined) return
   array(value).forEach(item => { const link = object(item); string(link.label); string(link.url); if (!safeDocURL(link.url)) throw new Error('Invalid link') })
@@ -81,8 +93,9 @@ export function readDocumentation(value: unknown): ProtocolDocumentation | undef
     const doc = object(value)
     if (doc.schema_version !== 'v1') return undefined
     for (const key of ['summary', 'audience']) { string(doc[key]); if (!doc[key].trim()) throw new Error('Missing documentation field') }
-    fields(doc.overview); links(doc.links)
-    const models = array(doc.models); uniqueIDs(models)
+    if (doc.guide_markdown !== undefined) { string(doc.guide_markdown); if (!doc.guide_markdown.trim()) throw new Error('Blank guide markdown') }
+    overviewFields(doc.overview); links(doc.links)
+    const models = array(doc.models); const modelIDs = uniqueIDs(models)
     templates(doc, models)
     for (const value of models) {
       const model = object(value)
@@ -114,14 +127,14 @@ export function readDocumentation(value: unknown): ProtocolDocumentation | undef
     const operations = array(doc.operations); uniqueIDs(operations)
     if (operations.length > 32) throw new Error('Too many operations')
     for (const value of operations) {
-      const op = object(value); fields(op.fields); links(op.links)
+      const op = object(value); modelRefs(op.models, modelIDs); fields(op.fields, modelIDs); links(op.links)
     }
     const examples = array(doc.examples); uniqueIDs(examples)
     if (examples.length > 32) throw new Error('Too many examples')
     if (doc.generate_example !== undefined) {
       string(doc.generate_example)
       const selected = examples.map(object).find(item => item.id === doc.generate_example)
-      if (!selected) throw new Error('Unknown generation example')
+      if (!selected || selected.models !== undefined) throw new Error('Unknown generation example')
       const request = object(selected.request)
       if ((request.method ?? 'POST') !== 'POST' || !['json','multipart'].includes(String(object(request.body).kind))) throw new Error('Invalid generation example')
     }
@@ -129,6 +142,8 @@ export function readDocumentation(value: unknown): ProtocolDocumentation | undef
       const example = object(value)
       string(example.response_note); object(example.response)
       if (example.description !== undefined) string(example.description)
+      modelRefs(example.models, modelIDs)
+      const targetModels = example.models ? models.filter(item => (example.models as string[]).includes(String(object(item).id))) : models
       const request = object(example.request); endpoint(request.endpoint)
       const method = request.method ?? 'POST'
       if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(String(method))) throw new Error('Invalid method')
@@ -156,12 +171,19 @@ export function readDocumentation(value: unknown): ProtocolDocumentation | undef
         boundPaths.add(identity)
         const target = getPath(binding.target === 'body' ? payload : example.response, bindingPath)
         if (typeof target !== 'string' && typeof target !== 'number') throw new Error('Binding target must be a scalar')
+        if (binding.optional !== undefined && typeof binding.optional !== 'boolean') throw new Error('Invalid optional binding')
+        if (binding.source === 'model' && binding.optional) throw new Error('Model binding cannot be optional')
         if (binding.omit_values !== undefined) strings(binding.omit_values)
-        if (!models.length) throw new Error('Bindings require a model')
-        for (const value of models) {
+        if (!targetModels.length) throw new Error('Bindings require a model')
+        let matchedControls = 0
+        for (const value of targetModels) {
           const model = object(value)
           const control = binding.source === 'model' ? undefined : array(model.controls).map(object).find(control => control.id === binding.source)
-          if (binding.source !== 'model' && !control) throw new Error('Unknown control')
+          if (binding.source !== 'model' && !control) {
+            if (binding.optional) continue
+            throw new Error('Unknown control')
+          }
+          matchedControls++
           const transform = binding.transform
           if (transform !== undefined) {
             if (!['width', 'height', 'size_star', 'size_colon'].includes(String(transform)) || !(control?.dimensions || control?.size_rules)) throw new Error('Invalid geometry transform')
@@ -182,6 +204,7 @@ export function readDocumentation(value: unknown): ProtocolDocumentation | undef
             }
           }
         }
+        if (binding.source !== 'model' && matchedControls === 0) throw new Error('Unknown control')
       }
       if (example.response_images !== undefined) {
         const images = object(example.response_images); path(images.path, true); string(images.data_field); path(images.data_field.split('.'))
@@ -257,7 +280,17 @@ export function exampleControls(example: DocExample, model?: DocModel): DocContr
   for (const binding of example.bindings ?? []) include(binding.source)
   return model.controls.filter(control => required.has(control.id))
 }
+export function examplesForModel(doc: ProtocolDocumentation, model?: DocModel): DocExample[] {
+  return doc.examples.filter(item => !item.models?.length || !model || item.models.includes(model.id))
+}
+export function operationsForModel(doc: ProtocolDocumentation, model?: DocModel): DocOperation[] {
+  return doc.operations.filter(item => !item.models?.length || !model || item.models.includes(model.id))
+}
+export function fieldsForModel(items: DocField[], model?: DocModel): DocField[] {
+  return items.filter(item => !item.models?.length || !model || item.models.includes(model.id))
+}
 export function bindExample(example: DocExample, model?: DocModel, selections: Record<string, string> = {}): DocExample {
+  if (example.models?.length && model && !example.models.includes(model.id)) throw new Error('当前参考模型不支持此示例场景。')
   const values = { ...defaultControls(model), ...selections }
   for (const control of exampleControls(example, model)) {
     const error = controlError(control, values[control.id])
@@ -266,13 +299,18 @@ export function bindExample(example: DocExample, model?: DocModel, selections: R
   const result = structuredClone(example)
   result.request.endpoint = substitute(result.request.endpoint, model)
   for (const binding of result.bindings ?? []) {
-    const value = binding.source === 'model' ? model?.id : values[binding.source]
-    if (value === undefined) throw new Error('Missing binding value')
+    const hasControl = binding.source === 'model' || !!model?.controls.some(control => control.id === binding.source)
     const body = result.request.body
     if (binding.target === 'body' && body.kind === 'none') throw new Error('Bodyless request cannot bind a body field')
     const target = binding.target === 'response' ? result.response : body.kind === 'json' ? body.payload : body.kind === 'multipart' ? body.fields : undefined
     const key = binding.path.at(-1)!
     if (forbidden.has(key)) throw new Error('Unsafe path')
+    if (!hasControl && binding.optional) {
+      deletePath(target, binding.path)
+      continue
+    }
+    const value = binding.source === 'model' ? model?.id : values[binding.source]
+    if (value === undefined) throw new Error('Missing binding value')
     if (binding.omit_values?.includes(value)) {
       deletePath(target, binding.path)
       continue

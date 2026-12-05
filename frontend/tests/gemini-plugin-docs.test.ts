@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import fixture from './fixtures/plugin-documentation.json'
-import { bindExample, readDocumentation } from '../src/shared/domain/plugin-documentation'
+import { bindExample, examplesForModel, readDocumentation, substitute } from '../src/shared/domain/plugin-documentation'
 import { buildExample } from '../src/features/plugins/example-languages'
 import type { DocModel } from '../src/shared/domain/plugin-documentation-types'
 
@@ -30,9 +30,10 @@ function code(direction: Direction, scenario: Scenario, language: 'curl' | 'pyth
 function inputFiles(scenario: Scenario) { return scenario === 'generate' ? [] : scenario === 'edit' ? ['reference.png'] : ['reference-1.png', 'reference-2.png'] }
 
 describe('Gemini model rules from the plugin catalog', () => {
-  it('preserves four non-preview models and their distinct resolution choices', () => {
+  it('preserves five official models and their distinct resolution choices', () => {
     expect(documents.provider.models.map(model => ({ id: model.id, sizes: control(model, 'size').options.map(option => option.value) }))).toEqual([
       { id: 'gemini-3.1-flash-image', sizes: ['default', '512', '1K', '2K', '4K'] },
+      { id: 'gemini-nano-banana-2.1', sizes: ['default', '1K', '2K', '4K'] },
       { id: 'gemini-3-pro-image', sizes: ['default', '1K', '2K', '4K'] },
       { id: 'gemini-3.1-flash-lite-image', sizes: ['default', '1K'] },
       { id: 'gemini-2.5-flash-image', sizes: ['default'] },
@@ -40,7 +41,21 @@ describe('Gemini model rules from the plugin catalog', () => {
     expect(control(documents.provider.models[0], 'ratio').default).toBe('default')
     expect(control(documents.provider.models[0], 'size').default).toBe('default')
     expect(control(documents.provider.models[0], 'ratio').options.map(option => option.value)).toEqual(expect.arrayContaining(['1:4', '4:1', '1:8', '8:1']))
-    expect(control(documents.provider.models[3], 'size').disabled).toBe(true)
+    expect(control(documents.provider.models[1], 'ratio').options.map(option => option.value)).toEqual(expect.arrayContaining(['1:4', '4:1', '1:8', '8:1']))
+    expect(control(documents.provider.models[4], 'size').disabled).toBe(true)
+  })
+
+  it('filters multimodal PDF/video and multi-reference examples strictly by official model support', () => {
+    expect(documents.provider.guide_markdown).toContain('gemini-nano-banana-2.1')
+    const byID = (id: string) => documents.provider.models.find(item => item.id === id)!
+    expect(examplesForModel(documents.provider, byID('gemini-3.1-flash-image')).map(e => e.id)).toEqual(['generate', 'edit', 'multi', 'pdf', 'video', 'video-uri'])
+    expect(examplesForModel(documents.provider, byID('gemini-nano-banana-2.1')).map(e => e.id)).toEqual(['generate', 'edit', 'multi', 'pdf', 'video', 'video-uri'])
+    expect(examplesForModel(documents.provider, byID('gemini-3-pro-image')).map(e => e.id)).toEqual(['generate', 'edit', 'multi'])
+    expect(examplesForModel(documents.provider, byID('gemini-2.5-flash-image')).map(e => e.id)).toEqual(['generate', 'edit', 'multi'])
+    expect(examplesForModel(documents.provider, byID('gemini-3.1-flash-lite-image')).map(e => e.id)).toEqual(['generate', 'edit', 'pdf', 'video', 'video-uri'])
+    const inlineField = documents.provider.operations.find(op => op.id === 'edit')!.fields.find(f => f.name === 'inlineData / fileData')!
+    expect(substitute(inlineField.value, byID('gemini-3-pro-image'))).toContain('不支持 PDF 与视频输入')
+    expect(substitute(inlineField.value, byID('gemini-3.1-flash-image'))).toContain('application/pdf')
   })
 
   it.each([

@@ -1,10 +1,24 @@
 package openai
 
 import (
+	"slices"
 	"strings"
 
 	publicplugin "github.com/yukkcat/media2api/sdk/plugin"
 )
+
+const media2APIModelGuideMarkdown = `## M2A OpenAI 扩展协议与参考模型说明
+
+M2A OpenAI Images 在完整保留 [OpenAI Images 官方格式](https://developers.openai.com/api/reference/resources/images/methods/generate) 的基础上，提供统一跨协议扩展字段（比例 ` + "`aspect_ratio`" + `、分辨率档位 ` + "`image_size`" + `、JSON URL/Base64 参考图、托管链接 ` + "`response_format: \"url\"`" + ` 与异步任务查询/取消）。当路由到不同 GPT Image 上游模型时，官方编码与参数支持范围如下：
+
+| 参考模型 ID | 生成编码格式 (output_format) | 编辑编码格式 | 质量档位 | 专属能力与上游边界 |
+| :--- | :--- | :--- | :--- | :--- |
+| ` + "`gpt-image-2.6-sunburst`" + ` / ` + "`2.6-flare`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` **` + "`svg`" + `** **` + "`gif`" + `** | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`auto`" + ` 至 ` + "`max`" + ` | 支持 SVG 矢量图（` + "`n=1`" + `）与 GIF 动图（` + "`frame_count`" + ` / ` + "`frame_duration_ms`" + `） |
+| ` + "`gpt-image-2.5-sunburst`" + ` / ` + "`2.5-flare`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`auto`" + ` 至 ` + "`max`" + ` | 正式支持透明背景；**不支持 ` + "`svg`" + ` 与 ` + "`gif`" + `** |
+| ` + "`gpt-image-2`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`auto`" + ` 至 ` + "`high`" + ` | 最高 ` + "`high`" + ` 质量；**不支持 ` + "`svg`" + ` 与 ` + "`gif`" + `** |
+
+> **跨协议路由提示**：若将公开模型路由到 Gemini 或国产上游，平台会自动将 ` + "`aspect_ratio`" + `、` + "`image_size`" + `、` + "`negative_prompt`" + ` 和参考图转换为目标上游所需格式，目标协议无法表达的可选字段会自动安全省略。
+`
 
 // Media2APIProtocolDocumentation describes Media2API's caller-facing image contract.
 // The request and response keep the OpenAI Images shape because that is the
@@ -14,8 +28,9 @@ import (
 func Media2APIProtocolDocumentation() *publicplugin.Documentation {
 	doc := &publicplugin.Documentation{
 		SchemaVersion: publicplugin.DocumentationSchemaVersionV1, GenerateExample: "generate",
-		Summary:  "GPT Image / OpenAI Images 兼容协议的扩展版：保留官方请求形状，并增加比例、分辨率、参考图和交付策略字段。",
-		Audience: "GPT Image · 平台扩展",
+		Summary:       "GPT Image / OpenAI Images 兼容协议的扩展版：保留官方请求形状，并增加比例、分辨率、参考图和交付策略字段。",
+		Audience:      "GPT Image · 平台扩展",
+		GuideMarkdown: media2APIModelGuideMarkdown,
 		Links: []publicplugin.DocLink{
 			{Label: "OpenAI Images 官方文档", URL: "https://developers.openai.com/api/reference/resources/images/methods/generate"},
 			{Label: "GPT Image 扩展 OpenAPI", URL: "https://github.com/yukkcat/media2api/blob/main/docs/api/platform-images.yaml"},
@@ -106,8 +121,8 @@ func Media2APIProtocolDocumentation() *publicplugin.Documentation {
 				{Name: "resolution", Value: "image_size 的兼容别名，表示同一个分辨率档位；同时传入时 image_size 优先。"},
 				{Name: "quality", Value: "图片质量，例如 auto、low、medium、high；具体取值由上游模型决定。"},
 				{Name: "response_format", Value: "返回 url 或 b64_json。省略时使用默认返回策略；强制返回策略可覆盖请求值。URL 返回是平台扩展能力。"},
-				{Name: "output_format", Value: "请求图片编码：png、jpeg、webp、svg 或 gif（svg 与 gif 仅图片生成可用，svg 需 n=1）；平台是否转换由系统或渠道的图片处理策略决定。"},
-				{Name: "frame_count / frame_duration_ms", Value: "仅 output_format=gif 生图可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。"},
+				{Name: "output_format", Value: "{{output_formats_doc}}"},
+				{Name: "frame_count / frame_duration_ms", Models: openAIVectorAnimatedModels, Value: "仅 gpt-image-2.6 系列在 output_format=gif 生图时可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。"},
 				{Name: "output_compression", Value: "图片压缩质量，整数 0–100；由支持此参数的上游处理。"},
 				{Name: "background", Value: "背景要求：auto、transparent 或 opaque；具体支持范围由上游决定。"},
 				{Name: "moderation", Value: "审核级别：auto 或 low；有对应字段时传给上游。"},
@@ -159,8 +174,36 @@ func Media2APIProtocolDocumentation() *publicplugin.Documentation {
 	template := doc.Models[0]
 	doc.Models = nil
 	for _, reference := range ProtocolDocumentation(true).Models {
+		supportsAnimated := slices.Contains(openAIVectorAnimatedModels, reference.ID)
 		model := template
 		model.ID, model.Label = reference.ID, reference.Label
+		model.Facts = map[string]string{
+			"role":       template.Facts["role"],
+			"conversion": template.Facts["conversion"],
+		}
+		if supportsAnimated {
+			model.Facts["output_formats_doc"] = "请求图片编码：png、jpeg、webp、svg 或 gif（svg 与 gif 仅图片生成可用，svg 需 n=1）；平台是否转换由系统或渠道的图片处理策略决定。"
+		} else {
+			model.Facts["output_formats_doc"] = "请求图片编码：png、jpeg、webp（当前参考模型不支持 svg 与 gif）；平台是否转换由系统或渠道的图片处理策略决定。"
+		}
+		controls := make([]publicplugin.DocControl, 0, len(template.Controls))
+		for _, ctrl := range template.Controls {
+			if !supportsAnimated && (ctrl.ID == "frame_count" || ctrl.ID == "frame_duration_ms" || ctrl.ID == "gif_frame_count" || ctrl.ID == "gif_frame_duration_ms") {
+				continue
+			}
+			copied := ctrl
+			if ctrl.ID == "output_format" && !supportsAnimated {
+				copied.Options = []publicplugin.DocOption{
+					{Value: "none", Label: "不指定"},
+					{Value: "png", Label: "PNG"},
+					{Value: "jpeg", Label: "JPEG"},
+					{Value: "webp", Label: "WebP"},
+				}
+				copied.Help = "表示目标图片编码，不决定返回 URL 还是 Base64；当前参考模型支持 PNG、JPEG 或 WebP。"
+			}
+			controls = append(controls, copied)
+		}
+		model.Controls = controls
 		doc.Models = append(doc.Models, model)
 	}
 	return doc
@@ -239,8 +282,8 @@ func platformExample(id, label, path string, payload, response map[string]any, n
 		payload["frame_count"] = 9
 		payload["frame_duration_ms"] = 200
 		bindings = append(bindings,
-			publicplugin.DocBinding{Source: "frame_count", Target: "body", Path: []string{"frame_count"}, OmitValues: []string{"default"}},
-			publicplugin.DocBinding{Source: "frame_duration_ms", Target: "body", Path: []string{"frame_duration_ms"}, OmitValues: []string{"default"}})
+			publicplugin.DocBinding{Source: "frame_count", Optional: true, Target: "body", Path: []string{"frame_count"}, OmitValues: []string{"default"}},
+			publicplugin.DocBinding{Source: "frame_duration_ms", Optional: true, Target: "body", Path: []string{"frame_duration_ms"}, OmitValues: []string{"default"}})
 	}
 	return publicplugin.DocExample{
 		ID: id, Label: label,
@@ -268,7 +311,7 @@ func platformSpecialFormatExample(id, label string, payload, response map[string
 			publicplugin.DocBinding{Source: "gif_frame_duration_ms", Target: "body", Path: []string{"frame_duration_ms"}, OmitValues: []string{"default"}})
 	}
 	return publicplugin.DocExample{
-		ID: id, Label: label,
+		ID: id, Label: label, Models: openAIVectorAnimatedModels,
 		Request: publicplugin.DocRequest{
 			Endpoint: "https://your-media2api.example.com/v1/images/generations",
 			Headers:  map[string]string{"Authorization": "Bearer YOUR_CLIENT_KEY", "X-Media2API-Protocol": "MEDIA2API", "Content-Type": "application/json"},

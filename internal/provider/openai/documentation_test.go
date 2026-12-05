@@ -12,6 +12,9 @@ func TestDocumentationControlsShareExecutionProfiles(t *testing.T) {
 	if err := doc.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	if doc.GuideMarkdown == "" {
+		t.Fatal("OpenAI documentation must include a Markdown model capability guide")
+	}
 	wantIDs := []string{"gpt-image-2.6-sunburst", "gpt-image-2.6-flare", "gpt-image-2.5-sunburst", "gpt-image-2.5-flare", "gpt-image-2"}
 	if len(doc.Models) != len(wantIDs) {
 		t.Fatal("documentation must show the five current reference models")

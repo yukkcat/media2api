@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yukkcat/media2api/internal/app"
 	providerbuiltin "github.com/yukkcat/media2api/internal/provider/builtin"
 )
 
@@ -40,7 +41,8 @@ func TestGenerationRetainsHistoryOutsideBundledBaseline(t *testing.T) {
 	if err := generate(output, "main", false); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(output, "releases", "openai-images-"+providerbuiltin.PluginVersion+".json"))
+	currentOpenAIVersion := app.BuiltinPackageVersion("openai-images", providerbuiltin.PluginVersion)
+	raw, err := os.ReadFile(filepath.Join(output, "releases", "openai-images-"+currentOpenAIVersion+".json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +77,7 @@ func TestGenerationRetainsHistoryOutsideBundledBaseline(t *testing.T) {
 		if entry.ID == "openai-images" && entry.Version == "0.9.0" && entry.URL != "https://raw.githubusercontent.com/yukkcat/media2api/release-0.9/plugins/releases/openai-images-0.9.0.json" {
 			t.Fatalf("new release ref missing: %+v", entry)
 		}
-		if entry.ID == "openai-images" && entry.Version == providerbuiltin.PluginVersion && !strings.Contains(entry.URL, "/main/") {
+		if entry.ID == "openai-images" && entry.Version == currentOpenAIVersion && !strings.Contains(entry.URL, "/main/") {
 			t.Fatalf("old source URL changed: %+v", entry)
 		}
 	}

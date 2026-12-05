@@ -13,14 +13,16 @@ func ProtocolDocumentation(client bool) *publicplugin.Documentation {
 	baseURL := "https://generativelanguage.googleapis.com"
 	doc := &publicplugin.Documentation{
 		SchemaVersion: publicplugin.DocumentationSchemaVersionV1, GenerateExample: "generate",
-		Summary: "图片生成、编辑、多模态文档/视频理解与多轮对话", Audience: "Google Gemini",
+		Summary:       "图片生成、编辑、多模态文档/视频理解与多轮对话",
+		Audience:      "Google Gemini",
+		GuideMarkdown: geminiModelGuideMarkdown,
 		Overview: []publicplugin.DocField{
 			{Name: "接口格式", Value: "Gemini generateContent JSON"},
-			{Name: "已接入", Value: "生图、编辑、PDF / 视频多模态输入；多轮与流式范围见详情"},
+			{Name: "已接入", Value: "生图、编辑、按模型支持 PDF / 视频多模态输入；多轮与流式范围见详情"},
 			{Name: "用途", Value: "将平台图片任务转换为 Gemini 上游请求"},
-			{Name: "参考模型", Value: "Gemini 3.1 Flash Image / Flash Lite Image、3 Pro Image、2.5 Flash Image"},
-			{Name: "接口范围", Value: "图片生成、编辑、PDF 与视频理解生图、多轮对话、流式输出"},
-			{Name: "文档核对", Value: "2026-12-05"},
+			{Name: "参考模型", Value: "Nano Banana 2.1、Gemini 3.1 Flash / Flash Lite Image、3 Pro Image、2.5 Flash Image"},
+			{Name: "接口范围", Value: "图片生成、参考图编辑、PDF 与视频理解生图（特定模型）、多轮对话、流式输出"},
+			{Name: "文档核对", Value: "2026-12-06"},
 		},
 		Links: []publicplugin.DocLink{
 			{Label: "Google 官方 API 参数参考", URL: "https://ai.google.dev/api/generate-content?hl=en#ImageConfig"},
@@ -57,7 +59,9 @@ func ProtocolDocumentation(client bool) *publicplugin.Documentation {
 			{Name: "contents / parts", Value: "支持 user / model 多轮历史、交错的文字与图片、thoughtSignature 和工具内容。"},
 		}
 		if operation == "edit" {
-			fields = append(fields, publicplugin.DocField{Name: "inlineData / fileData", Value: "支持 PNG / JPEG / GIF / WebP 参考图，以及 application/pdf 文档和 video/*（MP4、WebM、MOV 等）多模态输入；inlineData 使用 mimeType 与原始 Base64 data，fileData 使用 mimeType 与 fileUri（支持 Google Files URI、gs://、YouTube 链接或 HTTPS 媒体地址）。{{references}}"}, publicplugin.DocField{Name: "编辑与多模态范围", Value: "支持单图/多图参考编辑、结合 PDF 文档或视频片段生成信息图/分镜插图，以及保留思考签名的连续多轮编辑。"})
+			fields = append(fields,
+				publicplugin.DocField{Name: "inlineData / fileData", Value: "{{inputs}} {{references}}"},
+				publicplugin.DocField{Name: "编辑与多模态范围", Value: "{{edit_scope}}"})
 		}
 		fields = append(fields,
 			publicplugin.DocField{Name: "responseModalities", Value: "generationConfig 下配置 [\"TEXT\", \"IMAGE\"] 或 [\"IMAGE\"]；保留返回文字、图片和思考签名。"},
@@ -76,7 +80,14 @@ func ProtocolDocumentation(client bool) *publicplugin.Documentation {
 }
 
 func geminiDocModel(profile documentationModel) publicplugin.DocModel {
-	model := publicplugin.DocModel{ID: profile.id, Label: profile.id, Facts: map[string]string{"name": profile.name, "references": profile.references, "ratios": strings.Join(profile.ratios, "、"), "sizes": strings.Join(profile.sizes, "、") + "；K 必须大写，512 不带 K。"}}
+	model := publicplugin.DocModel{ID: profile.id, Label: profile.id, Facts: map[string]string{
+		"name":       profile.name,
+		"inputs":     profile.inputs,
+		"references": profile.references,
+		"edit_scope": profile.editScope,
+		"ratios":     strings.Join(profile.ratios, "、"),
+		"sizes":      strings.Join(profile.sizes, "、") + "；K 必须大写，512 不带 K。",
+	}}
 	// Both geometry controls are optional in Gemini's generateContent API. Keep
 	// an explicit option in the shared documentation so the playground can
 	// omit the field and let the upstream model choose its default.
@@ -138,6 +149,7 @@ func geminiDocExample(baseURL string, client bool, scenario string) publicplugin
 	label, prompt, description := "图片生成", "A small ceramic cup on a white table, soft natural light.", ""
 	var inputs []inlineInput
 	var fileDataPart map[string]any
+	var supportedModels []string
 	switch scenario {
 	case "edit":
 		label, prompt = "单图编辑", "Turn the cup blue and preserve the rest of the reference image."
@@ -145,18 +157,38 @@ func geminiDocExample(baseURL string, client bool, scenario string) publicplugin
 	case "multi":
 		label, prompt = "多图参考", "Combine the cup from the first image and the table from the second image into one photograph."
 		inputs = []inlineInput{{file: "reference-1.png", mime: "image/png"}, {file: "reference-2.png", mime: "image/png"}}
+		for _, m := range documentationModels {
+			if m.supportsMultiReference {
+				supportedModels = append(supportedModels, m.id)
+			}
+		}
 	case "pdf":
 		label, prompt = "PDF 文档生图", "Summarize the key architecture and metrics from this PDF into a clean visual infographic."
-		description = "准备本地 document.pdf，通过 inlineData（application/pdf）传入多模态上下文并生成信息图。"
+		description = "准备本地 document.pdf，通过 inlineData（application/pdf）传入多模态上下文并生成信息图（仅支持多模态文档输入的模型可用）。"
 		inputs = []inlineInput{{file: "document.pdf", mime: "application/pdf"}}
+		for _, m := range documentationModels {
+			if m.supportsMultimodalDocVideo {
+				supportedModels = append(supportedModels, m.id)
+			}
+		}
 	case "video":
 		label, prompt = "视频理解生图", "Create a cinematic storyboard poster capturing the key scene and lighting of this video clip."
-		description = "准备本地 clip.mp4，通过 inlineData（video/mp4）传入视频片段并生成海报或分镜插图。"
+		description = "准备本地 clip.mp4，通过 inlineData（video/mp4）传入视频片段并生成海报或分镜插图（仅支持视频理解输入的模型可用）。"
 		inputs = []inlineInput{{file: "clip.mp4", mime: "video/mp4"}}
+		for _, m := range documentationModels {
+			if m.supportsMultimodalDocVideo {
+				supportedModels = append(supportedModels, m.id)
+			}
+		}
 	case "video-uri":
 		label, prompt = "视频 URI · fileData", "Design an illustrated cover thumbnail summarizing the main action in this video."
-		description = "通过 fileData 直接引用已上传至 Google Files API、gs://、YouTube 或 HTTPS 地址的媒体文件，适合较大体积的视频或 PDF。"
+		description = "通过 fileData 直接引用已上传至 Google Files API、gs://、YouTube 或 HTTPS 地址的媒体文件，适合较大体积的视频或 PDF（仅支持多模态文件输入的模型可用）。"
 		fileDataPart = map[string]any{"fileData": map[string]any{"mimeType": "video/mp4", "fileUri": "https://generativelanguage.googleapis.com/v1beta/files/SAMPLE_VIDEO_FILE"}}
+		for _, m := range documentationModels {
+			if m.supportsMultimodalDocVideo {
+				supportedModels = append(supportedModels, m.id)
+			}
+		}
 	}
 	parts := []any{map[string]any{"text": prompt}}
 	var images []publicplugin.DocInlineImage
@@ -172,7 +204,7 @@ func geminiDocExample(baseURL string, client bool, scenario string) publicplugin
 		endpoint, key = baseURL+"/v1beta/models/image-pro:generateContent", "YOUR_CLIENT_KEY"
 	}
 	headers := map[string]string{"x-goog-api-key": key}
-	return publicplugin.DocExample{ID: scenario, Label: label, Description: description,
+	return publicplugin.DocExample{ID: scenario, Label: label, Description: description, Models: supportedModels,
 		Request: publicplugin.DocRequest{Endpoint: endpoint, Headers: headers, Body: publicplugin.DocBody{Kind: "json", Payload: map[string]any{
 			"contents":         []any{map[string]any{"role": "user", "parts": parts}},
 			"generationConfig": map[string]any{"responseModalities": []any{"TEXT", "IMAGE"}, "imageConfig": map[string]any{"aspectRatio": "1:1", "imageSize": "1K"}},

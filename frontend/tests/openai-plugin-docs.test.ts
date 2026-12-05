@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fixture from './fixtures/plugin-documentation.json'
-import { bindExample, controlError, defaultControls, readDocumentation, sizeError, substitute } from '../src/shared/domain/plugin-documentation'
+import { bindExample, controlError, defaultControls, examplesForModel, fieldsForModel, readDocumentation, sizeError, substitute } from '../src/shared/domain/plugin-documentation'
 import { buildExample } from '../src/features/plugins/example-languages'
 import type { DocModel } from '../src/shared/domain/plugin-documentation-types'
 
@@ -136,5 +136,14 @@ describe('OpenAI recipes rendered by the shared example generator', () => {
       expect(code).toContain('frame_count')
       expect(code).toContain('frame_duration_ms')
     }
+
+    const older25 = provider.models.find(model => model.id === 'gpt-image-2.5-sunburst')!
+    expect(examplesForModel(provider, modern).map(item => item.id)).toEqual(['generate', 'svg', 'gif', 'edit', 'multi', 'mask'])
+    expect(examplesForModel(provider, older25).map(item => item.id)).toEqual(['generate', 'edit', 'multi', 'mask'])
+    expect(older25.controls.find(c => c.id === 'format')!.options.map(o => o.value)).toEqual(['png', 'jpeg', 'webp'])
+    expect(fieldsForModel(provider.operations[0].fields, older25).some(f => f.name === 'frame_count / frame_duration_ms')).toBe(false)
+    expect(fieldsForModel(provider.operations[0].fields, modern).some(f => f.name === 'frame_count / frame_duration_ms')).toBe(true)
+    expect(() => bindExample(provider.examples.find(example => example.id === 'svg')!, older25)).toThrow()
+    expect(provider.guide_markdown).toContain('gpt-image-2.6-sunburst')
   })
 })

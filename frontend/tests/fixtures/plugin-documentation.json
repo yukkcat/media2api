@@ -675,6 +675,7 @@
         "generate_example": "generate",
         "summary": "图片生成、编辑、多模态文档/视频理解与多轮对话",
         "audience": "Media2API",
+        "guide_markdown": "## Gemini 生图模型官方能力对照\n\n根据 [Google Gemini API 官方模型目录](https://ai.google.dev/gemini-api/docs/models) 与 [原生图片生成文档](https://ai.google.dev/gemini-api/docs/image-generation)，不同 Nano Banana 系列模型支持的输入模态、输出分辨率、宽高比及参考图上限存在明确区分，并非所有模型都接受 PDF 或视频输入：\n\n| 模型代码 (Model ID) | 官方名称 | 支持输入模态 | 可选分辨率 (imageSize) | 宽高比范围 (aspectRatio) | 参考图与场景边界 |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| `gemini-nano-banana-2.1` | Nano Banana 2.1 | **Text / Image / PDF / Video** | `1K` / `2K` / `4K` | 14 种（含 `1:4` `4:1` `1:8` `8:1`） | 最多 14 张参考图；主力高性价比款，支持 PDF/视频生图与多轮精修 |\n| `gemini-3.1-flash-image` | Nano Banana 2 | **Text / Image / PDF / Video** | `512` / `1K` / `2K` / `4K` | 14 种（含 `1:4` `4:1` `1:8` `8:1`） | 最多 14 张（10 张对象 + 4 张角色）；支持 `0.5K` (`512`) 至 `4K` 及 PDF/视频输入 |\n| `gemini-3-pro-image` | Nano Banana Pro | **仅 Text / Image** | `1K` / `2K` / `4K` | 常规 10 种（`1:1` 至 `21:9`） | 最多 14 张（高保真建议 ≤5 张）；Thinking 深度推理排版，**不支持 PDF 与视频输入** |\n| `gemini-3.1-flash-lite-image` | Nano Banana 2 Lite | **Text / Image / PDF / Video** | 仅 `1K` | 常规 10 种（`1:1` 至 `21:9`） | 极速低成本单次生图与单图编辑；**官方不建议复杂多图参考与连续多轮编辑** |\n| `gemini-2.5-flash-image` | Nano Banana（旧版） | **仅 Text / Image** | 固定约 `1K`（省略 `imageSize`） | 常规 10 种（`1:1` 至 `21:9`） | 建议 ≤3 张参考图；**不支持 PDF 与视频输入**，亦不可传 `imageSize` |\n\n\u003e **选型与排错提示**：在「接口文档」或「调用示例」页签切换 **参考模型** 时，下方参数范围与可运行的示例场景会自动按上表联动过滤。若向上游 `gemini-3-pro-image` 或 `gemini-2.5-flash-image` 传入 `application/pdf` / `video/*`，Google 上游会直接拒绝并返回 `400 INVALID_ARGUMENT`。\n\n### 关键参数与多模态输入规范\n\n- **输出模态 (`responseModalities`)**：在 `generationConfig.responseModalities` 中传入 `[\"TEXT\", \"IMAGE\"]` 或 `[\"IMAGE\"]`；生成结果位于 `candidates[].content.parts[].inlineData`。\n- **分辨率书写规范 (`imageConfig.imageSize`)**：`1K`、`2K`、`4K` 中的字母 `K` **必须大写**；`0.5K` 档位在 `gemini-3.1-flash-image` 中固定传字符串 `\"512\"`（不带 `K`）。`gemini-2.5-flash-image` 必须省略该字段。\n- **PDF 与视频输入方式（仅限支持的模型）**：\n  1. **内联字节 (`inlineData`)**：适合中小体积的 PDF 文档或短视频片段，设置 `mimeType`（如 `application/pdf`、`video/mp4`）与无前缀 Base64 `data`。\n  2. **远程引用 (`fileData`)**：适合较大体积文件，设置 `mimeType` 与 `fileUri`（支持 Google Files API URI、`gs://`、YouTube 地址或可访问的 HTTPS 媒体链接）。\n- **多轮连续编辑 (`thoughtSignature`)**：使用 Thinking 模型（如 `gemini-3-pro-image`、`gemini-3.1-flash-image`）进行多轮对话改图时，需原样保留上一轮模型返回的 `thoughtSignature` 字段；平台已自动透传保留。\n- **旧版 Imagen 说明**：Google 官方 Gemini API 中的独立 `imagen-3.0-*` / `imagen-4.0-*` 接口已停用下线并合并迁移至上述 Nano Banana（`generateContent`）体系；如需对接独立 Vertex / Imagen 兼容渠道，可使用独立 `Google Imagen` 协议插件。\n",
         "overview": [
           {
             "name": "接口格式",
@@ -682,7 +683,7 @@
           },
           {
             "name": "已接入",
-            "value": "生图、编辑、PDF / 视频多模态输入；多轮与流式范围见详情"
+            "value": "生图、编辑、按模型支持 PDF / 视频多模态输入；多轮与流式范围见详情"
           },
           {
             "name": "用途",
@@ -690,15 +691,15 @@
           },
           {
             "name": "参考模型",
-            "value": "Gemini 3.1 Flash Image / Flash Lite Image、3 Pro Image、2.5 Flash Image"
+            "value": "Nano Banana 2.1、Gemini 3.1 Flash / Flash Lite Image、3 Pro Image、2.5 Flash Image"
           },
           {
             "name": "接口范围",
-            "value": "图片生成、编辑、PDF 与视频理解生图、多轮对话、流式输出"
+            "value": "图片生成、参考图编辑、PDF 与视频理解生图（特定模型）、多轮对话、流式输出"
           },
           {
             "name": "文档核对",
-            "value": "2026-12-05"
+            "value": "2026-12-06"
           }
         ],
         "models": [
@@ -706,9 +707,11 @@
             "id": "gemini-3.1-flash-image",
             "label": "gemini-3.1-flash-image",
             "facts": {
+              "edit_scope": "支持单图/多图参考编辑、结合 PDF 文档或视频片段生成信息图/分镜插图，以及保留思考签名的连续多轮编辑。",
+              "inputs": "支持文本、PNG / JPEG / GIF / WebP 参考图，以及 application/pdf 文档和 video/*（MP4、WebM、MOV 等）多模态输入；inlineData 使用 mimeType 与原始 Base64 data，fileData 使用 mimeType 与 fileUri（支持 Google Files URI、gs://、YouTube 链接或 HTTPS 媒体地址）。",
               "name": "Nano Banana 2",
               "ratios": "1:1、1:4、1:8、2:3、3:2、3:4、4:1、4:3、4:5、5:4、8:1、9:16、16:9、21:9",
-              "references": "最多 14 张参考图（官方区分最多 10 张对象参考与 4 张角色参考），并支持 PDF 文档与视频多模态上下文输入。",
+              "references": "最多 14 张参考图（官方区分最多 10 张对象参考与 4 张角色参考），并原生支持 PDF 文档与视频上下文输入。",
               "sizes": "512、1K、2K、4K；K 必须大写，512 不带 K。"
             },
             "controls": [
@@ -910,12 +913,205 @@
             ]
           },
           {
+            "id": "gemini-nano-banana-2.1",
+            "label": "gemini-nano-banana-2.1",
+            "facts": {
+              "edit_scope": "支持单图/多图参考编辑、结合 PDF 文档或视频片段生成信息图/封面分镜，以及高一致性连续多轮对话编辑。",
+              "inputs": "支持文本、PNG / JPEG / GIF / WebP 参考图，以及 application/pdf 文档和 video/*（MP4、WebM、MOV 等）多模态输入；支持 inlineData（Base64）与 fileData（URI）两种传入方式。",
+              "name": "Nano Banana 2.1",
+              "ratios": "1:1、1:4、1:8、2:3、3:2、3:4、4:1、4:3、4:5、5:4、8:1、9:16、16:9、21:9",
+              "references": "最多 14 张参考图，支持 PDF 文档与视频上下文输入，进一步强化视觉质量、文字渲染、多轮角色一致性与 Google 搜索接地。",
+              "sizes": "1K、2K、4K；K 必须大写，512 不带 K。"
+            },
+            "controls": [
+              {
+                "id": "ratio",
+                "label": "宽高比",
+                "default": "default",
+                "options": [
+                  {
+                    "value": "default",
+                    "label": "使用上游默认"
+                  },
+                  {
+                    "value": "1:1",
+                    "label": "1:1"
+                  },
+                  {
+                    "value": "1:4",
+                    "label": "1:4"
+                  },
+                  {
+                    "value": "1:8",
+                    "label": "1:8"
+                  },
+                  {
+                    "value": "2:3",
+                    "label": "2:3"
+                  },
+                  {
+                    "value": "3:2",
+                    "label": "3:2"
+                  },
+                  {
+                    "value": "3:4",
+                    "label": "3:4"
+                  },
+                  {
+                    "value": "4:1",
+                    "label": "4:1"
+                  },
+                  {
+                    "value": "4:3",
+                    "label": "4:3"
+                  },
+                  {
+                    "value": "4:5",
+                    "label": "4:5"
+                  },
+                  {
+                    "value": "5:4",
+                    "label": "5:4"
+                  },
+                  {
+                    "value": "8:1",
+                    "label": "8:1"
+                  },
+                  {
+                    "value": "9:16",
+                    "label": "9:16"
+                  },
+                  {
+                    "value": "16:9",
+                    "label": "16:9"
+                  },
+                  {
+                    "value": "21:9",
+                    "label": "21:9"
+                  }
+                ]
+              },
+              {
+                "id": "size",
+                "label": "输出分辨率",
+                "default": "default",
+                "options": [
+                  {
+                    "value": "default",
+                    "label": "使用上游默认"
+                  },
+                  {
+                    "value": "1K",
+                    "label": "1K"
+                  },
+                  {
+                    "value": "2K",
+                    "label": "2K"
+                  },
+                  {
+                    "value": "4K",
+                    "label": "4K"
+                  }
+                ],
+                "depends_on": "ratio",
+                "option_labels": {
+                  "16:9": {
+                    "1K": "1K · 1376 × 768",
+                    "2K": "2K · 2752 × 1536",
+                    "4K": "4K · 5504 × 3072",
+                    "default": "使用上游默认"
+                  },
+                  "1:1": {
+                    "1K": "1K · 1024 × 1024",
+                    "2K": "2K · 2048 × 2048",
+                    "4K": "4K · 4096 × 4096",
+                    "default": "使用上游默认"
+                  },
+                  "1:4": {
+                    "1K": "1K · 512 × 2048",
+                    "2K": "2K · 1024 × 4096",
+                    "4K": "4K · 2048 × 8192",
+                    "default": "使用上游默认"
+                  },
+                  "1:8": {
+                    "1K": "1K · 384 × 3072",
+                    "2K": "2K · 768 × 6144",
+                    "4K": "4K · 1536 × 12288",
+                    "default": "使用上游默认"
+                  },
+                  "21:9": {
+                    "1K": "1K · 1584 × 672",
+                    "2K": "2K · 3168 × 1344",
+                    "4K": "4K · 6336 × 2688",
+                    "default": "使用上游默认"
+                  },
+                  "2:3": {
+                    "1K": "1K · 848 × 1264",
+                    "2K": "2K · 1696 × 2528",
+                    "4K": "4K · 3392 × 5056",
+                    "default": "使用上游默认"
+                  },
+                  "3:2": {
+                    "1K": "1K · 1264 × 848",
+                    "2K": "2K · 2528 × 1696",
+                    "4K": "4K · 5056 × 3392",
+                    "default": "使用上游默认"
+                  },
+                  "3:4": {
+                    "1K": "1K · 896 × 1200",
+                    "2K": "2K · 1792 × 2400",
+                    "4K": "4K · 3584 × 4800",
+                    "default": "使用上游默认"
+                  },
+                  "4:1": {
+                    "1K": "1K · 2048 × 512",
+                    "2K": "2K · 4096 × 1024",
+                    "4K": "4K · 8192 × 2048",
+                    "default": "使用上游默认"
+                  },
+                  "4:3": {
+                    "1K": "1K · 1200 × 896",
+                    "2K": "2K · 2400 × 1792",
+                    "4K": "4K · 4800 × 3584",
+                    "default": "使用上游默认"
+                  },
+                  "4:5": {
+                    "1K": "1K · 928 × 1152",
+                    "2K": "2K · 1856 × 2304",
+                    "4K": "4K · 3712 × 4608",
+                    "default": "使用上游默认"
+                  },
+                  "5:4": {
+                    "1K": "1K · 1152 × 928",
+                    "2K": "2K · 2304 × 1856",
+                    "4K": "4K · 4608 × 3712",
+                    "default": "使用上游默认"
+                  },
+                  "8:1": {
+                    "1K": "1K · 3072 × 384",
+                    "2K": "2K · 6144 × 768",
+                    "4K": "4K · 12288 × 1536",
+                    "default": "使用上游默认"
+                  },
+                  "9:16": {
+                    "1K": "1K · 768 × 1376",
+                    "2K": "2K · 1536 × 2752",
+                    "4K": "4K · 3072 × 5504",
+                    "default": "使用上游默认"
+                  }
+                }
+              }
+            ]
+          },
+          {
             "id": "gemini-3-pro-image",
             "label": "gemini-3-pro-image",
             "facts": {
+              "edit_scope": "面向专业视觉设计、复杂推理构图与高精度文字排版；支持单图/多图参考编辑与保留思考签名的连续多轮编辑（不支持 PDF / 视频理解生图）。",
+              "inputs": "仅支持文本与 PNG / JPEG / GIF / WebP 参考图输入（官方不支持 application/pdf 文档与 video/* 视频输入）；inlineData 使用 mimeType 与原始 Base64 data，fileData 仅用于引用图片资源。",
               "name": "Nano Banana Pro",
               "ratios": "1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9",
-              "references": "最多 14 张参考图，并支持 PDF 文档与视频多模态上下文输入；高保真对象、人物和风格参考另有各自限制，见官方文档。",
+              "references": "最多 14 张参考图（高保真对象与人物参考建议不超过 5 张）；不支持 PDF 与视频输入。",
               "sizes": "1K、2K、4K；K 必须大写，512 不带 K。"
             },
             "controls": [
@@ -1062,9 +1258,11 @@
             "id": "gemini-3.1-flash-lite-image",
             "label": "gemini-3.1-flash-lite-image",
             "facts": {
+              "edit_scope": "适合单图局部修改或结合单个 PDF / 视频上下文快速生成配图；多图组合与连续多轮精修请改用 gemini-nano-banana-2.1 或 gemini-3.1-flash-image。",
+              "inputs": "支持文本、PNG / JPEG / GIF / WebP 单张参考图，以及 application/pdf 文档和 video/*（MP4、WebM、MOV 等）多模态输入。",
               "name": "Nano Banana 2 Lite",
               "ratios": "1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9",
-              "references": "官方不推荐复杂的多参考图或连续多轮编辑。",
+              "references": "面向高吞吐低延迟单次生图与轻量单图编辑；官方不建议复杂多图参考或连续多轮编辑。",
               "sizes": "1K；K 必须大写，512 不带 K。"
             },
             "controls": [
@@ -1186,9 +1384,11 @@
             "id": "gemini-2.5-flash-image",
             "label": "gemini-2.5-flash-image",
             "facts": {
-              "name": "Nano Banana",
+              "edit_scope": "支持基础单图编辑与少量（建议不超过 3 张）参考图合成（不支持 PDF / 视频理解生图，官方建议新项目迁移至新世代模型）。",
+              "inputs": "仅支持文本与 PNG / JPEG / GIF / WebP 参考图输入（官方不支持 application/pdf 文档与 video/* 视频输入）。",
+              "name": "Nano Banana（旧世代）",
               "ratios": "1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9",
-              "references": "官方建议最多 3 张输入图以获得较好效果；不是统一的 14 张保证。",
+              "references": "官方建议最多 3 张输入参考图以获得稳定效果；不支持 PDF 与视频输入。",
               "sizes": "约 1K，具体像素随宽高比变化；省略 imageSize。"
             },
             "controls": [
@@ -1365,11 +1565,11 @@
               },
               {
                 "name": "inlineData / fileData",
-                "value": "支持 PNG / JPEG / GIF / WebP 参考图，以及 application/pdf 文档和 video/*（MP4、WebM、MOV 等）多模态输入；inlineData 使用 mimeType 与原始 Base64 data，fileData 使用 mimeType 与 fileUri（支持 Google Files URI、gs://、YouTube 链接或 HTTPS 媒体地址）。{{references}}"
+                "value": "{{inputs}} {{references}}"
               },
               {
                 "name": "编辑与多模态范围",
-                "value": "支持单图/多图参考编辑、结合 PDF 文档或视频片段生成信息图/分镜插图，以及保留思考签名的连续多轮编辑。"
+                "value": "{{edit_scope}}"
               },
               {
                 "name": "responseModalities",
@@ -1623,6 +1823,12 @@
           {
             "id": "multi",
             "label": "多图参考",
+            "models": [
+              "gemini-3.1-flash-image",
+              "gemini-nano-banana-2.1",
+              "gemini-3-pro-image",
+              "gemini-2.5-flash-image"
+            ],
             "request": {
               "endpoint": "https://your-media2api.example.com/v1beta/models/image-pro:generateContent",
               "headers": {
@@ -1755,7 +1961,12 @@
           {
             "id": "pdf",
             "label": "PDF 文档生图",
-            "description": "准备本地 document.pdf，通过 inlineData（application/pdf）传入多模态上下文并生成信息图。",
+            "description": "准备本地 document.pdf，通过 inlineData（application/pdf）传入多模态上下文并生成信息图（仅支持多模态文档输入的模型可用）。",
+            "models": [
+              "gemini-3.1-flash-image",
+              "gemini-nano-banana-2.1",
+              "gemini-3.1-flash-lite-image"
+            ],
             "request": {
               "endpoint": "https://your-media2api.example.com/v1beta/models/image-pro:generateContent",
               "headers": {
@@ -1871,7 +2082,12 @@
           {
             "id": "video",
             "label": "视频理解生图",
-            "description": "准备本地 clip.mp4，通过 inlineData（video/mp4）传入视频片段并生成海报或分镜插图。",
+            "description": "准备本地 clip.mp4，通过 inlineData（video/mp4）传入视频片段并生成海报或分镜插图（仅支持视频理解输入的模型可用）。",
+            "models": [
+              "gemini-3.1-flash-image",
+              "gemini-nano-banana-2.1",
+              "gemini-3.1-flash-lite-image"
+            ],
             "request": {
               "endpoint": "https://your-media2api.example.com/v1beta/models/image-pro:generateContent",
               "headers": {
@@ -1987,7 +2203,12 @@
           {
             "id": "video-uri",
             "label": "视频 URI · fileData",
-            "description": "通过 fileData 直接引用已上传至 Google Files API、gs://、YouTube 或 HTTPS 地址的媒体文件，适合较大体积的视频或 PDF。",
+            "description": "通过 fileData 直接引用已上传至 Google Files API、gs://、YouTube 或 HTTPS 地址的媒体文件，适合较大体积的视频或 PDF（仅支持多模态文件输入的模型可用）。",
+            "models": [
+              "gemini-3.1-flash-image",
+              "gemini-nano-banana-2.1",
+              "gemini-3.1-flash-lite-image"
+            ],
             "request": {
               "endpoint": "https://your-media2api.example.com/v1beta/models/image-pro:generateContent",
               "headers": {
@@ -4243,6 +4464,7 @@
         "generate_example": "generate",
         "summary": "图片生成、编辑、变体与流式输出",
         "audience": "Media2API",
+        "guide_markdown": "## OpenAI GPT Image 模型官方能力对照\n\n根据 [OpenAI Images 官方生成文档](https://developers.openai.com/api/reference/resources/images/methods/generate) 与 [模型参数指南](https://developers.openai.com/api/docs/guides/image-prompting#model-parameters)，不同代际的 GPT Image 模型在输出编码格式（特别是 `svg` 与 `gif`）、质量档位和尺寸规则上存在明确差异：\n\n| 模型 ID | 支持输出格式 (生成) | 支持输出格式 (编辑) | 可选质量档位 (quality) | 尺寸与像素规则 | 透明背景与编辑说明 |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| `gpt-image-2.6-sunburst` | `png` `jpeg` `webp` **`svg`** **`gif`** | `png` `jpeg` `webp` | `auto` `low` `medium` `high` `xhigh` `max` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 透明背景预览；支持 SVG 矢量（`n=1`）与 GIF 动图（2–16 帧） |\n| `gpt-image-2.6-flare` | `png` `jpeg` `webp` **`svg`** **`gif`** | `png` `jpeg` `webp` | `auto` `low` `medium` `high` `xhigh` `max` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 透明背景预览；支持 SVG 矢量（`n=1`）与 GIF 动图（2–16 帧） |\n| `gpt-image-2.5-sunburst` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` `low` `medium` `high` `xhigh` `max` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 正式支持透明背景；**不支持 `svg` 与 `gif`** |\n| `gpt-image-2.5-flare` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` `low` `medium` `high` `xhigh` `max` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 正式支持透明背景；**不支持 `svg` 与 `gif`** |\n| `gpt-image-2` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` `low` `medium` `high` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 透明背景预览；最高 `high` 质量，**不支持 `svg` 与 `gif`** |\n| `gpt-image-1.5` / `1` / `1-mini` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` `low` `medium` `high` | 固定 `1024x1024` / `1536x1024` / `1024x1536` | 旧世代固定尺寸；编辑接口支持 `input_fidelity` (`low` / `high`) |\n\n\u003e **联动提示**：在「接口文档」与「调用示例」页签切换 **参考模型** 时，仅 `gpt-image-2.6-sunburst` 与 `gpt-image-2.6-flare` 会显示 **SVG 矢量生图**、**GIF 动图生成** 场景以及动图帧数控件；切换到 `2.5` 或 `2` 系列模型时会自动隐藏不支持的格式与示例。\n\n### 专属格式与接口约束\n\n- **SVG 矢量输出 (`output_format: \"svg\"`)**：仅 `gpt-image-2.6-*` 的 `/v1/images/generations` 接口支持；必须满足 `n=1` 且不可开启 `stream=true`、`partial_images` 或 `output_compression`。\n- **GIF 动图输出 (`output_format: \"gif\"`)**：仅 `gpt-image-2.6-*` 支持；可通过 `frame_count`（`2–16`，默认 `9`）与 `frame_duration_ms`（`20–2000` ms，默认 `200`）控制动画节奏，不支持流式输出、蒙版或自定义压缩比。\n- **图片编辑与变体**：`/v1/images/edits` 最多传入 16 张参考图与可选同尺寸 PNG `mask`，编辑输出仅支持位图编码（`png`、`jpeg`、`webp`）；GPT Image 全系列均不支持 `/v1/images/variations` 变体接口。\n",
         "overview": [
           {
             "name": "接口格式",
@@ -4250,7 +4472,7 @@
           },
           {
             "name": "已接入",
-            "value": "生图（含 SVG 矢量与 GIF 动图）、编辑、变体；流式范围见详情"
+            "value": "生图（2.6 支持 SVG 矢量与 GIF 动图）、编辑、变体；流式范围见详情"
           },
           {
             "name": "用途",
@@ -4262,11 +4484,11 @@
           },
           {
             "name": "接口范围",
-            "value": "图片生成、SVG 矢量与 GIF 动图生成、编辑、变体、流式输出"
+            "value": "图片生成、SVG 矢量与 GIF 动图生成（2.6 专属）、编辑、变体、流式输出"
           },
           {
             "name": "文档核对",
-            "value": "2026-12-05"
+            "value": "2026-12-06"
           },
           {
             "name": "参数支持",
@@ -4280,6 +4502,7 @@
             "facts": {
               "background_note": "此模型的透明背景能力处于预览阶段。",
               "model_ids": "gpt-image-2.6-sunburst",
+              "output_formats_doc": "png、jpeg、webp、svg、gif；其中 svg（仅支持 n=1 且不支持流式输出）与 gif 仅在图片生成接口可用。",
               "qualities": "auto、low、medium、high、xhigh、max",
               "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
               "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
@@ -4567,6 +4790,7 @@
             "facts": {
               "background_note": "此模型的透明背景能力处于预览阶段。",
               "model_ids": "gpt-image-2.6-flare",
+              "output_formats_doc": "png、jpeg、webp、svg、gif；其中 svg（仅支持 n=1 且不支持流式输出）与 gif 仅在图片生成接口可用。",
               "qualities": "auto、low、medium、high、xhigh、max",
               "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
               "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
@@ -4854,6 +5078,7 @@
             "facts": {
               "background_note": "",
               "model_ids": "gpt-image-2.5-sunburst、gpt-image-2.5-sunburst-2026-09-08",
+              "output_formats_doc": "png、jpeg、webp（此模型不支持 svg 矢量与 gif 动图输出）",
               "qualities": "auto、low、medium、high、xhigh、max",
               "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
               "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
@@ -4975,14 +5200,6 @@
                   {
                     "value": "webp",
                     "label": "webp"
-                  },
-                  {
-                    "value": "svg",
-                    "label": "svg · 矢量图"
-                  },
-                  {
-                    "value": "gif",
-                    "label": "gif · 动图"
                   }
                 ]
               },
@@ -5004,134 +5221,6 @@
                     "label": "webp"
                   }
                 ]
-              },
-              {
-                "id": "frame_count",
-                "label": "动图帧数",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "仅 output_format=gif 生图可用（2–16 帧，上游默认 9 帧）。"
-              },
-              {
-                "id": "frame_duration_ms",
-                "label": "单帧时长",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "仅 output_format=gif 生图可用（20–2000 ms，上游默认 200 ms）。"
-              },
-              {
-                "id": "gif_frame_count",
-                "label": "动图帧数",
-                "default": "9",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "2–16 帧，选择默认时省略字段并由上游采用默认 9 帧。"
-              },
-              {
-                "id": "gif_frame_duration_ms",
-                "label": "单帧时长",
-                "default": "200",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "20–2000 ms，选择默认时省略字段并由上游采用默认 200 ms。"
               }
             ]
           },
@@ -5141,6 +5230,7 @@
             "facts": {
               "background_note": "",
               "model_ids": "gpt-image-2.5-flare、gpt-image-2.5-flare-2026-09-08",
+              "output_formats_doc": "png、jpeg、webp（此模型不支持 svg 矢量与 gif 动图输出）",
               "qualities": "auto、low、medium、high、xhigh、max",
               "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
               "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
@@ -5262,14 +5352,6 @@
                   {
                     "value": "webp",
                     "label": "webp"
-                  },
-                  {
-                    "value": "svg",
-                    "label": "svg · 矢量图"
-                  },
-                  {
-                    "value": "gif",
-                    "label": "gif · 动图"
                   }
                 ]
               },
@@ -5291,134 +5373,6 @@
                     "label": "webp"
                   }
                 ]
-              },
-              {
-                "id": "frame_count",
-                "label": "动图帧数",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "仅 output_format=gif 生图可用（2–16 帧，上游默认 9 帧）。"
-              },
-              {
-                "id": "frame_duration_ms",
-                "label": "单帧时长",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "仅 output_format=gif 生图可用（20–2000 ms，上游默认 200 ms）。"
-              },
-              {
-                "id": "gif_frame_count",
-                "label": "动图帧数",
-                "default": "9",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "2–16 帧，选择默认时省略字段并由上游采用默认 9 帧。"
-              },
-              {
-                "id": "gif_frame_duration_ms",
-                "label": "单帧时长",
-                "default": "200",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "20–2000 ms，选择默认时省略字段并由上游采用默认 200 ms。"
               }
             ]
           },
@@ -5428,6 +5382,7 @@
             "facts": {
               "background_note": "此模型的透明背景能力处于预览阶段。",
               "model_ids": "gpt-image-2、gpt-image-2-2026-04-21",
+              "output_formats_doc": "png、jpeg、webp（此模型不支持 svg 矢量与 gif 动图输出）",
               "qualities": "auto、low、medium、high",
               "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
               "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
@@ -5541,14 +5496,6 @@
                   {
                     "value": "webp",
                     "label": "webp"
-                  },
-                  {
-                    "value": "svg",
-                    "label": "svg · 矢量图"
-                  },
-                  {
-                    "value": "gif",
-                    "label": "gif · 动图"
                   }
                 ]
               },
@@ -5570,134 +5517,6 @@
                     "label": "webp"
                   }
                 ]
-              },
-              {
-                "id": "frame_count",
-                "label": "动图帧数",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "仅 output_format=gif 生图可用（2–16 帧，上游默认 9 帧）。"
-              },
-              {
-                "id": "frame_duration_ms",
-                "label": "单帧时长",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "仅 output_format=gif 生图可用（20–2000 ms，上游默认 200 ms）。"
-              },
-              {
-                "id": "gif_frame_count",
-                "label": "动图帧数",
-                "default": "9",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "2–16 帧，选择默认时省略字段并由上游采用默认 9 帧。"
-              },
-              {
-                "id": "gif_frame_duration_ms",
-                "label": "单帧时长",
-                "default": "200",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "20–2000 ms，选择默认时省略字段并由上游采用默认 200 ms。"
               }
             ]
           }
@@ -5717,7 +5536,7 @@
               },
               {
                 "name": "n",
-                "value": "1–10 张（output_format=svg 时固定为 1 张）"
+                "value": "1–10 张（gpt-image-2.6 使用 output_format=svg 时固定为 1 张）"
               },
               {
                 "name": "size",
@@ -5729,11 +5548,15 @@
               },
               {
                 "name": "output_format",
-                "value": "png、jpeg、webp、svg、gif；其中 svg（仅支持 n=1 且不支持流式输出）与 gif 仅在图片生成接口可用。"
+                "value": "{{output_formats_doc}}"
               },
               {
                 "name": "frame_count / frame_duration_ms",
-                "value": "仅 output_format=gif 可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。"
+                "value": "仅 gpt-image-2.6 系列在 output_format=gif 时可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。",
+                "models": [
+                  "gpt-image-2.6-sunburst",
+                  "gpt-image-2.6-flare"
+                ]
               },
               {
                 "name": "background",
@@ -5793,7 +5616,7 @@
               },
               {
                 "name": "n",
-                "value": "1–10 张（output_format=svg 时固定为 1 张）"
+                "value": "1–10 张（gpt-image-2.6 使用 output_format=svg 时固定为 1 张）"
               },
               {
                 "name": "size",
@@ -5889,6 +5712,7 @@
               },
               {
                 "source": "frame_count",
+                "optional": true,
                 "target": "body",
                 "path": [
                   "frame_count"
@@ -5899,6 +5723,7 @@
               },
               {
                 "source": "frame_duration_ms",
+                "optional": true,
                 "target": "body",
                 "path": [
                   "frame_duration_ms"
@@ -5966,7 +5791,11 @@
           {
             "id": "svg",
             "label": "SVG 矢量生图",
-            "description": "生成可无损缩放的 SVG 矢量图形（仅支持单张 n=1 与非流式调用）。",
+            "description": "生成可无损缩放的 SVG 矢量图形（仅 gpt-image-2.6 系列支持，固定单张 n=1 且不支持流式调用）。",
+            "models": [
+              "gpt-image-2.6-sunburst",
+              "gpt-image-2.6-flare"
+            ],
             "request": {
               "endpoint": "https://your-media2api.example.com/v1/images/generations",
               "headers": {
@@ -6045,7 +5874,11 @@
           {
             "id": "gif",
             "label": "GIF 动图生成",
-            "description": "生成多帧 GIF 动图，可通过 frame_count 与 frame_duration_ms 控制帧数和帧间隔。",
+            "description": "生成多帧 GIF 动图（仅 gpt-image-2.6 系列支持），可通过 frame_count 与 frame_duration_ms 控制帧数和帧间隔。",
+            "models": [
+              "gpt-image-2.6-sunburst",
+              "gpt-image-2.6-flare"
+            ],
             "request": {
               "endpoint": "https://your-media2api.example.com/v1/images/generations",
               "headers": {
@@ -6506,6 +6339,7 @@
         "generate_example": "generate",
         "summary": "GPT Image / OpenAI Images 兼容协议的扩展版：保留官方请求形状，并增加比例、分辨率、参考图和交付策略字段。",
         "audience": "GPT Image · 平台扩展",
+        "guide_markdown": "## M2A OpenAI 扩展协议与参考模型说明\n\nM2A OpenAI Images 在完整保留 [OpenAI Images 官方格式](https://developers.openai.com/api/reference/resources/images/methods/generate) 的基础上，提供统一跨协议扩展字段（比例 `aspect_ratio`、分辨率档位 `image_size`、JSON URL/Base64 参考图、托管链接 `response_format: \"url\"` 与异步任务查询/取消）。当路由到不同 GPT Image 上游模型时，官方编码与参数支持范围如下：\n\n| 参考模型 ID | 生成编码格式 (output_format) | 编辑编码格式 | 质量档位 | 专属能力与上游边界 |\n| :--- | :--- | :--- | :--- | :--- |\n| `gpt-image-2.6-sunburst` / `2.6-flare` | `png` `jpeg` `webp` **`svg`** **`gif`** | `png` `jpeg` `webp` | `auto` 至 `max` | 支持 SVG 矢量图（`n=1`）与 GIF 动图（`frame_count` / `frame_duration_ms`） |\n| `gpt-image-2.5-sunburst` / `2.5-flare` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` 至 `max` | 正式支持透明背景；**不支持 `svg` 与 `gif`** |\n| `gpt-image-2` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` 至 `high` | 最高 `high` 质量；**不支持 `svg` 与 `gif`** |\n\n\u003e **跨协议路由提示**：若将公开模型路由到 Gemini 或国产上游，平台会自动将 `aspect_ratio`、`image_size`、`negative_prompt` 和参考图转换为目标上游所需格式，目标协议无法表达的可选字段会自动安全省略。\n",
         "overview": [
           {
             "name": "接口格式",
@@ -6558,6 +6392,7 @@
             "label": "gpt-image-2.6-sunburst",
             "facts": {
               "conversion": "统一中间态转换；不可表达的可选字段省略。",
+              "output_formats_doc": "请求图片编码：png、jpeg、webp、svg 或 gif（svg 与 gif 仅图片生成可用，svg 需 n=1）；平台是否转换由系统或渠道的图片处理策略决定。",
               "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
             },
             "controls": [
@@ -6870,6 +6705,7 @@
             "label": "gpt-image-2.6-flare",
             "facts": {
               "conversion": "统一中间态转换；不可表达的可选字段省略。",
+              "output_formats_doc": "请求图片编码：png、jpeg、webp、svg 或 gif（svg 与 gif 仅图片生成可用，svg 需 n=1）；平台是否转换由系统或渠道的图片处理策略决定。",
               "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
             },
             "controls": [
@@ -7182,6 +7018,7 @@
             "label": "gpt-image-2.5-sunburst",
             "facts": {
               "conversion": "统一中间态转换；不可表达的可选字段省略。",
+              "output_formats_doc": "请求图片编码：png、jpeg、webp（当前参考模型不支持 svg 与 gif）；平台是否转换由系统或渠道的图片处理策略决定。",
               "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
             },
             "controls": [
@@ -7298,17 +7135,9 @@
                   {
                     "value": "webp",
                     "label": "WebP"
-                  },
-                  {
-                    "value": "svg",
-                    "label": "SVG · 矢量图"
-                  },
-                  {
-                    "value": "gif",
-                    "label": "GIF · 动图"
                   }
                 ],
-                "help": "表示目标图片编码，不决定返回 URL 还是 Base64；不指定时交给上游决定。svg 与 gif 仅支持图片生成，目标上游不支持时会省略或按上游能力报错。"
+                "help": "表示目标图片编码，不决定返回 URL 还是 Base64；当前参考模型支持 PNG、JPEG 或 WebP。"
               },
               {
                 "id": "edit_output_format",
@@ -7333,134 +7162,6 @@
                   }
                 ],
                 "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
-              },
-              {
-                "id": "frame_count",
-                "label": "动图帧数",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "仅 output_format=gif 图片生成可用（2–16 帧）。"
-              },
-              {
-                "id": "frame_duration_ms",
-                "label": "单帧时长",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "仅 output_format=gif 图片生成可用（20–2000 ms）。"
-              },
-              {
-                "id": "gif_frame_count",
-                "label": "动图帧数",
-                "default": "9",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "2–16 帧；选择默认时省略此字段。"
-              },
-              {
-                "id": "gif_frame_duration_ms",
-                "label": "单帧时长",
-                "default": "200",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "20–2000 ms；选择默认时省略此字段。"
               },
               {
                 "id": "background",
@@ -7494,6 +7195,7 @@
             "label": "gpt-image-2.5-flare",
             "facts": {
               "conversion": "统一中间态转换；不可表达的可选字段省略。",
+              "output_formats_doc": "请求图片编码：png、jpeg、webp（当前参考模型不支持 svg 与 gif）；平台是否转换由系统或渠道的图片处理策略决定。",
               "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
             },
             "controls": [
@@ -7610,17 +7312,9 @@
                   {
                     "value": "webp",
                     "label": "WebP"
-                  },
-                  {
-                    "value": "svg",
-                    "label": "SVG · 矢量图"
-                  },
-                  {
-                    "value": "gif",
-                    "label": "GIF · 动图"
                   }
                 ],
-                "help": "表示目标图片编码，不决定返回 URL 还是 Base64；不指定时交给上游决定。svg 与 gif 仅支持图片生成，目标上游不支持时会省略或按上游能力报错。"
+                "help": "表示目标图片编码，不决定返回 URL 还是 Base64；当前参考模型支持 PNG、JPEG 或 WebP。"
               },
               {
                 "id": "edit_output_format",
@@ -7645,134 +7339,6 @@
                   }
                 ],
                 "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
-              },
-              {
-                "id": "frame_count",
-                "label": "动图帧数",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "仅 output_format=gif 图片生成可用（2–16 帧）。"
-              },
-              {
-                "id": "frame_duration_ms",
-                "label": "单帧时长",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "仅 output_format=gif 图片生成可用（20–2000 ms）。"
-              },
-              {
-                "id": "gif_frame_count",
-                "label": "动图帧数",
-                "default": "9",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "2–16 帧；选择默认时省略此字段。"
-              },
-              {
-                "id": "gif_frame_duration_ms",
-                "label": "单帧时长",
-                "default": "200",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "20–2000 ms；选择默认时省略此字段。"
               },
               {
                 "id": "background",
@@ -7806,6 +7372,7 @@
             "label": "gpt-image-2",
             "facts": {
               "conversion": "统一中间态转换；不可表达的可选字段省略。",
+              "output_formats_doc": "请求图片编码：png、jpeg、webp（当前参考模型不支持 svg 与 gif）；平台是否转换由系统或渠道的图片处理策略决定。",
               "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
             },
             "controls": [
@@ -7922,17 +7489,9 @@
                   {
                     "value": "webp",
                     "label": "WebP"
-                  },
-                  {
-                    "value": "svg",
-                    "label": "SVG · 矢量图"
-                  },
-                  {
-                    "value": "gif",
-                    "label": "GIF · 动图"
                   }
                 ],
-                "help": "表示目标图片编码，不决定返回 URL 还是 Base64；不指定时交给上游决定。svg 与 gif 仅支持图片生成，目标上游不支持时会省略或按上游能力报错。"
+                "help": "表示目标图片编码，不决定返回 URL 还是 Base64；当前参考模型支持 PNG、JPEG 或 WebP。"
               },
               {
                 "id": "edit_output_format",
@@ -7957,134 +7516,6 @@
                   }
                 ],
                 "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
-              },
-              {
-                "id": "frame_count",
-                "label": "动图帧数",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "仅 output_format=gif 图片生成可用（2–16 帧）。"
-              },
-              {
-                "id": "frame_duration_ms",
-                "label": "单帧时长",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "仅 output_format=gif 图片生成可用（20–2000 ms）。"
-              },
-              {
-                "id": "gif_frame_count",
-                "label": "动图帧数",
-                "default": "9",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "2–16 帧；选择默认时省略此字段。"
-              },
-              {
-                "id": "gif_frame_duration_ms",
-                "label": "单帧时长",
-                "default": "200",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "20–2000 ms；选择默认时省略此字段。"
               },
               {
                 "id": "background",
@@ -8157,11 +7588,15 @@
               },
               {
                 "name": "output_format",
-                "value": "请求图片编码：png、jpeg、webp、svg 或 gif（svg 与 gif 仅图片生成可用，svg 需 n=1）；平台是否转换由系统或渠道的图片处理策略决定。"
+                "value": "{{output_formats_doc}}"
               },
               {
                 "name": "frame_count / frame_duration_ms",
-                "value": "仅 output_format=gif 生图可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。"
+                "value": "仅 gpt-image-2.6 系列在 output_format=gif 生图时可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。",
+                "models": [
+                  "gpt-image-2.6-sunburst",
+                  "gpt-image-2.6-flare"
+                ]
               },
               {
                 "name": "output_compression",
@@ -8354,6 +7789,7 @@
               },
               {
                 "source": "frame_count",
+                "optional": true,
                 "target": "body",
                 "path": [
                   "frame_count"
@@ -8364,6 +7800,7 @@
               },
               {
                 "source": "frame_duration_ms",
+                "optional": true,
                 "target": "body",
                 "path": [
                   "frame_duration_ms"
@@ -8483,6 +7920,7 @@
               },
               {
                 "source": "frame_count",
+                "optional": true,
                 "target": "body",
                 "path": [
                   "frame_count"
@@ -8493,6 +7931,7 @@
               },
               {
                 "source": "frame_duration_ms",
+                "optional": true,
                 "target": "body",
                 "path": [
                   "frame_duration_ms"
@@ -8516,6 +7955,10 @@
           {
             "id": "generate-svg",
             "label": "生成 · SVG 矢量图",
+            "models": [
+              "gpt-image-2.6-sunburst",
+              "gpt-image-2.6-flare"
+            ],
             "request": {
               "endpoint": "https://your-media2api.example.com/v1/images/generations",
               "headers": {
@@ -8601,6 +8044,10 @@
           {
             "id": "generate-gif",
             "label": "生成 · GIF 动图",
+            "models": [
+              "gpt-image-2.6-sunburst",
+              "gpt-image-2.6-flare"
+            ],
             "request": {
               "endpoint": "https://your-media2api.example.com/v1/images/generations",
               "headers": {
@@ -14081,6 +13528,7 @@
         "generate_example": "generate",
         "summary": "图片生成、编辑、多模态文档/视频理解与多轮对话",
         "audience": "Google Gemini",
+        "guide_markdown": "## Gemini 生图模型官方能力对照\n\n根据 [Google Gemini API 官方模型目录](https://ai.google.dev/gemini-api/docs/models) 与 [原生图片生成文档](https://ai.google.dev/gemini-api/docs/image-generation)，不同 Nano Banana 系列模型支持的输入模态、输出分辨率、宽高比及参考图上限存在明确区分，并非所有模型都接受 PDF 或视频输入：\n\n| 模型代码 (Model ID) | 官方名称 | 支持输入模态 | 可选分辨率 (imageSize) | 宽高比范围 (aspectRatio) | 参考图与场景边界 |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| `gemini-nano-banana-2.1` | Nano Banana 2.1 | **Text / Image / PDF / Video** | `1K` / `2K` / `4K` | 14 种（含 `1:4` `4:1` `1:8` `8:1`） | 最多 14 张参考图；主力高性价比款，支持 PDF/视频生图与多轮精修 |\n| `gemini-3.1-flash-image` | Nano Banana 2 | **Text / Image / PDF / Video** | `512` / `1K` / `2K` / `4K` | 14 种（含 `1:4` `4:1` `1:8` `8:1`） | 最多 14 张（10 张对象 + 4 张角色）；支持 `0.5K` (`512`) 至 `4K` 及 PDF/视频输入 |\n| `gemini-3-pro-image` | Nano Banana Pro | **仅 Text / Image** | `1K` / `2K` / `4K` | 常规 10 种（`1:1` 至 `21:9`） | 最多 14 张（高保真建议 ≤5 张）；Thinking 深度推理排版，**不支持 PDF 与视频输入** |\n| `gemini-3.1-flash-lite-image` | Nano Banana 2 Lite | **Text / Image / PDF / Video** | 仅 `1K` | 常规 10 种（`1:1` 至 `21:9`） | 极速低成本单次生图与单图编辑；**官方不建议复杂多图参考与连续多轮编辑** |\n| `gemini-2.5-flash-image` | Nano Banana（旧版） | **仅 Text / Image** | 固定约 `1K`（省略 `imageSize`） | 常规 10 种（`1:1` 至 `21:9`） | 建议 ≤3 张参考图；**不支持 PDF 与视频输入**，亦不可传 `imageSize` |\n\n\u003e **选型与排错提示**：在「接口文档」或「调用示例」页签切换 **参考模型** 时，下方参数范围与可运行的示例场景会自动按上表联动过滤。若向上游 `gemini-3-pro-image` 或 `gemini-2.5-flash-image` 传入 `application/pdf` / `video/*`，Google 上游会直接拒绝并返回 `400 INVALID_ARGUMENT`。\n\n### 关键参数与多模态输入规范\n\n- **输出模态 (`responseModalities`)**：在 `generationConfig.responseModalities` 中传入 `[\"TEXT\", \"IMAGE\"]` 或 `[\"IMAGE\"]`；生成结果位于 `candidates[].content.parts[].inlineData`。\n- **分辨率书写规范 (`imageConfig.imageSize`)**：`1K`、`2K`、`4K` 中的字母 `K` **必须大写**；`0.5K` 档位在 `gemini-3.1-flash-image` 中固定传字符串 `\"512\"`（不带 `K`）。`gemini-2.5-flash-image` 必须省略该字段。\n- **PDF 与视频输入方式（仅限支持的模型）**：\n  1. **内联字节 (`inlineData`)**：适合中小体积的 PDF 文档或短视频片段，设置 `mimeType`（如 `application/pdf`、`video/mp4`）与无前缀 Base64 `data`。\n  2. **远程引用 (`fileData`)**：适合较大体积文件，设置 `mimeType` 与 `fileUri`（支持 Google Files API URI、`gs://`、YouTube 地址或可访问的 HTTPS 媒体链接）。\n- **多轮连续编辑 (`thoughtSignature`)**：使用 Thinking 模型（如 `gemini-3-pro-image`、`gemini-3.1-flash-image`）进行多轮对话改图时，需原样保留上一轮模型返回的 `thoughtSignature` 字段；平台已自动透传保留。\n- **旧版 Imagen 说明**：Google 官方 Gemini API 中的独立 `imagen-3.0-*` / `imagen-4.0-*` 接口已停用下线并合并迁移至上述 Nano Banana（`generateContent`）体系；如需对接独立 Vertex / Imagen 兼容渠道，可使用独立 `Google Imagen` 协议插件。\n",
         "overview": [
           {
             "name": "接口格式",
@@ -14088,7 +13536,7 @@
           },
           {
             "name": "已接入",
-            "value": "生图、编辑、PDF / 视频多模态输入；多轮与流式范围见详情"
+            "value": "生图、编辑、按模型支持 PDF / 视频多模态输入；多轮与流式范围见详情"
           },
           {
             "name": "用途",
@@ -14096,15 +13544,15 @@
           },
           {
             "name": "参考模型",
-            "value": "Gemini 3.1 Flash Image / Flash Lite Image、3 Pro Image、2.5 Flash Image"
+            "value": "Nano Banana 2.1、Gemini 3.1 Flash / Flash Lite Image、3 Pro Image、2.5 Flash Image"
           },
           {
             "name": "接口范围",
-            "value": "图片生成、编辑、PDF 与视频理解生图、多轮对话、流式输出"
+            "value": "图片生成、参考图编辑、PDF 与视频理解生图（特定模型）、多轮对话、流式输出"
           },
           {
             "name": "文档核对",
-            "value": "2026-12-05"
+            "value": "2026-12-06"
           }
         ],
         "models": [
@@ -14112,9 +13560,11 @@
             "id": "gemini-3.1-flash-image",
             "label": "gemini-3.1-flash-image",
             "facts": {
+              "edit_scope": "支持单图/多图参考编辑、结合 PDF 文档或视频片段生成信息图/分镜插图，以及保留思考签名的连续多轮编辑。",
+              "inputs": "支持文本、PNG / JPEG / GIF / WebP 参考图，以及 application/pdf 文档和 video/*（MP4、WebM、MOV 等）多模态输入；inlineData 使用 mimeType 与原始 Base64 data，fileData 使用 mimeType 与 fileUri（支持 Google Files URI、gs://、YouTube 链接或 HTTPS 媒体地址）。",
               "name": "Nano Banana 2",
               "ratios": "1:1、1:4、1:8、2:3、3:2、3:4、4:1、4:3、4:5、5:4、8:1、9:16、16:9、21:9",
-              "references": "最多 14 张参考图（官方区分最多 10 张对象参考与 4 张角色参考），并支持 PDF 文档与视频多模态上下文输入。",
+              "references": "最多 14 张参考图（官方区分最多 10 张对象参考与 4 张角色参考），并原生支持 PDF 文档与视频上下文输入。",
               "sizes": "512、1K、2K、4K；K 必须大写，512 不带 K。"
             },
             "controls": [
@@ -14316,12 +13766,205 @@
             ]
           },
           {
+            "id": "gemini-nano-banana-2.1",
+            "label": "gemini-nano-banana-2.1",
+            "facts": {
+              "edit_scope": "支持单图/多图参考编辑、结合 PDF 文档或视频片段生成信息图/封面分镜，以及高一致性连续多轮对话编辑。",
+              "inputs": "支持文本、PNG / JPEG / GIF / WebP 参考图，以及 application/pdf 文档和 video/*（MP4、WebM、MOV 等）多模态输入；支持 inlineData（Base64）与 fileData（URI）两种传入方式。",
+              "name": "Nano Banana 2.1",
+              "ratios": "1:1、1:4、1:8、2:3、3:2、3:4、4:1、4:3、4:5、5:4、8:1、9:16、16:9、21:9",
+              "references": "最多 14 张参考图，支持 PDF 文档与视频上下文输入，进一步强化视觉质量、文字渲染、多轮角色一致性与 Google 搜索接地。",
+              "sizes": "1K、2K、4K；K 必须大写，512 不带 K。"
+            },
+            "controls": [
+              {
+                "id": "ratio",
+                "label": "宽高比",
+                "default": "default",
+                "options": [
+                  {
+                    "value": "default",
+                    "label": "使用上游默认"
+                  },
+                  {
+                    "value": "1:1",
+                    "label": "1:1"
+                  },
+                  {
+                    "value": "1:4",
+                    "label": "1:4"
+                  },
+                  {
+                    "value": "1:8",
+                    "label": "1:8"
+                  },
+                  {
+                    "value": "2:3",
+                    "label": "2:3"
+                  },
+                  {
+                    "value": "3:2",
+                    "label": "3:2"
+                  },
+                  {
+                    "value": "3:4",
+                    "label": "3:4"
+                  },
+                  {
+                    "value": "4:1",
+                    "label": "4:1"
+                  },
+                  {
+                    "value": "4:3",
+                    "label": "4:3"
+                  },
+                  {
+                    "value": "4:5",
+                    "label": "4:5"
+                  },
+                  {
+                    "value": "5:4",
+                    "label": "5:4"
+                  },
+                  {
+                    "value": "8:1",
+                    "label": "8:1"
+                  },
+                  {
+                    "value": "9:16",
+                    "label": "9:16"
+                  },
+                  {
+                    "value": "16:9",
+                    "label": "16:9"
+                  },
+                  {
+                    "value": "21:9",
+                    "label": "21:9"
+                  }
+                ]
+              },
+              {
+                "id": "size",
+                "label": "输出分辨率",
+                "default": "default",
+                "options": [
+                  {
+                    "value": "default",
+                    "label": "使用上游默认"
+                  },
+                  {
+                    "value": "1K",
+                    "label": "1K"
+                  },
+                  {
+                    "value": "2K",
+                    "label": "2K"
+                  },
+                  {
+                    "value": "4K",
+                    "label": "4K"
+                  }
+                ],
+                "depends_on": "ratio",
+                "option_labels": {
+                  "16:9": {
+                    "1K": "1K · 1376 × 768",
+                    "2K": "2K · 2752 × 1536",
+                    "4K": "4K · 5504 × 3072",
+                    "default": "使用上游默认"
+                  },
+                  "1:1": {
+                    "1K": "1K · 1024 × 1024",
+                    "2K": "2K · 2048 × 2048",
+                    "4K": "4K · 4096 × 4096",
+                    "default": "使用上游默认"
+                  },
+                  "1:4": {
+                    "1K": "1K · 512 × 2048",
+                    "2K": "2K · 1024 × 4096",
+                    "4K": "4K · 2048 × 8192",
+                    "default": "使用上游默认"
+                  },
+                  "1:8": {
+                    "1K": "1K · 384 × 3072",
+                    "2K": "2K · 768 × 6144",
+                    "4K": "4K · 1536 × 12288",
+                    "default": "使用上游默认"
+                  },
+                  "21:9": {
+                    "1K": "1K · 1584 × 672",
+                    "2K": "2K · 3168 × 1344",
+                    "4K": "4K · 6336 × 2688",
+                    "default": "使用上游默认"
+                  },
+                  "2:3": {
+                    "1K": "1K · 848 × 1264",
+                    "2K": "2K · 1696 × 2528",
+                    "4K": "4K · 3392 × 5056",
+                    "default": "使用上游默认"
+                  },
+                  "3:2": {
+                    "1K": "1K · 1264 × 848",
+                    "2K": "2K · 2528 × 1696",
+                    "4K": "4K · 5056 × 3392",
+                    "default": "使用上游默认"
+                  },
+                  "3:4": {
+                    "1K": "1K · 896 × 1200",
+                    "2K": "2K · 1792 × 2400",
+                    "4K": "4K · 3584 × 4800",
+                    "default": "使用上游默认"
+                  },
+                  "4:1": {
+                    "1K": "1K · 2048 × 512",
+                    "2K": "2K · 4096 × 1024",
+                    "4K": "4K · 8192 × 2048",
+                    "default": "使用上游默认"
+                  },
+                  "4:3": {
+                    "1K": "1K · 1200 × 896",
+                    "2K": "2K · 2400 × 1792",
+                    "4K": "4K · 4800 × 3584",
+                    "default": "使用上游默认"
+                  },
+                  "4:5": {
+                    "1K": "1K · 928 × 1152",
+                    "2K": "2K · 1856 × 2304",
+                    "4K": "4K · 3712 × 4608",
+                    "default": "使用上游默认"
+                  },
+                  "5:4": {
+                    "1K": "1K · 1152 × 928",
+                    "2K": "2K · 2304 × 1856",
+                    "4K": "4K · 4608 × 3712",
+                    "default": "使用上游默认"
+                  },
+                  "8:1": {
+                    "1K": "1K · 3072 × 384",
+                    "2K": "2K · 6144 × 768",
+                    "4K": "4K · 12288 × 1536",
+                    "default": "使用上游默认"
+                  },
+                  "9:16": {
+                    "1K": "1K · 768 × 1376",
+                    "2K": "2K · 1536 × 2752",
+                    "4K": "4K · 3072 × 5504",
+                    "default": "使用上游默认"
+                  }
+                }
+              }
+            ]
+          },
+          {
             "id": "gemini-3-pro-image",
             "label": "gemini-3-pro-image",
             "facts": {
+              "edit_scope": "面向专业视觉设计、复杂推理构图与高精度文字排版；支持单图/多图参考编辑与保留思考签名的连续多轮编辑（不支持 PDF / 视频理解生图）。",
+              "inputs": "仅支持文本与 PNG / JPEG / GIF / WebP 参考图输入（官方不支持 application/pdf 文档与 video/* 视频输入）；inlineData 使用 mimeType 与原始 Base64 data，fileData 仅用于引用图片资源。",
               "name": "Nano Banana Pro",
               "ratios": "1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9",
-              "references": "最多 14 张参考图，并支持 PDF 文档与视频多模态上下文输入；高保真对象、人物和风格参考另有各自限制，见官方文档。",
+              "references": "最多 14 张参考图（高保真对象与人物参考建议不超过 5 张）；不支持 PDF 与视频输入。",
               "sizes": "1K、2K、4K；K 必须大写，512 不带 K。"
             },
             "controls": [
@@ -14468,9 +14111,11 @@
             "id": "gemini-3.1-flash-lite-image",
             "label": "gemini-3.1-flash-lite-image",
             "facts": {
+              "edit_scope": "适合单图局部修改或结合单个 PDF / 视频上下文快速生成配图；多图组合与连续多轮精修请改用 gemini-nano-banana-2.1 或 gemini-3.1-flash-image。",
+              "inputs": "支持文本、PNG / JPEG / GIF / WebP 单张参考图，以及 application/pdf 文档和 video/*（MP4、WebM、MOV 等）多模态输入。",
               "name": "Nano Banana 2 Lite",
               "ratios": "1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9",
-              "references": "官方不推荐复杂的多参考图或连续多轮编辑。",
+              "references": "面向高吞吐低延迟单次生图与轻量单图编辑；官方不建议复杂多图参考或连续多轮编辑。",
               "sizes": "1K；K 必须大写，512 不带 K。"
             },
             "controls": [
@@ -14592,9 +14237,11 @@
             "id": "gemini-2.5-flash-image",
             "label": "gemini-2.5-flash-image",
             "facts": {
-              "name": "Nano Banana",
+              "edit_scope": "支持基础单图编辑与少量（建议不超过 3 张）参考图合成（不支持 PDF / 视频理解生图，官方建议新项目迁移至新世代模型）。",
+              "inputs": "仅支持文本与 PNG / JPEG / GIF / WebP 参考图输入（官方不支持 application/pdf 文档与 video/* 视频输入）。",
+              "name": "Nano Banana（旧世代）",
               "ratios": "1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9",
-              "references": "官方建议最多 3 张输入图以获得较好效果；不是统一的 14 张保证。",
+              "references": "官方建议最多 3 张输入参考图以获得稳定效果；不支持 PDF 与视频输入。",
               "sizes": "约 1K，具体像素随宽高比变化；省略 imageSize。"
             },
             "controls": [
@@ -14771,11 +14418,11 @@
               },
               {
                 "name": "inlineData / fileData",
-                "value": "支持 PNG / JPEG / GIF / WebP 参考图，以及 application/pdf 文档和 video/*（MP4、WebM、MOV 等）多模态输入；inlineData 使用 mimeType 与原始 Base64 data，fileData 使用 mimeType 与 fileUri（支持 Google Files URI、gs://、YouTube 链接或 HTTPS 媒体地址）。{{references}}"
+                "value": "{{inputs}} {{references}}"
               },
               {
                 "name": "编辑与多模态范围",
-                "value": "支持单图/多图参考编辑、结合 PDF 文档或视频片段生成信息图/分镜插图，以及保留思考签名的连续多轮编辑。"
+                "value": "{{edit_scope}}"
               },
               {
                 "name": "responseModalities",
@@ -15029,6 +14676,12 @@
           {
             "id": "multi",
             "label": "多图参考",
+            "models": [
+              "gemini-3.1-flash-image",
+              "gemini-nano-banana-2.1",
+              "gemini-3-pro-image",
+              "gemini-2.5-flash-image"
+            ],
             "request": {
               "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{{model}}:generateContent",
               "headers": {
@@ -15161,7 +14814,12 @@
           {
             "id": "pdf",
             "label": "PDF 文档生图",
-            "description": "准备本地 document.pdf，通过 inlineData（application/pdf）传入多模态上下文并生成信息图。",
+            "description": "准备本地 document.pdf，通过 inlineData（application/pdf）传入多模态上下文并生成信息图（仅支持多模态文档输入的模型可用）。",
+            "models": [
+              "gemini-3.1-flash-image",
+              "gemini-nano-banana-2.1",
+              "gemini-3.1-flash-lite-image"
+            ],
             "request": {
               "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{{model}}:generateContent",
               "headers": {
@@ -15277,7 +14935,12 @@
           {
             "id": "video",
             "label": "视频理解生图",
-            "description": "准备本地 clip.mp4，通过 inlineData（video/mp4）传入视频片段并生成海报或分镜插图。",
+            "description": "准备本地 clip.mp4，通过 inlineData（video/mp4）传入视频片段并生成海报或分镜插图（仅支持视频理解输入的模型可用）。",
+            "models": [
+              "gemini-3.1-flash-image",
+              "gemini-nano-banana-2.1",
+              "gemini-3.1-flash-lite-image"
+            ],
             "request": {
               "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{{model}}:generateContent",
               "headers": {
@@ -15393,7 +15056,12 @@
           {
             "id": "video-uri",
             "label": "视频 URI · fileData",
-            "description": "通过 fileData 直接引用已上传至 Google Files API、gs://、YouTube 或 HTTPS 地址的媒体文件，适合较大体积的视频或 PDF。",
+            "description": "通过 fileData 直接引用已上传至 Google Files API、gs://、YouTube 或 HTTPS 地址的媒体文件，适合较大体积的视频或 PDF（仅支持多模态文件输入的模型可用）。",
+            "models": [
+              "gemini-3.1-flash-image",
+              "gemini-nano-banana-2.1",
+              "gemini-3.1-flash-lite-image"
+            ],
             "request": {
               "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/{{model}}:generateContent",
               "headers": {
@@ -17355,6 +17023,7 @@
         "generate_example": "generate",
         "summary": "通过 M2A OpenAI Images 调用兼容上游：支持 URL / Base64 参考图、扩展尺寸字段和图片任务查询、取消。",
         "audience": "渠道 · 上游调用",
+        "guide_markdown": "## M2A OpenAI 扩展协议与参考模型说明\n\nM2A OpenAI Images 在完整保留 [OpenAI Images 官方格式](https://developers.openai.com/api/reference/resources/images/methods/generate) 的基础上，提供统一跨协议扩展字段（比例 `aspect_ratio`、分辨率档位 `image_size`、JSON URL/Base64 参考图、托管链接 `response_format: \"url\"` 与异步任务查询/取消）。当路由到不同 GPT Image 上游模型时，官方编码与参数支持范围如下：\n\n| 参考模型 ID | 生成编码格式 (output_format) | 编辑编码格式 | 质量档位 | 专属能力与上游边界 |\n| :--- | :--- | :--- | :--- | :--- |\n| `gpt-image-2.6-sunburst` / `2.6-flare` | `png` `jpeg` `webp` **`svg`** **`gif`** | `png` `jpeg` `webp` | `auto` 至 `max` | 支持 SVG 矢量图（`n=1`）与 GIF 动图（`frame_count` / `frame_duration_ms`） |\n| `gpt-image-2.5-sunburst` / `2.5-flare` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` 至 `max` | 正式支持透明背景；**不支持 `svg` 与 `gif`** |\n| `gpt-image-2` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` 至 `high` | 最高 `high` 质量；**不支持 `svg` 与 `gif`** |\n\n\u003e **跨协议路由提示**：若将公开模型路由到 Gemini 或国产上游，平台会自动将 `aspect_ratio`、`image_size`、`negative_prompt` 和参考图转换为目标上游所需格式，目标协议无法表达的可选字段会自动安全省略。\n",
         "overview": [
           {
             "name": "接口格式",
@@ -17391,6 +17060,7 @@
             "label": "gpt-image-2.6-sunburst",
             "facts": {
               "conversion": "统一中间态转换；不可表达的可选字段省略。",
+              "output_formats_doc": "请求图片编码：png、jpeg、webp、svg 或 gif（svg 与 gif 仅图片生成可用，svg 需 n=1）；平台是否转换由系统或渠道的图片处理策略决定。",
               "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
             },
             "controls": [
@@ -17703,6 +17373,7 @@
             "label": "gpt-image-2.6-flare",
             "facts": {
               "conversion": "统一中间态转换；不可表达的可选字段省略。",
+              "output_formats_doc": "请求图片编码：png、jpeg、webp、svg 或 gif（svg 与 gif 仅图片生成可用，svg 需 n=1）；平台是否转换由系统或渠道的图片处理策略决定。",
               "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
             },
             "controls": [
@@ -18015,6 +17686,7 @@
             "label": "gpt-image-2.5-sunburst",
             "facts": {
               "conversion": "统一中间态转换；不可表达的可选字段省略。",
+              "output_formats_doc": "请求图片编码：png、jpeg、webp（当前参考模型不支持 svg 与 gif）；平台是否转换由系统或渠道的图片处理策略决定。",
               "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
             },
             "controls": [
@@ -18131,17 +17803,9 @@
                   {
                     "value": "webp",
                     "label": "WebP"
-                  },
-                  {
-                    "value": "svg",
-                    "label": "SVG · 矢量图"
-                  },
-                  {
-                    "value": "gif",
-                    "label": "GIF · 动图"
                   }
                 ],
-                "help": "表示目标图片编码，不决定返回 URL 还是 Base64；不指定时交给上游决定。svg 与 gif 仅支持图片生成，目标上游不支持时会省略或按上游能力报错。"
+                "help": "表示目标图片编码，不决定返回 URL 还是 Base64；当前参考模型支持 PNG、JPEG 或 WebP。"
               },
               {
                 "id": "edit_output_format",
@@ -18166,134 +17830,6 @@
                   }
                 ],
                 "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
-              },
-              {
-                "id": "frame_count",
-                "label": "动图帧数",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "仅 output_format=gif 图片生成可用（2–16 帧）。"
-              },
-              {
-                "id": "frame_duration_ms",
-                "label": "单帧时长",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "仅 output_format=gif 图片生成可用（20–2000 ms）。"
-              },
-              {
-                "id": "gif_frame_count",
-                "label": "动图帧数",
-                "default": "9",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "2–16 帧；选择默认时省略此字段。"
-              },
-              {
-                "id": "gif_frame_duration_ms",
-                "label": "单帧时长",
-                "default": "200",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "20–2000 ms；选择默认时省略此字段。"
               },
               {
                 "id": "background",
@@ -18327,6 +17863,7 @@
             "label": "gpt-image-2.5-flare",
             "facts": {
               "conversion": "统一中间态转换；不可表达的可选字段省略。",
+              "output_formats_doc": "请求图片编码：png、jpeg、webp（当前参考模型不支持 svg 与 gif）；平台是否转换由系统或渠道的图片处理策略决定。",
               "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
             },
             "controls": [
@@ -18443,17 +17980,9 @@
                   {
                     "value": "webp",
                     "label": "WebP"
-                  },
-                  {
-                    "value": "svg",
-                    "label": "SVG · 矢量图"
-                  },
-                  {
-                    "value": "gif",
-                    "label": "GIF · 动图"
                   }
                 ],
-                "help": "表示目标图片编码，不决定返回 URL 还是 Base64；不指定时交给上游决定。svg 与 gif 仅支持图片生成，目标上游不支持时会省略或按上游能力报错。"
+                "help": "表示目标图片编码，不决定返回 URL 还是 Base64；当前参考模型支持 PNG、JPEG 或 WebP。"
               },
               {
                 "id": "edit_output_format",
@@ -18478,134 +18007,6 @@
                   }
                 ],
                 "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
-              },
-              {
-                "id": "frame_count",
-                "label": "动图帧数",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "仅 output_format=gif 图片生成可用（2–16 帧）。"
-              },
-              {
-                "id": "frame_duration_ms",
-                "label": "单帧时长",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "仅 output_format=gif 图片生成可用（20–2000 ms）。"
-              },
-              {
-                "id": "gif_frame_count",
-                "label": "动图帧数",
-                "default": "9",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "2–16 帧；选择默认时省略此字段。"
-              },
-              {
-                "id": "gif_frame_duration_ms",
-                "label": "单帧时长",
-                "default": "200",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "20–2000 ms；选择默认时省略此字段。"
               },
               {
                 "id": "background",
@@ -18639,6 +18040,7 @@
             "label": "gpt-image-2",
             "facts": {
               "conversion": "统一中间态转换；不可表达的可选字段省略。",
+              "output_formats_doc": "请求图片编码：png、jpeg、webp（当前参考模型不支持 svg 与 gif）；平台是否转换由系统或渠道的图片处理策略决定。",
               "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
             },
             "controls": [
@@ -18755,17 +18157,9 @@
                   {
                     "value": "webp",
                     "label": "WebP"
-                  },
-                  {
-                    "value": "svg",
-                    "label": "SVG · 矢量图"
-                  },
-                  {
-                    "value": "gif",
-                    "label": "GIF · 动图"
                   }
                 ],
-                "help": "表示目标图片编码，不决定返回 URL 还是 Base64；不指定时交给上游决定。svg 与 gif 仅支持图片生成，目标上游不支持时会省略或按上游能力报错。"
+                "help": "表示目标图片编码，不决定返回 URL 还是 Base64；当前参考模型支持 PNG、JPEG 或 WebP。"
               },
               {
                 "id": "edit_output_format",
@@ -18790,134 +18184,6 @@
                   }
                 ],
                 "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
-              },
-              {
-                "id": "frame_count",
-                "label": "动图帧数",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "仅 output_format=gif 图片生成可用（2–16 帧）。"
-              },
-              {
-                "id": "frame_duration_ms",
-                "label": "单帧时长",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "仅 output_format=gif 图片生成可用（20–2000 ms）。"
-              },
-              {
-                "id": "gif_frame_count",
-                "label": "动图帧数",
-                "default": "9",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "2–16 帧；选择默认时省略此字段。"
-              },
-              {
-                "id": "gif_frame_duration_ms",
-                "label": "单帧时长",
-                "default": "200",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "20–2000 ms；选择默认时省略此字段。"
               },
               {
                 "id": "background",
@@ -18990,11 +18256,15 @@
               },
               {
                 "name": "output_format",
-                "value": "请求图片编码：png、jpeg、webp、svg 或 gif（svg 与 gif 仅图片生成可用，svg 需 n=1）；平台是否转换由系统或渠道的图片处理策略决定。"
+                "value": "{{output_formats_doc}}"
               },
               {
                 "name": "frame_count / frame_duration_ms",
-                "value": "仅 output_format=gif 生图可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。"
+                "value": "仅 gpt-image-2.6 系列在 output_format=gif 生图时可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。",
+                "models": [
+                  "gpt-image-2.6-sunburst",
+                  "gpt-image-2.6-flare"
+                ]
               },
               {
                 "name": "output_compression",
@@ -19187,6 +18457,7 @@
               },
               {
                 "source": "frame_count",
+                "optional": true,
                 "target": "body",
                 "path": [
                   "frame_count"
@@ -19197,6 +18468,7 @@
               },
               {
                 "source": "frame_duration_ms",
+                "optional": true,
                 "target": "body",
                 "path": [
                   "frame_duration_ms"
@@ -19316,6 +18588,7 @@
               },
               {
                 "source": "frame_count",
+                "optional": true,
                 "target": "body",
                 "path": [
                   "frame_count"
@@ -19326,6 +18599,7 @@
               },
               {
                 "source": "frame_duration_ms",
+                "optional": true,
                 "target": "body",
                 "path": [
                   "frame_duration_ms"
@@ -19349,6 +18623,10 @@
           {
             "id": "generate-svg",
             "label": "生成 · SVG 矢量图",
+            "models": [
+              "gpt-image-2.6-sunburst",
+              "gpt-image-2.6-flare"
+            ],
             "request": {
               "endpoint": "https://your-upstream.example.com/v1/images/generations",
               "headers": {
@@ -19434,6 +18712,10 @@
           {
             "id": "generate-gif",
             "label": "生成 · GIF 动图",
+            "models": [
+              "gpt-image-2.6-sunburst",
+              "gpt-image-2.6-flare"
+            ],
             "request": {
               "endpoint": "https://your-upstream.example.com/v1/images/generations",
               "headers": {
@@ -20214,6 +19496,7 @@
         "generate_example": "generate",
         "summary": "图片生成、编辑、变体与流式输出",
         "audience": "OpenAI",
+        "guide_markdown": "## OpenAI GPT Image 模型官方能力对照\n\n根据 [OpenAI Images 官方生成文档](https://developers.openai.com/api/reference/resources/images/methods/generate) 与 [模型参数指南](https://developers.openai.com/api/docs/guides/image-prompting#model-parameters)，不同代际的 GPT Image 模型在输出编码格式（特别是 `svg` 与 `gif`）、质量档位和尺寸规则上存在明确差异：\n\n| 模型 ID | 支持输出格式 (生成) | 支持输出格式 (编辑) | 可选质量档位 (quality) | 尺寸与像素规则 | 透明背景与编辑说明 |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| `gpt-image-2.6-sunburst` | `png` `jpeg` `webp` **`svg`** **`gif`** | `png` `jpeg` `webp` | `auto` `low` `medium` `high` `xhigh` `max` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 透明背景预览；支持 SVG 矢量（`n=1`）与 GIF 动图（2–16 帧） |\n| `gpt-image-2.6-flare` | `png` `jpeg` `webp` **`svg`** **`gif`** | `png` `jpeg` `webp` | `auto` `low` `medium` `high` `xhigh` `max` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 透明背景预览；支持 SVG 矢量（`n=1`）与 GIF 动图（2–16 帧） |\n| `gpt-image-2.5-sunburst` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` `low` `medium` `high` `xhigh` `max` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 正式支持透明背景；**不支持 `svg` 与 `gif`** |\n| `gpt-image-2.5-flare` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` `low` `medium` `high` `xhigh` `max` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 正式支持透明背景；**不支持 `svg` 与 `gif`** |\n| `gpt-image-2` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` `low` `medium` `high` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 透明背景预览；最高 `high` 质量，**不支持 `svg` 与 `gif`** |\n| `gpt-image-1.5` / `1` / `1-mini` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` `low` `medium` `high` | 固定 `1024x1024` / `1536x1024` / `1024x1536` | 旧世代固定尺寸；编辑接口支持 `input_fidelity` (`low` / `high`) |\n\n\u003e **联动提示**：在「接口文档」与「调用示例」页签切换 **参考模型** 时，仅 `gpt-image-2.6-sunburst` 与 `gpt-image-2.6-flare` 会显示 **SVG 矢量生图**、**GIF 动图生成** 场景以及动图帧数控件；切换到 `2.5` 或 `2` 系列模型时会自动隐藏不支持的格式与示例。\n\n### 专属格式与接口约束\n\n- **SVG 矢量输出 (`output_format: \"svg\"`)**：仅 `gpt-image-2.6-*` 的 `/v1/images/generations` 接口支持；必须满足 `n=1` 且不可开启 `stream=true`、`partial_images` 或 `output_compression`。\n- **GIF 动图输出 (`output_format: \"gif\"`)**：仅 `gpt-image-2.6-*` 支持；可通过 `frame_count`（`2–16`，默认 `9`）与 `frame_duration_ms`（`20–2000` ms，默认 `200`）控制动画节奏，不支持流式输出、蒙版或自定义压缩比。\n- **图片编辑与变体**：`/v1/images/edits` 最多传入 16 张参考图与可选同尺寸 PNG `mask`，编辑输出仅支持位图编码（`png`、`jpeg`、`webp`）；GPT Image 全系列均不支持 `/v1/images/variations` 变体接口。\n",
         "overview": [
           {
             "name": "接口格式",
@@ -20221,7 +19504,7 @@
           },
           {
             "name": "已接入",
-            "value": "生图（含 SVG 矢量与 GIF 动图）、编辑、变体；流式范围见详情"
+            "value": "生图（2.6 支持 SVG 矢量与 GIF 动图）、编辑、变体；流式范围见详情"
           },
           {
             "name": "用途",
@@ -20233,11 +19516,11 @@
           },
           {
             "name": "接口范围",
-            "value": "图片生成、SVG 矢量与 GIF 动图生成、编辑、变体、流式输出"
+            "value": "图片生成、SVG 矢量与 GIF 动图生成（2.6 专属）、编辑、变体、流式输出"
           },
           {
             "name": "文档核对",
-            "value": "2026-12-05"
+            "value": "2026-12-06"
           },
           {
             "name": "参数支持",
@@ -20251,6 +19534,7 @@
             "facts": {
               "background_note": "此模型的透明背景能力处于预览阶段。",
               "model_ids": "gpt-image-2.6-sunburst",
+              "output_formats_doc": "png、jpeg、webp、svg、gif；其中 svg（仅支持 n=1 且不支持流式输出）与 gif 仅在图片生成接口可用。",
               "qualities": "auto、low、medium、high、xhigh、max",
               "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
               "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
@@ -20538,6 +19822,7 @@
             "facts": {
               "background_note": "此模型的透明背景能力处于预览阶段。",
               "model_ids": "gpt-image-2.6-flare",
+              "output_formats_doc": "png、jpeg、webp、svg、gif；其中 svg（仅支持 n=1 且不支持流式输出）与 gif 仅在图片生成接口可用。",
               "qualities": "auto、low、medium、high、xhigh、max",
               "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
               "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
@@ -20825,6 +20110,7 @@
             "facts": {
               "background_note": "",
               "model_ids": "gpt-image-2.5-sunburst、gpt-image-2.5-sunburst-2026-09-08",
+              "output_formats_doc": "png、jpeg、webp（此模型不支持 svg 矢量与 gif 动图输出）",
               "qualities": "auto、low、medium、high、xhigh、max",
               "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
               "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
@@ -20946,14 +20232,6 @@
                   {
                     "value": "webp",
                     "label": "webp"
-                  },
-                  {
-                    "value": "svg",
-                    "label": "svg · 矢量图"
-                  },
-                  {
-                    "value": "gif",
-                    "label": "gif · 动图"
                   }
                 ]
               },
@@ -20975,134 +20253,6 @@
                     "label": "webp"
                   }
                 ]
-              },
-              {
-                "id": "frame_count",
-                "label": "动图帧数",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "仅 output_format=gif 生图可用（2–16 帧，上游默认 9 帧）。"
-              },
-              {
-                "id": "frame_duration_ms",
-                "label": "单帧时长",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "仅 output_format=gif 生图可用（20–2000 ms，上游默认 200 ms）。"
-              },
-              {
-                "id": "gif_frame_count",
-                "label": "动图帧数",
-                "default": "9",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "2–16 帧，选择默认时省略字段并由上游采用默认 9 帧。"
-              },
-              {
-                "id": "gif_frame_duration_ms",
-                "label": "单帧时长",
-                "default": "200",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "20–2000 ms，选择默认时省略字段并由上游采用默认 200 ms。"
               }
             ]
           },
@@ -21112,6 +20262,7 @@
             "facts": {
               "background_note": "",
               "model_ids": "gpt-image-2.5-flare、gpt-image-2.5-flare-2026-09-08",
+              "output_formats_doc": "png、jpeg、webp（此模型不支持 svg 矢量与 gif 动图输出）",
               "qualities": "auto、low、medium、high、xhigh、max",
               "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
               "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
@@ -21233,14 +20384,6 @@
                   {
                     "value": "webp",
                     "label": "webp"
-                  },
-                  {
-                    "value": "svg",
-                    "label": "svg · 矢量图"
-                  },
-                  {
-                    "value": "gif",
-                    "label": "gif · 动图"
                   }
                 ]
               },
@@ -21262,134 +20405,6 @@
                     "label": "webp"
                   }
                 ]
-              },
-              {
-                "id": "frame_count",
-                "label": "动图帧数",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "仅 output_format=gif 生图可用（2–16 帧，上游默认 9 帧）。"
-              },
-              {
-                "id": "frame_duration_ms",
-                "label": "单帧时长",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "仅 output_format=gif 生图可用（20–2000 ms，上游默认 200 ms）。"
-              },
-              {
-                "id": "gif_frame_count",
-                "label": "动图帧数",
-                "default": "9",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "2–16 帧，选择默认时省略字段并由上游采用默认 9 帧。"
-              },
-              {
-                "id": "gif_frame_duration_ms",
-                "label": "单帧时长",
-                "default": "200",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "20–2000 ms，选择默认时省略字段并由上游采用默认 200 ms。"
               }
             ]
           },
@@ -21399,6 +20414,7 @@
             "facts": {
               "background_note": "此模型的透明背景能力处于预览阶段。",
               "model_ids": "gpt-image-2、gpt-image-2-2026-04-21",
+              "output_formats_doc": "png、jpeg、webp（此模型不支持 svg 矢量与 gif 动图输出）",
               "qualities": "auto、low、medium、high",
               "size_rules": "宽高均为 16 的倍数，单边不超过 3840 px，总像素 655360–8294400，长短边比例不超过 3:1；超过 3686400 像素为实验性。",
               "sizes": "1024x1024、1536x1024、1024x1536、2048x1152、1152x2048、2560x1440、2048x2048、3840x2160、2160x3840"
@@ -21512,14 +20528,6 @@
                   {
                     "value": "webp",
                     "label": "webp"
-                  },
-                  {
-                    "value": "svg",
-                    "label": "svg · 矢量图"
-                  },
-                  {
-                    "value": "gif",
-                    "label": "gif · 动图"
                   }
                 ]
               },
@@ -21541,134 +20549,6 @@
                     "label": "webp"
                   }
                 ]
-              },
-              {
-                "id": "frame_count",
-                "label": "动图帧数",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "仅 output_format=gif 生图可用（2–16 帧，上游默认 9 帧）。"
-              },
-              {
-                "id": "frame_duration_ms",
-                "label": "单帧时长",
-                "default": "default",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "仅 output_format=gif 生图可用（20–2000 ms，上游默认 200 ms）。"
-              },
-              {
-                "id": "gif_frame_count",
-                "label": "动图帧数",
-                "default": "9",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "4",
-                    "label": "4 帧"
-                  },
-                  {
-                    "value": "8",
-                    "label": "8 帧"
-                  },
-                  {
-                    "value": "9",
-                    "label": "9 帧（官方默认）"
-                  },
-                  {
-                    "value": "12",
-                    "label": "12 帧"
-                  },
-                  {
-                    "value": "16",
-                    "label": "16 帧"
-                  }
-                ],
-                "help": "2–16 帧，选择默认时省略字段并由上游采用默认 9 帧。"
-              },
-              {
-                "id": "gif_frame_duration_ms",
-                "label": "单帧时长",
-                "default": "200",
-                "options": [
-                  {
-                    "value": "default",
-                    "label": "默认 · 不指定"
-                  },
-                  {
-                    "value": "100",
-                    "label": "100 ms"
-                  },
-                  {
-                    "value": "150",
-                    "label": "150 ms"
-                  },
-                  {
-                    "value": "200",
-                    "label": "200 ms（官方默认）"
-                  },
-                  {
-                    "value": "300",
-                    "label": "300 ms"
-                  },
-                  {
-                    "value": "500",
-                    "label": "500 ms"
-                  }
-                ],
-                "help": "20–2000 ms，选择默认时省略字段并由上游采用默认 200 ms。"
               }
             ]
           }
@@ -21688,7 +20568,7 @@
               },
               {
                 "name": "n",
-                "value": "1–10 张（output_format=svg 时固定为 1 张）"
+                "value": "1–10 张（gpt-image-2.6 使用 output_format=svg 时固定为 1 张）"
               },
               {
                 "name": "size",
@@ -21700,11 +20580,15 @@
               },
               {
                 "name": "output_format",
-                "value": "png、jpeg、webp、svg、gif；其中 svg（仅支持 n=1 且不支持流式输出）与 gif 仅在图片生成接口可用。"
+                "value": "{{output_formats_doc}}"
               },
               {
                 "name": "frame_count / frame_duration_ms",
-                "value": "仅 output_format=gif 可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。"
+                "value": "仅 gpt-image-2.6 系列在 output_format=gif 时可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。",
+                "models": [
+                  "gpt-image-2.6-sunburst",
+                  "gpt-image-2.6-flare"
+                ]
               },
               {
                 "name": "background",
@@ -21764,7 +20648,7 @@
               },
               {
                 "name": "n",
-                "value": "1–10 张（output_format=svg 时固定为 1 张）"
+                "value": "1–10 张（gpt-image-2.6 使用 output_format=svg 时固定为 1 张）"
               },
               {
                 "name": "size",
@@ -21859,6 +20743,7 @@
               },
               {
                 "source": "frame_count",
+                "optional": true,
                 "target": "body",
                 "path": [
                   "frame_count"
@@ -21869,6 +20754,7 @@
               },
               {
                 "source": "frame_duration_ms",
+                "optional": true,
                 "target": "body",
                 "path": [
                   "frame_duration_ms"
@@ -21943,7 +20829,11 @@
           {
             "id": "svg",
             "label": "SVG 矢量生图",
-            "description": "生成可无损缩放的 SVG 矢量图形（仅支持单张 n=1 与非流式调用）。",
+            "description": "生成可无损缩放的 SVG 矢量图形（仅 gpt-image-2.6 系列支持，固定单张 n=1 且不支持流式调用）。",
+            "models": [
+              "gpt-image-2.6-sunburst",
+              "gpt-image-2.6-flare"
+            ],
             "request": {
               "endpoint": "https://api.openai.com/v1/images/generations",
               "headers": {
@@ -22028,7 +20918,11 @@
           {
             "id": "gif",
             "label": "GIF 动图生成",
-            "description": "生成多帧 GIF 动图，可通过 frame_count 与 frame_duration_ms 控制帧数和帧间隔。",
+            "description": "生成多帧 GIF 动图（仅 gpt-image-2.6 系列支持），可通过 frame_count 与 frame_duration_ms 控制帧数和帧间隔。",
+            "models": [
+              "gpt-image-2.6-sunburst",
+              "gpt-image-2.6-flare"
+            ],
             "request": {
               "endpoint": "https://api.openai.com/v1/images/generations",
               "headers": {

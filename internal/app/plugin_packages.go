@@ -20,7 +20,11 @@ import (
 // its executor version) when package and executor advance together; set a
 // higher semver here to ship an online-installable metadata update that runs on
 // existing hosts without requiring a binary upgrade.
-var builtinPackageVersions = map[string]string{}
+var builtinPackageVersions = map[string]string{
+	"gemini-images":   "1.2.0",
+	"openai-images":   "1.2.0",
+	"platform-images": "1.2.0",
+}
 
 // BuiltinPackageVersion returns the published protocol package version for one
 // built-in protocol family ID, defaulting to its compiled executor version.

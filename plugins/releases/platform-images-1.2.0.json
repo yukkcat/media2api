@@ -1,0 +1,4216 @@
+{
+  "schema_version": "media2api.protocol-plugin/1",
+  "id": "platform-images",
+  "name": "M2A OpenAI Images",
+  "author": "Media2API",
+  "version": "1.2.0",
+  "description": "Media2API image generation with OpenAI Images shape and platform extensions",
+  "client_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "GPT Image / OpenAI Images 兼容协议的扩展版：保留官方请求形状，并增加比例、分辨率、参考图和交付策略字段。",
+    "audience": "GPT Image · 平台扩展",
+    "guide_markdown": "## M2A OpenAI 扩展协议与参考模型说明\n\nM2A OpenAI Images 在完整保留 [OpenAI Images 官方格式](https://developers.openai.com/api/reference/resources/images/methods/generate) 的基础上，提供统一跨协议扩展字段（比例 `aspect_ratio`、分辨率档位 `image_size`、JSON URL/Base64 参考图、托管链接 `response_format: \"url\"` 与异步任务查询/取消）。当路由到不同 GPT Image 上游模型时，官方编码与参数支持范围如下：\n\n| 参考模型 ID | 生成编码格式 (output_format) | 编辑编码格式 | 质量档位 | 专属能力与上游边界 |\n| :--- | :--- | :--- | :--- | :--- |\n| `gpt-image-2.6-sunburst` / `2.6-flare` | `png` `jpeg` `webp` **`svg`** **`gif`** | `png` `jpeg` `webp` | `auto` 至 `max` | 支持 SVG 矢量图（`n=1`）与 GIF 动图（`frame_count` / `frame_duration_ms`） |\n| `gpt-image-2.5-sunburst` / `2.5-flare` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` 至 `max` | 正式支持透明背景；**不支持 `svg` 与 `gif`** |\n| `gpt-image-2` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` 至 `high` | 最高 `high` 质量；**不支持 `svg` 与 `gif`** |\n\n\u003e **跨协议路由提示**：若将公开模型路由到 Gemini 或国产上游，平台会自动将 `aspect_ratio`、`image_size`、`negative_prompt` 和参考图转换为目标上游所需格式，目标协议无法表达的可选字段会自动安全省略。\n",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "GPT Image / OpenAI Images 请求和响应形状；平台在此基础上增加可选扩展字段。"
+      },
+      {
+        "name": "用途",
+        "value": "调用方仍按 GPT Image / OpenAI Images 调用；请求先进入图片中间态，再由模型路由转换到 OpenAI、Gemini 或其他上游。它和官方 OpenAI Images 共用 /v1/images/* 入口，使用 X-Media2API-Protocol: MEDIA2API 选择平台协议，Client Key 必须允许该协议。仅允许 MEDIA2API 的 Key 可省略此请求头；未指定时其他 Key 使用 OpenAI 协议。"
+      },
+      {
+        "name": "模型",
+        "value": "使用已配置的模型名称，例如 gpt-image-2.6-sunburst、gpt-image-2.6-flare、gpt-image-2.5-sunburst 或 gpt-image-2。有渠道映射时按映射调用；也可以把 gpt-image-2.6 配置为自己的模型别名。"
+      },
+      {
+        "name": "GPT Image 基础",
+        "value": "沿用 /v1/images/generations 和 /v1/images/edits，以及 model、prompt、n、size、quality、image 等字段。响应使用 created 和 data[]。"
+      },
+      {
+        "name": "平台扩展",
+        "value": "negative_prompt、aspect_ratio、image_size、resolution，以及 JSON 形式的参考图 URL、Data URL 和裸 Base64；这些是平台在官方 GPT Image 形状上增加的可选输入。"
+      },
+      {
+        "name": "尺寸优先级",
+        "value": "明确像素 size 优先；省略或传 auto 时才使用 aspect_ratio 和 image_size。resolution 是 image_size 的兼容别名，同时传入时 image_size 优先。未指定尺寸时使用上游默认值。"
+      },
+      {
+        "name": "参数转换",
+        "value": "有对应字段才转换；目标协议无法表达的可选字段直接省略，由上游决定实际支持范围。"
+      },
+      {
+        "name": "参考图",
+        "value": "OpenAI 编辑语义仍使用 image；平台同时接受 image_url、images、reference_images 和 input_images，支持 HTTPS URL、data:image/*;base64、裸 Base64，以及包含 url、image_url、b64_json、base64 或 data 的对象。"
+      },
+      {
+        "name": "图片交付",
+        "value": "平台扩展 response_format，支持 url 和 b64_json；GPT Image 官方返回 Base64，URL 由平台保存图片后提供。默认策略只补未指定值，强制策略覆盖请求值。"
+      },
+      {
+        "name": "输出编码",
+        "value": "output_format 表示图片编码 png、jpeg、webp、svg 或 gif；gif 生成还支持 frame_count 与 frame_duration_ms。平台按系统或渠道的图片处理策略保留上游编码、按请求转换或强制转换（svg 与动图 gif 在保持上游编码策略下原样交付）。"
+      },
+      {
+        "name": "超时恢复",
+        "value": "请求通常直接返回 OpenAI Images 结果；如果上游处理超过同步等待时间，响应会带平台 job ID，可用 GET /v1/images/jobs/{id} 查询或 POST /cancel 取消。"
+      }
+    ],
+    "models": [
+      {
+        "id": "gpt-image-2.6-sunburst",
+        "label": "gpt-image-2.6-sunburst",
+        "facts": {
+          "conversion": "统一中间态转换；不可表达的可选字段省略。",
+          "output_formats_doc": "请求图片编码：png、jpeg、webp、svg 或 gif（svg 与 gif 仅图片生成可用，svg 需 n=1）；平台是否转换由系统或渠道的图片处理策略决定。",
+          "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "像素尺寸",
+            "default": "auto",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536"
+              },
+              {
+                "value": "auto",
+                "label": "自动"
+              }
+            ],
+            "dimensions": true,
+            "help": "可传任意正整数 WIDTHxHEIGHT；这里的选项只是常用示例，不是上游能力白名单。size 优先于比例和分辨率；不传时不补默认值。"
+          },
+          {
+            "id": "aspect_ratio",
+            "label": "宽高比",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ],
+            "help": "没有明确 size 时传给能表达比例的上游；不传时不补默认值。不同上游的可用比例由渠道能力决定。"
+          },
+          {
+            "id": "image_size",
+            "label": "分辨率档位",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "help": "image_size 表示 1K、2K、4K 等分辨率档位；只在没有明确 size 时参与换算，不传时不补默认值。"
+          },
+          {
+            "id": "output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              },
+              {
+                "value": "svg",
+                "label": "SVG · 矢量图"
+              },
+              {
+                "value": "gif",
+                "label": "GIF · 动图"
+              }
+            ],
+            "help": "表示目标图片编码，不决定返回 URL 还是 Base64；不指定时交给上游决定。svg 与 gif 仅支持图片生成，目标上游不支持时会省略或按上游能力报错。"
+          },
+          {
+            "id": "edit_output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
+          },
+          {
+            "id": "frame_count",
+            "label": "动图帧数",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "4",
+                "label": "4 帧"
+              },
+              {
+                "value": "8",
+                "label": "8 帧"
+              },
+              {
+                "value": "9",
+                "label": "9 帧（官方默认）"
+              },
+              {
+                "value": "12",
+                "label": "12 帧"
+              },
+              {
+                "value": "16",
+                "label": "16 帧"
+              }
+            ],
+            "help": "仅 output_format=gif 图片生成可用（2–16 帧）。"
+          },
+          {
+            "id": "frame_duration_ms",
+            "label": "单帧时长",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "100",
+                "label": "100 ms"
+              },
+              {
+                "value": "150",
+                "label": "150 ms"
+              },
+              {
+                "value": "200",
+                "label": "200 ms（官方默认）"
+              },
+              {
+                "value": "300",
+                "label": "300 ms"
+              },
+              {
+                "value": "500",
+                "label": "500 ms"
+              }
+            ],
+            "help": "仅 output_format=gif 图片生成可用（20–2000 ms）。"
+          },
+          {
+            "id": "gif_frame_count",
+            "label": "动图帧数",
+            "default": "9",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "4",
+                "label": "4 帧"
+              },
+              {
+                "value": "8",
+                "label": "8 帧"
+              },
+              {
+                "value": "9",
+                "label": "9 帧（官方默认）"
+              },
+              {
+                "value": "12",
+                "label": "12 帧"
+              },
+              {
+                "value": "16",
+                "label": "16 帧"
+              }
+            ],
+            "help": "2–16 帧；选择默认时省略此字段。"
+          },
+          {
+            "id": "gif_frame_duration_ms",
+            "label": "单帧时长",
+            "default": "200",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "100",
+                "label": "100 ms"
+              },
+              {
+                "value": "150",
+                "label": "150 ms"
+              },
+              {
+                "value": "200",
+                "label": "200 ms（官方默认）"
+              },
+              {
+                "value": "300",
+                "label": "300 ms"
+              },
+              {
+                "value": "500",
+                "label": "500 ms"
+              }
+            ],
+            "help": "20–2000 ms；选择默认时省略此字段。"
+          },
+          {
+            "id": "background",
+            "label": "背景",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "transparent",
+                "label": "透明"
+              },
+              {
+                "value": "opaque",
+                "label": "不透明"
+              }
+            ],
+            "help": "OpenAI Images 官方字段；目标上游不支持时省略。"
+          }
+        ],
+        "notes": [
+          "选项是平台请求示例，不代表每个 GPT Image 模型都支持所有取值；具体能力由上游判断。",
+          "moderation、input_fidelity、user 和 output_compression 保留在已注册的 OpenAI 扩展中；Gemini 等目标没有对应字段时会省略。",
+          "平台不把上游模型名拼接到 model；请在模型路由中显式配置映射。"
+        ]
+      },
+      {
+        "id": "gpt-image-2.6-flare",
+        "label": "gpt-image-2.6-flare",
+        "facts": {
+          "conversion": "统一中间态转换；不可表达的可选字段省略。",
+          "output_formats_doc": "请求图片编码：png、jpeg、webp、svg 或 gif（svg 与 gif 仅图片生成可用，svg 需 n=1）；平台是否转换由系统或渠道的图片处理策略决定。",
+          "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "像素尺寸",
+            "default": "auto",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536"
+              },
+              {
+                "value": "auto",
+                "label": "自动"
+              }
+            ],
+            "dimensions": true,
+            "help": "可传任意正整数 WIDTHxHEIGHT；这里的选项只是常用示例，不是上游能力白名单。size 优先于比例和分辨率；不传时不补默认值。"
+          },
+          {
+            "id": "aspect_ratio",
+            "label": "宽高比",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ],
+            "help": "没有明确 size 时传给能表达比例的上游；不传时不补默认值。不同上游的可用比例由渠道能力决定。"
+          },
+          {
+            "id": "image_size",
+            "label": "分辨率档位",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "help": "image_size 表示 1K、2K、4K 等分辨率档位；只在没有明确 size 时参与换算，不传时不补默认值。"
+          },
+          {
+            "id": "output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              },
+              {
+                "value": "svg",
+                "label": "SVG · 矢量图"
+              },
+              {
+                "value": "gif",
+                "label": "GIF · 动图"
+              }
+            ],
+            "help": "表示目标图片编码，不决定返回 URL 还是 Base64；不指定时交给上游决定。svg 与 gif 仅支持图片生成，目标上游不支持时会省略或按上游能力报错。"
+          },
+          {
+            "id": "edit_output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
+          },
+          {
+            "id": "frame_count",
+            "label": "动图帧数",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "4",
+                "label": "4 帧"
+              },
+              {
+                "value": "8",
+                "label": "8 帧"
+              },
+              {
+                "value": "9",
+                "label": "9 帧（官方默认）"
+              },
+              {
+                "value": "12",
+                "label": "12 帧"
+              },
+              {
+                "value": "16",
+                "label": "16 帧"
+              }
+            ],
+            "help": "仅 output_format=gif 图片生成可用（2–16 帧）。"
+          },
+          {
+            "id": "frame_duration_ms",
+            "label": "单帧时长",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "100",
+                "label": "100 ms"
+              },
+              {
+                "value": "150",
+                "label": "150 ms"
+              },
+              {
+                "value": "200",
+                "label": "200 ms（官方默认）"
+              },
+              {
+                "value": "300",
+                "label": "300 ms"
+              },
+              {
+                "value": "500",
+                "label": "500 ms"
+              }
+            ],
+            "help": "仅 output_format=gif 图片生成可用（20–2000 ms）。"
+          },
+          {
+            "id": "gif_frame_count",
+            "label": "动图帧数",
+            "default": "9",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "4",
+                "label": "4 帧"
+              },
+              {
+                "value": "8",
+                "label": "8 帧"
+              },
+              {
+                "value": "9",
+                "label": "9 帧（官方默认）"
+              },
+              {
+                "value": "12",
+                "label": "12 帧"
+              },
+              {
+                "value": "16",
+                "label": "16 帧"
+              }
+            ],
+            "help": "2–16 帧；选择默认时省略此字段。"
+          },
+          {
+            "id": "gif_frame_duration_ms",
+            "label": "单帧时长",
+            "default": "200",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "100",
+                "label": "100 ms"
+              },
+              {
+                "value": "150",
+                "label": "150 ms"
+              },
+              {
+                "value": "200",
+                "label": "200 ms（官方默认）"
+              },
+              {
+                "value": "300",
+                "label": "300 ms"
+              },
+              {
+                "value": "500",
+                "label": "500 ms"
+              }
+            ],
+            "help": "20–2000 ms；选择默认时省略此字段。"
+          },
+          {
+            "id": "background",
+            "label": "背景",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "transparent",
+                "label": "透明"
+              },
+              {
+                "value": "opaque",
+                "label": "不透明"
+              }
+            ],
+            "help": "OpenAI Images 官方字段；目标上游不支持时省略。"
+          }
+        ],
+        "notes": [
+          "选项是平台请求示例，不代表每个 GPT Image 模型都支持所有取值；具体能力由上游判断。",
+          "moderation、input_fidelity、user 和 output_compression 保留在已注册的 OpenAI 扩展中；Gemini 等目标没有对应字段时会省略。",
+          "平台不把上游模型名拼接到 model；请在模型路由中显式配置映射。"
+        ]
+      },
+      {
+        "id": "gpt-image-2.5-sunburst",
+        "label": "gpt-image-2.5-sunburst",
+        "facts": {
+          "conversion": "统一中间态转换；不可表达的可选字段省略。",
+          "output_formats_doc": "请求图片编码：png、jpeg、webp（当前参考模型不支持 svg 与 gif）；平台是否转换由系统或渠道的图片处理策略决定。",
+          "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "像素尺寸",
+            "default": "auto",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536"
+              },
+              {
+                "value": "auto",
+                "label": "自动"
+              }
+            ],
+            "dimensions": true,
+            "help": "可传任意正整数 WIDTHxHEIGHT；这里的选项只是常用示例，不是上游能力白名单。size 优先于比例和分辨率；不传时不补默认值。"
+          },
+          {
+            "id": "aspect_ratio",
+            "label": "宽高比",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ],
+            "help": "没有明确 size 时传给能表达比例的上游；不传时不补默认值。不同上游的可用比例由渠道能力决定。"
+          },
+          {
+            "id": "image_size",
+            "label": "分辨率档位",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "help": "image_size 表示 1K、2K、4K 等分辨率档位；只在没有明确 size 时参与换算，不传时不补默认值。"
+          },
+          {
+            "id": "output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "表示目标图片编码，不决定返回 URL 还是 Base64；当前参考模型支持 PNG、JPEG 或 WebP。"
+          },
+          {
+            "id": "edit_output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
+          },
+          {
+            "id": "background",
+            "label": "背景",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "transparent",
+                "label": "透明"
+              },
+              {
+                "value": "opaque",
+                "label": "不透明"
+              }
+            ],
+            "help": "OpenAI Images 官方字段；目标上游不支持时省略。"
+          }
+        ],
+        "notes": [
+          "选项是平台请求示例，不代表每个 GPT Image 模型都支持所有取值；具体能力由上游判断。",
+          "moderation、input_fidelity、user 和 output_compression 保留在已注册的 OpenAI 扩展中；Gemini 等目标没有对应字段时会省略。",
+          "平台不把上游模型名拼接到 model；请在模型路由中显式配置映射。"
+        ]
+      },
+      {
+        "id": "gpt-image-2.5-flare",
+        "label": "gpt-image-2.5-flare",
+        "facts": {
+          "conversion": "统一中间态转换；不可表达的可选字段省略。",
+          "output_formats_doc": "请求图片编码：png、jpeg、webp（当前参考模型不支持 svg 与 gif）；平台是否转换由系统或渠道的图片处理策略决定。",
+          "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "像素尺寸",
+            "default": "auto",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536"
+              },
+              {
+                "value": "auto",
+                "label": "自动"
+              }
+            ],
+            "dimensions": true,
+            "help": "可传任意正整数 WIDTHxHEIGHT；这里的选项只是常用示例，不是上游能力白名单。size 优先于比例和分辨率；不传时不补默认值。"
+          },
+          {
+            "id": "aspect_ratio",
+            "label": "宽高比",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ],
+            "help": "没有明确 size 时传给能表达比例的上游；不传时不补默认值。不同上游的可用比例由渠道能力决定。"
+          },
+          {
+            "id": "image_size",
+            "label": "分辨率档位",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "help": "image_size 表示 1K、2K、4K 等分辨率档位；只在没有明确 size 时参与换算，不传时不补默认值。"
+          },
+          {
+            "id": "output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "表示目标图片编码，不决定返回 URL 还是 Base64；当前参考模型支持 PNG、JPEG 或 WebP。"
+          },
+          {
+            "id": "edit_output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
+          },
+          {
+            "id": "background",
+            "label": "背景",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "transparent",
+                "label": "透明"
+              },
+              {
+                "value": "opaque",
+                "label": "不透明"
+              }
+            ],
+            "help": "OpenAI Images 官方字段；目标上游不支持时省略。"
+          }
+        ],
+        "notes": [
+          "选项是平台请求示例，不代表每个 GPT Image 模型都支持所有取值；具体能力由上游判断。",
+          "moderation、input_fidelity、user 和 output_compression 保留在已注册的 OpenAI 扩展中；Gemini 等目标没有对应字段时会省略。",
+          "平台不把上游模型名拼接到 model；请在模型路由中显式配置映射。"
+        ]
+      },
+      {
+        "id": "gpt-image-2",
+        "label": "gpt-image-2",
+        "facts": {
+          "conversion": "统一中间态转换；不可表达的可选字段省略。",
+          "output_formats_doc": "请求图片编码：png、jpeg、webp（当前参考模型不支持 svg 与 gif）；平台是否转换由系统或渠道的图片处理策略决定。",
+          "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "像素尺寸",
+            "default": "auto",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536"
+              },
+              {
+                "value": "auto",
+                "label": "自动"
+              }
+            ],
+            "dimensions": true,
+            "help": "可传任意正整数 WIDTHxHEIGHT；这里的选项只是常用示例，不是上游能力白名单。size 优先于比例和分辨率；不传时不补默认值。"
+          },
+          {
+            "id": "aspect_ratio",
+            "label": "宽高比",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ],
+            "help": "没有明确 size 时传给能表达比例的上游；不传时不补默认值。不同上游的可用比例由渠道能力决定。"
+          },
+          {
+            "id": "image_size",
+            "label": "分辨率档位",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "help": "image_size 表示 1K、2K、4K 等分辨率档位；只在没有明确 size 时参与换算，不传时不补默认值。"
+          },
+          {
+            "id": "output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "表示目标图片编码，不决定返回 URL 还是 Base64；当前参考模型支持 PNG、JPEG 或 WebP。"
+          },
+          {
+            "id": "edit_output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
+          },
+          {
+            "id": "background",
+            "label": "背景",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "transparent",
+                "label": "透明"
+              },
+              {
+                "value": "opaque",
+                "label": "不透明"
+              }
+            ],
+            "help": "OpenAI Images 官方字段；目标上游不支持时省略。"
+          }
+        ],
+        "notes": [
+          "选项是平台请求示例，不代表每个 GPT Image 模型都支持所有取值；具体能力由上游判断。",
+          "moderation、input_fidelity、user 和 output_compression 保留在已注册的 OpenAI 扩展中；Gemini 等目标没有对应字段时会省略。",
+          "平台不把上游模型名拼接到 model；请在模型路由中显式配置映射。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "model",
+            "value": "已配置的模型名称，例如 {{model}}；有渠道映射时使用对应的上游模型名。"
+          },
+          {
+            "name": "prompt",
+            "value": "图片描述。文生图必填；传入参考图时可省略。"
+          },
+          {
+            "name": "n",
+            "value": "请求图片数量，默认 1；上游是否支持该数量由渠道决定。"
+          },
+          {
+            "name": "size",
+            "value": "像素尺寸，例如 1536x1024；明确像素优先于比例和分辨率。省略或传 auto 时使用其他尺寸字段。"
+          },
+          {
+            "name": "aspect_ratio",
+            "value": "宽高比，例如 1:1、3:2、16:9；没有 size 时转换到目标协议能表达的比例字段。"
+          },
+          {
+            "name": "image_size",
+            "value": "分辨率档位，例如 1K、2K、4K；没有 size 时参与目标协议转换。"
+          },
+          {
+            "name": "resolution",
+            "value": "image_size 的兼容别名，表示同一个分辨率档位；同时传入时 image_size 优先。"
+          },
+          {
+            "name": "quality",
+            "value": "图片质量，例如 auto、low、medium、high；具体取值由上游模型决定。"
+          },
+          {
+            "name": "response_format",
+            "value": "返回 url 或 b64_json。省略时使用默认返回策略；强制返回策略可覆盖请求值。URL 返回是平台扩展能力。"
+          },
+          {
+            "name": "output_format",
+            "value": "{{output_formats_doc}}"
+          },
+          {
+            "name": "frame_count / frame_duration_ms",
+            "value": "仅 gpt-image-2.6 系列在 output_format=gif 生图时可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。",
+            "models": [
+              "gpt-image-2.6-sunburst",
+              "gpt-image-2.6-flare"
+            ]
+          },
+          {
+            "name": "output_compression",
+            "value": "图片压缩质量，整数 0–100；由支持此参数的上游处理。"
+          },
+          {
+            "name": "background",
+            "value": "背景要求：auto、transparent 或 opaque；具体支持范围由上游决定。"
+          },
+          {
+            "name": "moderation",
+            "value": "审核级别：auto 或 low；有对应字段时传给上游。"
+          },
+          {
+            "name": "negative_prompt",
+            "value": "平台扩展：描述不希望出现的内容；目标协议没有对应字段时省略。"
+          },
+          {
+            "name": "user",
+            "value": "调用方提供的用户标识；有对应字段时传给上游。"
+          },
+          {
+            "name": "响应",
+            "value": "返回 created、model 和 data[]；每项为 url 或 b64_json。"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "model",
+            "value": "已配置的模型名称，例如 {{model}}。"
+          },
+          {
+            "name": "prompt",
+            "value": "描述希望对参考图做出的修改；当前平台也接受只传参考图。"
+          },
+          {
+            "name": "image",
+            "value": "主要参考图字段。支持文件上传；JSON 请求可传 HTTPS URL、Data URL、裸 Base64 或对象，单张和数组均可。"
+          },
+          {
+            "name": "image_url",
+            "value": "平台兼容字段：也可用它传入参考图 URL。"
+          },
+          {
+            "name": "images",
+            "value": "image 的兼容写法，可传多张参考图。"
+          },
+          {
+            "name": "reference_images",
+            "value": "image 的兼容写法，可传多张参考图。"
+          },
+          {
+            "name": "input_images",
+            "value": "image 的兼容写法，可传多张参考图。同一张图只需使用一种字段。"
+          },
+          {
+            "name": "input_fidelity",
+            "value": "参考图保真度：low 或 high；由支持此参数的上游处理。"
+          },
+          {
+            "name": "参考图对象",
+            "value": "可使用 url、image_url、b64_json、base64 或 data 属性。下游 URL、Base64 和上传文件先进入平台 Artifact 中间态；平台再按目标上游协议与模型能力选择可用的素材传输方式，无需在渠道手动配置 URL/Base64 转换。"
+          },
+          {
+            "name": "其他参数",
+            "value": "n、size、aspect_ratio、image_size、resolution、quality、response_format、output_format 等与图片生成相同。"
+          },
+          {
+            "name": "响应",
+            "value": "与图片生成相同，按交付策略返回 data[].url 或 data[].b64_json。"
+          }
+        ]
+      },
+      {
+        "id": "job",
+        "label": "任务查询与取消",
+        "fields": [
+          {
+            "name": "查询",
+            "value": "GET /v1/images/jobs/{id}；处理中返回 202 和 status=pending，完成后返回统一图片结果。"
+          },
+          {
+            "name": "取消",
+            "value": "POST /v1/images/jobs/{id}/cancel；取消只作用于平台任务。"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "生成 · URL 返回",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_CLIENT_KEY",
+            "Content-Type": "application/json",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "auto",
+              "background": "auto",
+              "frame_count": 9,
+              "frame_duration_ms": 200,
+              "image_size": "auto",
+              "model": "gpt-image-2.6-sunburst",
+              "n": 1,
+              "output_format": "auto",
+              "prompt": "一只在窗边晒太阳的橘猫",
+              "response_format": "url",
+              "size": "auto"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "aspect_ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "image_size",
+            "target": "body",
+            "path": [
+              "image_size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "output_format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "background",
+            "target": "body",
+            "path": [
+              "background"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "frame_count",
+            "optional": true,
+            "target": "body",
+            "path": [
+              "frame_count"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "frame_duration_ms",
+            "optional": true,
+            "target": "body",
+            "path": [
+              "frame_duration_ms"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://your-media2api.example.com/images/RESULT_ID"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst"
+        },
+        "response_note": "返回平台保存后的图片地址。明确像素 size 优先；要使用比例和分辨率组合，请将像素尺寸设为自动。"
+      },
+      {
+        "id": "generate-base64",
+        "label": "生成 · Base64 返回",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_CLIENT_KEY",
+            "Content-Type": "application/json",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "auto",
+              "background": "auto",
+              "frame_count": 9,
+              "frame_duration_ms": 200,
+              "image_size": "auto",
+              "model": "gpt-image-2.6-sunburst",
+              "n": 1,
+              "output_format": "auto",
+              "prompt": "一只在窗边晒太阳的橘猫",
+              "response_format": "b64_json",
+              "size": "auto"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "aspect_ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "image_size",
+            "target": "body",
+            "path": [
+              "image_size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "output_format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "background",
+            "target": "body",
+            "path": [
+              "background"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "frame_count",
+            "optional": true,
+            "target": "body",
+            "path": [
+              "frame_count"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "frame_duration_ms",
+            "optional": true,
+            "target": "body",
+            "path": [
+              "frame_duration_ms"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst"
+        },
+        "response_note": "data[].b64_json 是图片的 Base64 内容，不包含 Data URL 前缀。"
+      },
+      {
+        "id": "generate-svg",
+        "label": "生成 · SVG 矢量图",
+        "models": [
+          "gpt-image-2.6-sunburst",
+          "gpt-image-2.6-flare"
+        ],
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_CLIENT_KEY",
+            "Content-Type": "application/json",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "auto",
+              "image_size": "auto",
+              "model": "gpt-image-2.6-sunburst",
+              "n": 1,
+              "output_format": "svg",
+              "prompt": "极简几何山峰品牌图标，扁平矢量线条",
+              "response_format": "url",
+              "size": "auto"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "aspect_ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "image_size",
+            "target": "body",
+            "path": [
+              "image_size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://your-media2api.example.com/images/RESULT_ID"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst",
+          "output_format": "svg"
+        },
+        "response_note": "SVG 矢量输出仅支持图片生成且 n=1；平台通过安全沙箱响应头托管交付 image/svg+xml。"
+      },
+      {
+        "id": "generate-gif",
+        "label": "生成 · GIF 动图",
+        "models": [
+          "gpt-image-2.6-sunburst",
+          "gpt-image-2.6-flare"
+        ],
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_CLIENT_KEY",
+            "Content-Type": "application/json",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "auto",
+              "frame_count": 9,
+              "frame_duration_ms": 200,
+              "image_size": "auto",
+              "model": "gpt-image-2.6-sunburst",
+              "n": 1,
+              "output_format": "gif",
+              "prompt": "夜空中缓缓升起的纸灯笼，柔和循环动画",
+              "response_format": "url",
+              "size": "auto"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "aspect_ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "image_size",
+            "target": "body",
+            "path": [
+              "image_size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "gif_frame_count",
+            "target": "body",
+            "path": [
+              "frame_count"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "gif_frame_duration_ms",
+            "target": "body",
+            "path": [
+              "frame_duration_ms"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://your-media2api.example.com/images/RESULT_ID"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst",
+          "output_format": "gif"
+        },
+        "response_note": "GIF 动图支持 frame_count（2–16）与 frame_duration_ms（20–2000 毫秒）；平台完整保留多帧动图并托管交付。"
+      },
+      {
+        "id": "edit",
+        "label": "编辑 · URL 参考图",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_CLIENT_KEY",
+            "Content-Type": "application/json",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "auto",
+              "background": "auto",
+              "image": "https://your-image-host.example/reference.png",
+              "image_size": "auto",
+              "model": "gpt-image-2.6-sunburst",
+              "output_format": "auto",
+              "prompt": "把杯子改成蓝色，保持构图",
+              "response_format": "url",
+              "size": "auto"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "aspect_ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "image_size",
+            "target": "body",
+            "path": [
+              "image_size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "edit_output_format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "background",
+            "target": "body",
+            "path": [
+              "background"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://your-media2api.example.com/images/RESULT_ID"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst"
+        },
+        "response_note": "沿用 image 字段，用 URL 提供参考图。请求中的参考图格式与响应返回方式互不影响。"
+      },
+      {
+        "id": "edit-base64",
+        "label": "编辑 · Base64 参考图",
+        "request": {
+          "endpoint": "https://your-media2api.example.com/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_CLIENT_KEY",
+            "Content-Type": "application/json",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "auto",
+              "background": "auto",
+              "image": {
+                "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+              },
+              "image_size": "auto",
+              "model": "gpt-image-2.6-sunburst",
+              "output_format": "auto",
+              "prompt": "把杯子改成蓝色，保持构图",
+              "response_format": "b64_json",
+              "size": "auto"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "aspect_ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "image_size",
+            "target": "body",
+            "path": [
+              "image_size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "edit_output_format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "background",
+            "target": "body",
+            "path": [
+              "background"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst"
+        },
+        "response_note": "image 也可直接传裸 Base64 或 data:image/png;base64,...；多张参考图使用数组。"
+      },
+      {
+        "id": "poll",
+        "label": "查询任务",
+        "description": "当同步等待超时后查询平台任务。",
+        "request": {
+          "method": "GET",
+          "endpoint": "https://your-media2api.example.com/v1/images/jobs/RETURNED_JOB_ID",
+          "headers": {
+            "Authorization": "Bearer YOUR_CLIENT_KEY",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "none"
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://your-media2api.example.com/images/RESULT_ID"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst"
+        },
+        "response_note": "使用提交时返回的 X-Media2API-Job-ID；处理中返回 HTTP 202 和 status=pending，成功后返回图片结果。"
+      },
+      {
+        "id": "cancel",
+        "label": "取消任务",
+        "request": {
+          "method": "POST",
+          "endpoint": "https://your-media2api.example.com/v1/images/jobs/RETURNED_JOB_ID/cancel",
+          "headers": {
+            "Authorization": "Bearer YOUR_CLIENT_KEY",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "none"
+          }
+        },
+        "response": {
+          "id": "RETURNED_JOB_ID",
+          "status": "canceled"
+        },
+        "response_note": "确认取消后返回 status=canceled；仍在处理时返回 HTTP 202 和 status=pending，已经完成则返回图片结果。"
+      }
+    ],
+    "links": [
+      {
+        "label": "OpenAI Images 官方文档",
+        "url": "https://developers.openai.com/api/reference/resources/images/methods/generate"
+      },
+      {
+        "label": "GPT Image 扩展 OpenAPI",
+        "url": "https://github.com/yukkcat/media2api/blob/main/docs/api/platform-images.yaml"
+      },
+      {
+        "label": "图片中间态契约",
+        "url": "https://github.com/yukkcat/media2api/blob/main/docs/design/image-intermediate-contract-v0.1.zh-CN.md"
+      }
+    ]
+  },
+  "provider_documentation": {
+    "schema_version": "v1",
+    "generate_example": "generate",
+    "summary": "通过 M2A OpenAI Images 调用兼容上游：支持 URL / Base64 参考图、扩展尺寸字段和图片任务查询、取消。",
+    "audience": "渠道 · 上游调用",
+    "guide_markdown": "## M2A OpenAI 扩展协议与参考模型说明\n\nM2A OpenAI Images 在完整保留 [OpenAI Images 官方格式](https://developers.openai.com/api/reference/resources/images/methods/generate) 的基础上，提供统一跨协议扩展字段（比例 `aspect_ratio`、分辨率档位 `image_size`、JSON URL/Base64 参考图、托管链接 `response_format: \"url\"` 与异步任务查询/取消）。当路由到不同 GPT Image 上游模型时，官方编码与参数支持范围如下：\n\n| 参考模型 ID | 生成编码格式 (output_format) | 编辑编码格式 | 质量档位 | 专属能力与上游边界 |\n| :--- | :--- | :--- | :--- | :--- |\n| `gpt-image-2.6-sunburst` / `2.6-flare` | `png` `jpeg` `webp` **`svg`** **`gif`** | `png` `jpeg` `webp` | `auto` 至 `max` | 支持 SVG 矢量图（`n=1`）与 GIF 动图（`frame_count` / `frame_duration_ms`） |\n| `gpt-image-2.5-sunburst` / `2.5-flare` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` 至 `max` | 正式支持透明背景；**不支持 `svg` 与 `gif`** |\n| `gpt-image-2` | `png` `jpeg` `webp` | `png` `jpeg` `webp` | `auto` 至 `high` | 最高 `high` 质量；**不支持 `svg` 与 `gif`** |\n\n\u003e **跨协议路由提示**：若将公开模型路由到 Gemini 或国产上游，平台会自动将 `aspect_ratio`、`image_size`、`negative_prompt` 和参考图转换为目标上游所需格式，目标协议无法表达的可选字段会自动安全省略。\n",
+    "overview": [
+      {
+        "name": "接口格式",
+        "value": "GPT Image / OpenAI Images 扩展格式；渠道地址填写上游 API 基础地址，例如 https://your-upstream.example.com/v1。"
+      },
+      {
+        "name": "用途",
+        "value": "渠道选择此插件后，平台把请求转换为 M2A OpenAI Images 格式发送给上游，固定携带 X-Media2API-Protocol: MEDIA2API。"
+      },
+      {
+        "name": "模型",
+        "value": "model 使用渠道映射后的上游模型名称，示例模型与官方 OpenAI Images 一致。"
+      },
+      {
+        "name": "鉴权",
+        "value": "Authorization: Bearer YOUR_UPSTREAM_KEY，使用此渠道保存的上游 Key。"
+      },
+      {
+        "name": "参考图",
+        "value": "JSON image 支持 URL 和 Base64。平台先将输入材料化为 Artifact，再按目标上游能力编码；例如 OpenAI 上游支持 Base64/文件输入时，下游 URL 会先被平台获取并转为素材字节，再以 Base64/文件方式提交。无需手动配置 URL/Base64 转换。"
+      },
+      {
+        "name": "异步任务",
+        "value": "HTTP 202 返回 id 和 status=pending；插件通过 GET /images/jobs/{id} 查询原任务，通过 POST /images/jobs/{id}/cancel 请求取消。"
+      },
+      {
+        "name": "结果",
+        "value": "成功返回 data[].url 或 data[].b64_json；平台保存结果后，按下游协议和渠道交付配置返回。"
+      }
+    ],
+    "models": [
+      {
+        "id": "gpt-image-2.6-sunburst",
+        "label": "gpt-image-2.6-sunburst",
+        "facts": {
+          "conversion": "统一中间态转换；不可表达的可选字段省略。",
+          "output_formats_doc": "请求图片编码：png、jpeg、webp、svg 或 gif（svg 与 gif 仅图片生成可用，svg 需 n=1）；平台是否转换由系统或渠道的图片处理策略决定。",
+          "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "像素尺寸",
+            "default": "auto",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536"
+              },
+              {
+                "value": "auto",
+                "label": "自动"
+              }
+            ],
+            "dimensions": true,
+            "help": "可传任意正整数 WIDTHxHEIGHT；这里的选项只是常用示例，不是上游能力白名单。size 优先于比例和分辨率；不传时不补默认值。"
+          },
+          {
+            "id": "aspect_ratio",
+            "label": "宽高比",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ],
+            "help": "没有明确 size 时传给能表达比例的上游；不传时不补默认值。不同上游的可用比例由渠道能力决定。"
+          },
+          {
+            "id": "image_size",
+            "label": "分辨率档位",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "help": "image_size 表示 1K、2K、4K 等分辨率档位；只在没有明确 size 时参与换算，不传时不补默认值。"
+          },
+          {
+            "id": "output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              },
+              {
+                "value": "svg",
+                "label": "SVG · 矢量图"
+              },
+              {
+                "value": "gif",
+                "label": "GIF · 动图"
+              }
+            ],
+            "help": "表示目标图片编码，不决定返回 URL 还是 Base64；不指定时交给上游决定。svg 与 gif 仅支持图片生成，目标上游不支持时会省略或按上游能力报错。"
+          },
+          {
+            "id": "edit_output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
+          },
+          {
+            "id": "frame_count",
+            "label": "动图帧数",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "4",
+                "label": "4 帧"
+              },
+              {
+                "value": "8",
+                "label": "8 帧"
+              },
+              {
+                "value": "9",
+                "label": "9 帧（官方默认）"
+              },
+              {
+                "value": "12",
+                "label": "12 帧"
+              },
+              {
+                "value": "16",
+                "label": "16 帧"
+              }
+            ],
+            "help": "仅 output_format=gif 图片生成可用（2–16 帧）。"
+          },
+          {
+            "id": "frame_duration_ms",
+            "label": "单帧时长",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "100",
+                "label": "100 ms"
+              },
+              {
+                "value": "150",
+                "label": "150 ms"
+              },
+              {
+                "value": "200",
+                "label": "200 ms（官方默认）"
+              },
+              {
+                "value": "300",
+                "label": "300 ms"
+              },
+              {
+                "value": "500",
+                "label": "500 ms"
+              }
+            ],
+            "help": "仅 output_format=gif 图片生成可用（20–2000 ms）。"
+          },
+          {
+            "id": "gif_frame_count",
+            "label": "动图帧数",
+            "default": "9",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "4",
+                "label": "4 帧"
+              },
+              {
+                "value": "8",
+                "label": "8 帧"
+              },
+              {
+                "value": "9",
+                "label": "9 帧（官方默认）"
+              },
+              {
+                "value": "12",
+                "label": "12 帧"
+              },
+              {
+                "value": "16",
+                "label": "16 帧"
+              }
+            ],
+            "help": "2–16 帧；选择默认时省略此字段。"
+          },
+          {
+            "id": "gif_frame_duration_ms",
+            "label": "单帧时长",
+            "default": "200",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "100",
+                "label": "100 ms"
+              },
+              {
+                "value": "150",
+                "label": "150 ms"
+              },
+              {
+                "value": "200",
+                "label": "200 ms（官方默认）"
+              },
+              {
+                "value": "300",
+                "label": "300 ms"
+              },
+              {
+                "value": "500",
+                "label": "500 ms"
+              }
+            ],
+            "help": "20–2000 ms；选择默认时省略此字段。"
+          },
+          {
+            "id": "background",
+            "label": "背景",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "transparent",
+                "label": "透明"
+              },
+              {
+                "value": "opaque",
+                "label": "不透明"
+              }
+            ],
+            "help": "OpenAI Images 官方字段；目标上游不支持时省略。"
+          }
+        ],
+        "notes": [
+          "选项是平台请求示例，不代表每个 GPT Image 模型都支持所有取值；具体能力由上游判断。",
+          "moderation、input_fidelity、user 和 output_compression 保留在已注册的 OpenAI 扩展中；Gemini 等目标没有对应字段时会省略。",
+          "平台不把上游模型名拼接到 model；请在模型路由中显式配置映射。"
+        ]
+      },
+      {
+        "id": "gpt-image-2.6-flare",
+        "label": "gpt-image-2.6-flare",
+        "facts": {
+          "conversion": "统一中间态转换；不可表达的可选字段省略。",
+          "output_formats_doc": "请求图片编码：png、jpeg、webp、svg 或 gif（svg 与 gif 仅图片生成可用，svg 需 n=1）；平台是否转换由系统或渠道的图片处理策略决定。",
+          "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "像素尺寸",
+            "default": "auto",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536"
+              },
+              {
+                "value": "auto",
+                "label": "自动"
+              }
+            ],
+            "dimensions": true,
+            "help": "可传任意正整数 WIDTHxHEIGHT；这里的选项只是常用示例，不是上游能力白名单。size 优先于比例和分辨率；不传时不补默认值。"
+          },
+          {
+            "id": "aspect_ratio",
+            "label": "宽高比",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ],
+            "help": "没有明确 size 时传给能表达比例的上游；不传时不补默认值。不同上游的可用比例由渠道能力决定。"
+          },
+          {
+            "id": "image_size",
+            "label": "分辨率档位",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "help": "image_size 表示 1K、2K、4K 等分辨率档位；只在没有明确 size 时参与换算，不传时不补默认值。"
+          },
+          {
+            "id": "output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              },
+              {
+                "value": "svg",
+                "label": "SVG · 矢量图"
+              },
+              {
+                "value": "gif",
+                "label": "GIF · 动图"
+              }
+            ],
+            "help": "表示目标图片编码，不决定返回 URL 还是 Base64；不指定时交给上游决定。svg 与 gif 仅支持图片生成，目标上游不支持时会省略或按上游能力报错。"
+          },
+          {
+            "id": "edit_output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
+          },
+          {
+            "id": "frame_count",
+            "label": "动图帧数",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "4",
+                "label": "4 帧"
+              },
+              {
+                "value": "8",
+                "label": "8 帧"
+              },
+              {
+                "value": "9",
+                "label": "9 帧（官方默认）"
+              },
+              {
+                "value": "12",
+                "label": "12 帧"
+              },
+              {
+                "value": "16",
+                "label": "16 帧"
+              }
+            ],
+            "help": "仅 output_format=gif 图片生成可用（2–16 帧）。"
+          },
+          {
+            "id": "frame_duration_ms",
+            "label": "单帧时长",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "100",
+                "label": "100 ms"
+              },
+              {
+                "value": "150",
+                "label": "150 ms"
+              },
+              {
+                "value": "200",
+                "label": "200 ms（官方默认）"
+              },
+              {
+                "value": "300",
+                "label": "300 ms"
+              },
+              {
+                "value": "500",
+                "label": "500 ms"
+              }
+            ],
+            "help": "仅 output_format=gif 图片生成可用（20–2000 ms）。"
+          },
+          {
+            "id": "gif_frame_count",
+            "label": "动图帧数",
+            "default": "9",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "4",
+                "label": "4 帧"
+              },
+              {
+                "value": "8",
+                "label": "8 帧"
+              },
+              {
+                "value": "9",
+                "label": "9 帧（官方默认）"
+              },
+              {
+                "value": "12",
+                "label": "12 帧"
+              },
+              {
+                "value": "16",
+                "label": "16 帧"
+              }
+            ],
+            "help": "2–16 帧；选择默认时省略此字段。"
+          },
+          {
+            "id": "gif_frame_duration_ms",
+            "label": "单帧时长",
+            "default": "200",
+            "options": [
+              {
+                "value": "default",
+                "label": "默认 · 不指定"
+              },
+              {
+                "value": "100",
+                "label": "100 ms"
+              },
+              {
+                "value": "150",
+                "label": "150 ms"
+              },
+              {
+                "value": "200",
+                "label": "200 ms（官方默认）"
+              },
+              {
+                "value": "300",
+                "label": "300 ms"
+              },
+              {
+                "value": "500",
+                "label": "500 ms"
+              }
+            ],
+            "help": "20–2000 ms；选择默认时省略此字段。"
+          },
+          {
+            "id": "background",
+            "label": "背景",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "transparent",
+                "label": "透明"
+              },
+              {
+                "value": "opaque",
+                "label": "不透明"
+              }
+            ],
+            "help": "OpenAI Images 官方字段；目标上游不支持时省略。"
+          }
+        ],
+        "notes": [
+          "选项是平台请求示例，不代表每个 GPT Image 模型都支持所有取值；具体能力由上游判断。",
+          "moderation、input_fidelity、user 和 output_compression 保留在已注册的 OpenAI 扩展中；Gemini 等目标没有对应字段时会省略。",
+          "平台不把上游模型名拼接到 model；请在模型路由中显式配置映射。"
+        ]
+      },
+      {
+        "id": "gpt-image-2.5-sunburst",
+        "label": "gpt-image-2.5-sunburst",
+        "facts": {
+          "conversion": "统一中间态转换；不可表达的可选字段省略。",
+          "output_formats_doc": "请求图片编码：png、jpeg、webp（当前参考模型不支持 svg 与 gif）；平台是否转换由系统或渠道的图片处理策略决定。",
+          "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "像素尺寸",
+            "default": "auto",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536"
+              },
+              {
+                "value": "auto",
+                "label": "自动"
+              }
+            ],
+            "dimensions": true,
+            "help": "可传任意正整数 WIDTHxHEIGHT；这里的选项只是常用示例，不是上游能力白名单。size 优先于比例和分辨率；不传时不补默认值。"
+          },
+          {
+            "id": "aspect_ratio",
+            "label": "宽高比",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ],
+            "help": "没有明确 size 时传给能表达比例的上游；不传时不补默认值。不同上游的可用比例由渠道能力决定。"
+          },
+          {
+            "id": "image_size",
+            "label": "分辨率档位",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "help": "image_size 表示 1K、2K、4K 等分辨率档位；只在没有明确 size 时参与换算，不传时不补默认值。"
+          },
+          {
+            "id": "output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "表示目标图片编码，不决定返回 URL 还是 Base64；当前参考模型支持 PNG、JPEG 或 WebP。"
+          },
+          {
+            "id": "edit_output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
+          },
+          {
+            "id": "background",
+            "label": "背景",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "transparent",
+                "label": "透明"
+              },
+              {
+                "value": "opaque",
+                "label": "不透明"
+              }
+            ],
+            "help": "OpenAI Images 官方字段；目标上游不支持时省略。"
+          }
+        ],
+        "notes": [
+          "选项是平台请求示例，不代表每个 GPT Image 模型都支持所有取值；具体能力由上游判断。",
+          "moderation、input_fidelity、user 和 output_compression 保留在已注册的 OpenAI 扩展中；Gemini 等目标没有对应字段时会省略。",
+          "平台不把上游模型名拼接到 model；请在模型路由中显式配置映射。"
+        ]
+      },
+      {
+        "id": "gpt-image-2.5-flare",
+        "label": "gpt-image-2.5-flare",
+        "facts": {
+          "conversion": "统一中间态转换；不可表达的可选字段省略。",
+          "output_formats_doc": "请求图片编码：png、jpeg、webp（当前参考模型不支持 svg 与 gif）；平台是否转换由系统或渠道的图片处理策略决定。",
+          "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "像素尺寸",
+            "default": "auto",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536"
+              },
+              {
+                "value": "auto",
+                "label": "自动"
+              }
+            ],
+            "dimensions": true,
+            "help": "可传任意正整数 WIDTHxHEIGHT；这里的选项只是常用示例，不是上游能力白名单。size 优先于比例和分辨率；不传时不补默认值。"
+          },
+          {
+            "id": "aspect_ratio",
+            "label": "宽高比",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ],
+            "help": "没有明确 size 时传给能表达比例的上游；不传时不补默认值。不同上游的可用比例由渠道能力决定。"
+          },
+          {
+            "id": "image_size",
+            "label": "分辨率档位",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "help": "image_size 表示 1K、2K、4K 等分辨率档位；只在没有明确 size 时参与换算，不传时不补默认值。"
+          },
+          {
+            "id": "output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "表示目标图片编码，不决定返回 URL 还是 Base64；当前参考模型支持 PNG、JPEG 或 WebP。"
+          },
+          {
+            "id": "edit_output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
+          },
+          {
+            "id": "background",
+            "label": "背景",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "transparent",
+                "label": "透明"
+              },
+              {
+                "value": "opaque",
+                "label": "不透明"
+              }
+            ],
+            "help": "OpenAI Images 官方字段；目标上游不支持时省略。"
+          }
+        ],
+        "notes": [
+          "选项是平台请求示例，不代表每个 GPT Image 模型都支持所有取值；具体能力由上游判断。",
+          "moderation、input_fidelity、user 和 output_compression 保留在已注册的 OpenAI 扩展中；Gemini 等目标没有对应字段时会省略。",
+          "平台不把上游模型名拼接到 model；请在模型路由中显式配置映射。"
+        ]
+      },
+      {
+        "id": "gpt-image-2",
+        "label": "gpt-image-2",
+        "facts": {
+          "conversion": "统一中间态转换；不可表达的可选字段省略。",
+          "output_formats_doc": "请求图片编码：png、jpeg、webp（当前参考模型不支持 svg 与 gif）；平台是否转换由系统或渠道的图片处理策略决定。",
+          "role": "GPT Image 模型示例；调用时使用已配置的模型名称或别名。"
+        },
+        "controls": [
+          {
+            "id": "size",
+            "label": "像素尺寸",
+            "default": "auto",
+            "options": [
+              {
+                "value": "1024x1024",
+                "label": "1024 × 1024"
+              },
+              {
+                "value": "1536x1024",
+                "label": "1536 × 1024"
+              },
+              {
+                "value": "1024x1536",
+                "label": "1024 × 1536"
+              },
+              {
+                "value": "auto",
+                "label": "自动"
+              }
+            ],
+            "dimensions": true,
+            "help": "可传任意正整数 WIDTHxHEIGHT；这里的选项只是常用示例，不是上游能力白名单。size 优先于比例和分辨率；不传时不补默认值。"
+          },
+          {
+            "id": "aspect_ratio",
+            "label": "宽高比",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1:1",
+                "label": "1:1"
+              },
+              {
+                "value": "3:2",
+                "label": "3:2"
+              },
+              {
+                "value": "2:3",
+                "label": "2:3"
+              },
+              {
+                "value": "4:3",
+                "label": "4:3"
+              },
+              {
+                "value": "3:4",
+                "label": "3:4"
+              },
+              {
+                "value": "16:9",
+                "label": "16:9"
+              },
+              {
+                "value": "9:16",
+                "label": "9:16"
+              },
+              {
+                "value": "21:9",
+                "label": "21:9"
+              }
+            ],
+            "help": "没有明确 size 时传给能表达比例的上游；不传时不补默认值。不同上游的可用比例由渠道能力决定。"
+          },
+          {
+            "id": "image_size",
+            "label": "分辨率档位",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "1K",
+                "label": "1K"
+              },
+              {
+                "value": "2K",
+                "label": "2K"
+              },
+              {
+                "value": "4K",
+                "label": "4K"
+              }
+            ],
+            "help": "image_size 表示 1K、2K、4K 等分辨率档位；只在没有明确 size 时参与换算，不传时不补默认值。"
+          },
+          {
+            "id": "output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "表示目标图片编码，不决定返回 URL 还是 Base64；当前参考模型支持 PNG、JPEG 或 WebP。"
+          },
+          {
+            "id": "edit_output_format",
+            "label": "图片编码",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "不指定"
+              },
+              {
+                "value": "png",
+                "label": "PNG"
+              },
+              {
+                "value": "jpeg",
+                "label": "JPEG"
+              },
+              {
+                "value": "webp",
+                "label": "WebP"
+              }
+            ],
+            "help": "参考图编辑支持 PNG、JPEG 或 WebP 输出编码。"
+          },
+          {
+            "id": "background",
+            "label": "背景",
+            "default": "auto",
+            "options": [
+              {
+                "value": "auto",
+                "label": "自动"
+              },
+              {
+                "value": "transparent",
+                "label": "透明"
+              },
+              {
+                "value": "opaque",
+                "label": "不透明"
+              }
+            ],
+            "help": "OpenAI Images 官方字段；目标上游不支持时省略。"
+          }
+        ],
+        "notes": [
+          "选项是平台请求示例，不代表每个 GPT Image 模型都支持所有取值；具体能力由上游判断。",
+          "moderation、input_fidelity、user 和 output_compression 保留在已注册的 OpenAI 扩展中；Gemini 等目标没有对应字段时会省略。",
+          "平台不把上游模型名拼接到 model；请在模型路由中显式配置映射。"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "id": "generate",
+        "label": "图片生成",
+        "fields": [
+          {
+            "name": "model",
+            "value": "已配置的模型名称，例如 {{model}}；有渠道映射时使用对应的上游模型名。"
+          },
+          {
+            "name": "prompt",
+            "value": "图片描述。文生图必填；传入参考图时可省略。"
+          },
+          {
+            "name": "n",
+            "value": "请求图片数量，默认 1；上游是否支持该数量由渠道决定。"
+          },
+          {
+            "name": "size",
+            "value": "像素尺寸，例如 1536x1024；明确像素优先于比例和分辨率。省略或传 auto 时使用其他尺寸字段。"
+          },
+          {
+            "name": "aspect_ratio",
+            "value": "宽高比，例如 1:1、3:2、16:9；没有 size 时转换到目标协议能表达的比例字段。"
+          },
+          {
+            "name": "image_size",
+            "value": "分辨率档位，例如 1K、2K、4K；没有 size 时参与目标协议转换。"
+          },
+          {
+            "name": "resolution",
+            "value": "image_size 的兼容别名，表示同一个分辨率档位；同时传入时 image_size 优先。"
+          },
+          {
+            "name": "quality",
+            "value": "图片质量，例如 auto、low、medium、high；具体取值由上游模型决定。"
+          },
+          {
+            "name": "response_format",
+            "value": "返回 url 或 b64_json。省略时使用默认返回策略；强制返回策略可覆盖请求值。URL 返回是平台扩展能力。"
+          },
+          {
+            "name": "output_format",
+            "value": "{{output_formats_doc}}"
+          },
+          {
+            "name": "frame_count / frame_duration_ms",
+            "value": "仅 gpt-image-2.6 系列在 output_format=gif 生图时可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。",
+            "models": [
+              "gpt-image-2.6-sunburst",
+              "gpt-image-2.6-flare"
+            ]
+          },
+          {
+            "name": "output_compression",
+            "value": "图片压缩质量，整数 0–100；由支持此参数的上游处理。"
+          },
+          {
+            "name": "background",
+            "value": "背景要求：auto、transparent 或 opaque；具体支持范围由上游决定。"
+          },
+          {
+            "name": "moderation",
+            "value": "审核级别：auto 或 low；有对应字段时传给上游。"
+          },
+          {
+            "name": "negative_prompt",
+            "value": "平台扩展：描述不希望出现的内容；目标协议没有对应字段时省略。"
+          },
+          {
+            "name": "user",
+            "value": "调用方提供的用户标识；有对应字段时传给上游。"
+          },
+          {
+            "name": "响应",
+            "value": "返回 created、model 和 data[]；每项为 url 或 b64_json。"
+          }
+        ]
+      },
+      {
+        "id": "edit",
+        "label": "参考图编辑",
+        "fields": [
+          {
+            "name": "model",
+            "value": "已配置的模型名称，例如 {{model}}。"
+          },
+          {
+            "name": "prompt",
+            "value": "描述希望对参考图做出的修改；当前平台也接受只传参考图。"
+          },
+          {
+            "name": "image",
+            "value": "主要参考图字段。支持文件上传；JSON 请求可传 HTTPS URL、Data URL、裸 Base64 或对象，单张和数组均可。"
+          },
+          {
+            "name": "image_url",
+            "value": "平台兼容字段：也可用它传入参考图 URL。"
+          },
+          {
+            "name": "images",
+            "value": "image 的兼容写法，可传多张参考图。"
+          },
+          {
+            "name": "reference_images",
+            "value": "image 的兼容写法，可传多张参考图。"
+          },
+          {
+            "name": "input_images",
+            "value": "image 的兼容写法，可传多张参考图。同一张图只需使用一种字段。"
+          },
+          {
+            "name": "input_fidelity",
+            "value": "参考图保真度：low 或 high；由支持此参数的上游处理。"
+          },
+          {
+            "name": "参考图对象",
+            "value": "可使用 url、image_url、b64_json、base64 或 data 属性。下游 URL、Base64 和上传文件先进入平台 Artifact 中间态；平台再按目标上游协议与模型能力选择可用的素材传输方式，无需在渠道手动配置 URL/Base64 转换。"
+          },
+          {
+            "name": "其他参数",
+            "value": "n、size、aspect_ratio、image_size、resolution、quality、response_format、output_format 等与图片生成相同。"
+          },
+          {
+            "name": "响应",
+            "value": "与图片生成相同，按交付策略返回 data[].url 或 data[].b64_json。"
+          }
+        ]
+      },
+      {
+        "id": "job",
+        "label": "任务查询与取消",
+        "fields": [
+          {
+            "name": "查询",
+            "value": "GET /v1/images/jobs/{id}；id 使用上游提交响应中的任务 ID，处理中返回 202 和 status=pending，完成后返回上游图片结果。"
+          },
+          {
+            "name": "取消",
+            "value": "POST /v1/images/jobs/{id}/cancel；请求取消上游任务。status=canceled 表示已确认取消，pending 表示仍在处理，已完成的任务返回原结果。"
+          }
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "id": "generate",
+        "label": "生成 · URL 返回",
+        "request": {
+          "endpoint": "https://your-upstream.example.com/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_UPSTREAM_KEY",
+            "Content-Type": "application/json",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "auto",
+              "background": "auto",
+              "frame_count": 9,
+              "frame_duration_ms": 200,
+              "image_size": "auto",
+              "model": "gpt-image-2.6-sunburst",
+              "n": 1,
+              "output_format": "auto",
+              "prompt": "一只在窗边晒太阳的橘猫",
+              "response_format": "url",
+              "size": "auto"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "aspect_ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "image_size",
+            "target": "body",
+            "path": [
+              "image_size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "output_format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "background",
+            "target": "body",
+            "path": [
+              "background"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "frame_count",
+            "optional": true,
+            "target": "body",
+            "path": [
+              "frame_count"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "frame_duration_ms",
+            "optional": true,
+            "target": "body",
+            "path": [
+              "frame_duration_ms"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://your-upstream.example.com/images/RESULT_ID"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst"
+        },
+        "response_note": "示例为上游同步成功结果；异步接受可返回 HTTP 202、id 和 status=pending。"
+      },
+      {
+        "id": "generate-base64",
+        "label": "生成 · Base64 返回",
+        "request": {
+          "endpoint": "https://your-upstream.example.com/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_UPSTREAM_KEY",
+            "Content-Type": "application/json",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "auto",
+              "background": "auto",
+              "frame_count": 9,
+              "frame_duration_ms": 200,
+              "image_size": "auto",
+              "model": "gpt-image-2.6-sunburst",
+              "n": 1,
+              "output_format": "auto",
+              "prompt": "一只在窗边晒太阳的橘猫",
+              "response_format": "b64_json",
+              "size": "auto"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "aspect_ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "image_size",
+            "target": "body",
+            "path": [
+              "image_size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "output_format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "background",
+            "target": "body",
+            "path": [
+              "background"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "frame_count",
+            "optional": true,
+            "target": "body",
+            "path": [
+              "frame_count"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "frame_duration_ms",
+            "optional": true,
+            "target": "body",
+            "path": [
+              "frame_duration_ms"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst"
+        },
+        "response_note": "data[].b64_json 是图片的 Base64 内容，不包含 Data URL 前缀。"
+      },
+      {
+        "id": "generate-svg",
+        "label": "生成 · SVG 矢量图",
+        "models": [
+          "gpt-image-2.6-sunburst",
+          "gpt-image-2.6-flare"
+        ],
+        "request": {
+          "endpoint": "https://your-upstream.example.com/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_UPSTREAM_KEY",
+            "Content-Type": "application/json",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "auto",
+              "image_size": "auto",
+              "model": "gpt-image-2.6-sunburst",
+              "n": 1,
+              "output_format": "svg",
+              "prompt": "极简几何山峰品牌图标，扁平矢量线条",
+              "response_format": "url",
+              "size": "auto"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "aspect_ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "image_size",
+            "target": "body",
+            "path": [
+              "image_size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://your-upstream.example.com/images/RESULT_ID"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst",
+          "output_format": "svg"
+        },
+        "response_note": "SVG 矢量输出仅支持图片生成且 n=1；平台通过安全沙箱响应头托管交付 image/svg+xml。"
+      },
+      {
+        "id": "generate-gif",
+        "label": "生成 · GIF 动图",
+        "models": [
+          "gpt-image-2.6-sunburst",
+          "gpt-image-2.6-flare"
+        ],
+        "request": {
+          "endpoint": "https://your-upstream.example.com/v1/images/generations",
+          "headers": {
+            "Authorization": "Bearer YOUR_UPSTREAM_KEY",
+            "Content-Type": "application/json",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "auto",
+              "frame_count": 9,
+              "frame_duration_ms": 200,
+              "image_size": "auto",
+              "model": "gpt-image-2.6-sunburst",
+              "n": 1,
+              "output_format": "gif",
+              "prompt": "夜空中缓缓升起的纸灯笼，柔和循环动画",
+              "response_format": "url",
+              "size": "auto"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "aspect_ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "image_size",
+            "target": "body",
+            "path": [
+              "image_size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "gif_frame_count",
+            "target": "body",
+            "path": [
+              "frame_count"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          },
+          {
+            "source": "gif_frame_duration_ms",
+            "target": "body",
+            "path": [
+              "frame_duration_ms"
+            ],
+            "omit_values": [
+              "default"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://your-upstream.example.com/images/RESULT_ID"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst",
+          "output_format": "gif"
+        },
+        "response_note": "GIF 动图支持 frame_count（2–16）与 frame_duration_ms（20–2000 毫秒）；平台完整保留多帧动图并托管交付。"
+      },
+      {
+        "id": "edit",
+        "label": "编辑 · URL 参考图",
+        "request": {
+          "endpoint": "https://your-upstream.example.com/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_UPSTREAM_KEY",
+            "Content-Type": "application/json",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "auto",
+              "background": "auto",
+              "image": "https://your-image-host.example/reference.png",
+              "image_size": "auto",
+              "model": "gpt-image-2.6-sunburst",
+              "output_format": "auto",
+              "prompt": "把杯子改成蓝色，保持构图",
+              "response_format": "url",
+              "size": "auto"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "aspect_ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "image_size",
+            "target": "body",
+            "path": [
+              "image_size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "edit_output_format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "background",
+            "target": "body",
+            "path": [
+              "background"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://your-upstream.example.com/images/RESULT_ID"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst"
+        },
+        "response_note": "以 JSON image 字段向上游传入 URL 参考图，返回上游图片地址。参考图格式与响应返回方式独立设置。"
+      },
+      {
+        "id": "edit-base64",
+        "label": "编辑 · Base64 参考图",
+        "request": {
+          "endpoint": "https://your-upstream.example.com/v1/images/edits",
+          "headers": {
+            "Authorization": "Bearer YOUR_UPSTREAM_KEY",
+            "Content-Type": "application/json",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "json",
+            "payload": {
+              "aspect_ratio": "auto",
+              "background": "auto",
+              "image": {
+                "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+              },
+              "image_size": "auto",
+              "model": "gpt-image-2.6-sunburst",
+              "output_format": "auto",
+              "prompt": "把杯子改成蓝色，保持构图",
+              "response_format": "b64_json",
+              "size": "auto"
+            }
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "body",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          },
+          {
+            "source": "size",
+            "target": "body",
+            "path": [
+              "size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "aspect_ratio",
+            "target": "body",
+            "path": [
+              "aspect_ratio"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "image_size",
+            "target": "body",
+            "path": [
+              "image_size"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "edit_output_format",
+            "target": "body",
+            "path": [
+              "output_format"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          },
+          {
+            "source": "background",
+            "target": "body",
+            "path": [
+              "background"
+            ],
+            "omit_values": [
+              "auto",
+              "none"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "b64_json": "\u003cBASE64_IMAGE_DATA\u003e"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst"
+        },
+        "response_note": "image 也可直接传裸 Base64 或 data:image/png;base64,...；多张参考图使用数组。"
+      },
+      {
+        "id": "poll",
+        "label": "查询任务",
+        "description": "查询上游提交响应中返回的原任务 ID。",
+        "request": {
+          "method": "GET",
+          "endpoint": "https://your-upstream.example.com/v1/images/jobs/RETURNED_JOB_ID",
+          "headers": {
+            "Authorization": "Bearer YOUR_UPSTREAM_KEY",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "none"
+          }
+        },
+        "bindings": [
+          {
+            "source": "model",
+            "target": "response",
+            "path": [
+              "model"
+            ]
+          }
+        ],
+        "response": {
+          "created": 1790467200,
+          "data": [
+            {
+              "url": "https://your-upstream.example.com/images/RESULT_ID"
+            }
+          ],
+          "model": "gpt-image-2.6-sunburst"
+        },
+        "response_note": "处理中返回 HTTP 202 和 status=pending；完成后返回上游图片结果。查询不会重复提交生图请求。"
+      },
+      {
+        "id": "cancel",
+        "label": "取消任务",
+        "request": {
+          "method": "POST",
+          "endpoint": "https://your-upstream.example.com/v1/images/jobs/RETURNED_JOB_ID/cancel",
+          "headers": {
+            "Authorization": "Bearer YOUR_UPSTREAM_KEY",
+            "X-Media2API-Protocol": "MEDIA2API"
+          },
+          "body": {
+            "kind": "none"
+          }
+        },
+        "response": {
+          "id": "RETURNED_JOB_ID",
+          "status": "canceled"
+        },
+        "response_note": "上游确认取消后返回 status=canceled；仍在处理时返回 HTTP 202 和 status=pending，已经完成则返回上游图片结果。"
+      }
+    ],
+    "links": [
+      {
+        "label": "OpenAI Images 官方文档",
+        "url": "https://developers.openai.com/api/reference/resources/images/methods/generate"
+      },
+      {
+        "label": "GPT Image 扩展 OpenAPI",
+        "url": "https://github.com/yukkcat/media2api/blob/main/docs/api/platform-images.yaml"
+      },
+      {
+        "label": "图片中间态契约",
+        "url": "https://github.com/yukkcat/media2api/blob/main/docs/design/image-intermediate-contract-v0.1.zh-CN.md"
+      }
+    ]
+  },
+  "client_definition": {
+    "revision": "plugin-2f64e0e7ab4c6994b54a7035f0470caeea8398dc4faa15b90870f88eccd5701c",
+    "executor": {
+      "id": "platform-images",
+      "version": "1.1.0"
+    }
+  },
+  "provider_definition": {
+    "revision": "plugin-2f64e0e7ab4c6994b54a7035f0470caeea8398dc4faa15b90870f88eccd5701c",
+    "executor": {
+      "id": "media2api-images",
+      "version": "1.1.0"
+    }
+  }
+}

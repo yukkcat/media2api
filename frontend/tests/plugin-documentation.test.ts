@@ -222,7 +222,7 @@ describe('generic controls and example bindings', () => {
   })
 
   it('keeps numeric values numeric and rejects incompatible plugin options before rendering', () => {
-    const doc = document(); doc.models = [doc.models[0]]
+    const doc = document(); doc.models = [doc.models[0]]; doc.examples = [doc.examples[0]]; doc.operations = []
     doc.models[0].controls.push({ id: 'count', label: 'Count', default: '1', options: [{ value: '1', label: 'One' }, { value: '3', label: 'Three' }, { value: 'many', label: 'Invalid numeric option' }] })
     const source = doc.examples[0]; source.response.count = 1
     source.bindings!.push({ source: 'count', target: 'body', path: ['n'] }, { source: 'count', target: 'response', path: ['count'] })

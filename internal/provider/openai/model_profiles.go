@@ -37,9 +37,17 @@ type imageModelProfile struct {
 	ID                 string           `json:"id"`
 	ModelIDs           []string         `json:"model_ids"`
 	Qualities          []string         `json:"qualities"`
+	OutputFormats      []string         `json:"output_formats,omitempty"`
 	Sizing             imageModelSizing `json:"sizing"`
 	ExampleSizes       []string         `json:"example_sizes"`
 	TransparentPreview bool             `json:"transparent_preview"`
+}
+
+func (p imageModelProfile) supportedFormats(defaults imageModelDefaults) []string {
+	if len(p.OutputFormats) > 0 {
+		return p.OutputFormats
+	}
+	return defaults.OutputFormats
 }
 
 type imageModelCatalog struct {

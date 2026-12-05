@@ -43,6 +43,14 @@
       "description": "Gemini image generation, editing and streaming"
     },
     {
+      "id": "gemini-images",
+      "name": "Gemini Images",
+      "version": "1.2.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/v0.1.0-rc.14/plugins/releases/gemini-images-1.2.0.json",
+      "sha256": "4d53e867296d8800501ad6de8ead22e90a57bb4721dd5ffdf3dbb55584e6bc31",
+      "description": "Gemini image generation, editing and streaming"
+    },
+    {
       "id": "grok-images",
       "name": "Grok Images",
       "version": "1.0.0",
@@ -107,6 +115,14 @@
       "description": "OpenAI Images generation, editing, variations and streaming"
     },
     {
+      "id": "openai-images",
+      "name": "OpenAI Images",
+      "version": "1.2.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/v0.1.0-rc.14/plugins/releases/openai-images-1.2.0.json",
+      "sha256": "fd0815b8e3b629945bcef2ec84d9c1d7df0cc457885c4eaec02833a5337e156e",
+      "description": "OpenAI Images generation, editing, variations and streaming"
+    },
+    {
       "id": "platform-images",
       "name": "M2A OpenAI Images",
       "version": "1.0.0",
@@ -120,6 +136,14 @@
       "version": "1.1.0",
       "url": "https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/platform-images-1.1.0.json",
       "sha256": "521b4bacdbc2ec2f3a29fc66fe6d0d24c4bc3506fc986b9945408fbb189172c0",
+      "description": "Media2API image generation with OpenAI Images shape and platform extensions"
+    },
+    {
+      "id": "platform-images",
+      "name": "M2A OpenAI Images",
+      "version": "1.2.0",
+      "url": "https://raw.githubusercontent.com/yukkcat/media2api/v0.1.0-rc.14/plugins/releases/platform-images-1.2.0.json",
+      "sha256": "c6da3ef59c4717582adcb2bda1e281ce9d075a66d3223d31391a1db18d07bb2f",
       "description": "Media2API image generation with OpenAI Images shape and platform extensions"
     },
     {

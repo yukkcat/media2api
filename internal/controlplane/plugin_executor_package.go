@@ -175,6 +175,9 @@ func packageDocumentation(item ProtocolPlugin, kind publicplugin.PluginKind) *pu
 	// Common introduction fields precede purpose-specific documentation. A
 	// purpose-specific field with the same name replaces the common field.
 	merged := *doc
+	if merged.GuideMarkdown == "" {
+		merged.GuideMarkdown = item.Documentation.GuideMarkdown
+	}
 	merged.Overview = append([]publicplugin.DocField{}, item.Documentation.Overview...)
 	for _, field := range doc.Overview {
 		found := false

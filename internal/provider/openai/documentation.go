@@ -2,11 +2,36 @@ package openai
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	publicplugin "github.com/yukkcat/media2api/sdk/plugin"
 )
+
+var openAIVectorAnimatedModels = []string{"gpt-image-2.6-sunburst", "gpt-image-2.6-flare"}
+
+const openAIModelGuideMarkdown = `## OpenAI GPT Image 模型官方能力对照
+
+根据 [OpenAI Images 官方生成文档](https://developers.openai.com/api/reference/resources/images/methods/generate) 与 [模型参数指南](https://developers.openai.com/api/docs/guides/image-prompting#model-parameters)，不同代际的 GPT Image 模型在输出编码格式（特别是 ` + "`svg`" + ` 与 ` + "`gif`" + `）、质量档位和尺寸规则上存在明确差异：
+
+| 模型 ID | 支持输出格式 (生成) | 支持输出格式 (编辑) | 可选质量档位 (quality) | 尺寸与像素规则 | 透明背景与编辑说明 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| ` + "`gpt-image-2.6-sunburst`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` **` + "`svg`" + `** **` + "`gif`" + `** | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`auto`" + ` ` + "`low`" + ` ` + "`medium`" + ` ` + "`high`" + ` ` + "`xhigh`" + ` ` + "`max`" + ` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 透明背景预览；支持 SVG 矢量（` + "`n=1`" + `）与 GIF 动图（2–16 帧） |
+| ` + "`gpt-image-2.6-flare`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` **` + "`svg`" + `** **` + "`gif`" + `** | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`auto`" + ` ` + "`low`" + ` ` + "`medium`" + ` ` + "`high`" + ` ` + "`xhigh`" + ` ` + "`max`" + ` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 透明背景预览；支持 SVG 矢量（` + "`n=1`" + `）与 GIF 动图（2–16 帧） |
+| ` + "`gpt-image-2.5-sunburst`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`auto`" + ` ` + "`low`" + ` ` + "`medium`" + ` ` + "`high`" + ` ` + "`xhigh`" + ` ` + "`max`" + ` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 正式支持透明背景；**不支持 ` + "`svg`" + ` 与 ` + "`gif`" + `** |
+| ` + "`gpt-image-2.5-flare`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`auto`" + ` ` + "`low`" + ` ` + "`medium`" + ` ` + "`high`" + ` ` + "`xhigh`" + ` ` + "`max`" + ` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 正式支持透明背景；**不支持 ` + "`svg`" + ` 与 ` + "`gif`" + `** |
+| ` + "`gpt-image-2`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`auto`" + ` ` + "`low`" + ` ` + "`medium`" + ` ` + "`high`" + ` | 16 倍数自定义像素（单边 ≤3840，比例 ≤3:1） | 透明背景预览；最高 ` + "`high`" + ` 质量，**不支持 ` + "`svg`" + ` 与 ` + "`gif`" + `** |
+| ` + "`gpt-image-1.5`" + ` / ` + "`1`" + ` / ` + "`1-mini`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`png`" + ` ` + "`jpeg`" + ` ` + "`webp`" + ` | ` + "`auto`" + ` ` + "`low`" + ` ` + "`medium`" + ` ` + "`high`" + ` | 固定 ` + "`1024x1024`" + ` / ` + "`1536x1024`" + ` / ` + "`1024x1536`" + ` | 旧世代固定尺寸；编辑接口支持 ` + "`input_fidelity`" + ` (` + "`low`" + ` / ` + "`high`" + `) |
+
+> **联动提示**：在「接口文档」与「调用示例」页签切换 **参考模型** 时，仅 ` + "`gpt-image-2.6-sunburst`" + ` 与 ` + "`gpt-image-2.6-flare`" + ` 会显示 **SVG 矢量生图**、**GIF 动图生成** 场景以及动图帧数控件；切换到 ` + "`2.5`" + ` 或 ` + "`2`" + ` 系列模型时会自动隐藏不支持的格式与示例。
+
+### 专属格式与接口约束
+
+- **SVG 矢量输出 (` + "`output_format: \"svg\"`" + `)**：仅 ` + "`gpt-image-2.6-*`" + ` 的 ` + "`/v1/images/generations`" + ` 接口支持；必须满足 ` + "`n=1`" + ` 且不可开启 ` + "`stream=true`" + `、` + "`partial_images`" + ` 或 ` + "`output_compression`" + `。
+- **GIF 动图输出 (` + "`output_format: \"gif\"`" + `)**：仅 ` + "`gpt-image-2.6-*`" + ` 支持；可通过 ` + "`frame_count`" + `（` + "`2–16`" + `，默认 ` + "`9`" + `）与 ` + "`frame_duration_ms`" + `（` + "`20–2000`" + ` ms，默认 ` + "`200`" + `）控制动画节奏，不支持流式输出、蒙版或自定义压缩比。
+- **图片编辑与变体**：` + "`/v1/images/edits`" + ` 最多传入 16 张参考图与可选同尺寸 PNG ` + "`mask`" + `，编辑输出仅支持位图编码（` + "`png`" + `、` + "`jpeg`" + `、` + "`webp`" + `）；GPT Image 全系列均不支持 ` + "`/v1/images/variations`" + ` 变体接口。
+`
 
 // ProtocolDocumentation returns a fresh, declarative snapshot owned by this
 // plugin. Model controls are reference examples, not runtime admission rules.
@@ -15,13 +40,15 @@ func ProtocolDocumentation(client bool) *publicplugin.Documentation {
 	baseURL := "https://api.openai.com"
 	doc := &publicplugin.Documentation{
 		SchemaVersion: publicplugin.DocumentationSchemaVersionV1, GenerateExample: "generate",
-		Summary: "图片生成、编辑、变体与流式输出", Audience: "OpenAI",
+		Summary:       "图片生成、编辑、变体与流式输出",
+		Audience:      "OpenAI",
+		GuideMarkdown: openAIModelGuideMarkdown,
 		Overview: []publicplugin.DocField{
 			{Name: "接口格式", Value: "OpenAI Images JSON / multipart"},
-			{Name: "已接入", Value: "生图（含 SVG 矢量与 GIF 动图）、编辑、变体；流式范围见详情"},
+			{Name: "已接入", Value: "生图（2.6 支持 SVG 矢量与 GIF 动图）、编辑、变体；流式范围见详情"},
 			{Name: "用途", Value: "将平台图片任务转换为 OpenAI 上游请求"},
 			{Name: "模型范围", Value: "GPT Image 2.6 / 2.5 sunburst / flare、GPT Image 2"},
-			{Name: "接口范围", Value: "图片生成、SVG 矢量与 GIF 动图生成、编辑、变体、流式输出"},
+			{Name: "接口范围", Value: "图片生成、SVG 矢量与 GIF 动图生成（2.6 专属）、编辑、变体、流式输出"},
 			{Name: "文档核对", Value: catalog.CheckedAt},
 			{Name: "参数支持", Value: "以下模型取值为官方文档参考；平台不按模型名拦截尺寸、质量或操作，实际支持由上游响应决定。"},
 		},
@@ -82,8 +109,10 @@ func ProtocolDocumentation(client bool) *publicplugin.Documentation {
 		for _, value := range profile.Qualities {
 			quality.Options = append(quality.Options, publicplugin.DocOption{Value: value, Label: value})
 		}
+		supportedFormats := profile.supportedFormats(catalog.Defaults)
+		supportsAnimated := slices.Contains(supportedFormats, "gif")
 		format := publicplugin.DocControl{ID: "format", Label: "图片格式", Default: "png"}
-		for _, value := range catalog.Defaults.OutputFormats {
+		for _, value := range supportedFormats {
 			label := value
 			switch value {
 			case "svg":
@@ -97,27 +126,34 @@ func ProtocolDocumentation(client bool) *publicplugin.Documentation {
 		for _, value := range []string{"png", "jpeg", "webp"} {
 			editFormat.Options = append(editFormat.Options, publicplugin.DocOption{Value: value, Label: value})
 		}
-		frameOptions := []publicplugin.DocOption{
-			{Value: "default", Label: "默认 · 不指定"},
-			{Value: "4", Label: "4 帧"},
-			{Value: "8", Label: "8 帧"},
-			{Value: "9", Label: "9 帧（官方默认）"},
-			{Value: "12", Label: "12 帧"},
-			{Value: "16", Label: "16 帧"},
+		controls := []publicplugin.DocControl{size, quality, format, editFormat}
+		if supportsAnimated {
+			frameOptions := []publicplugin.DocOption{
+				{Value: "default", Label: "默认 · 不指定"},
+				{Value: "4", Label: "4 帧"},
+				{Value: "8", Label: "8 帧"},
+				{Value: "9", Label: "9 帧（官方默认）"},
+				{Value: "12", Label: "12 帧"},
+				{Value: "16", Label: "16 帧"},
+			}
+			durationOptions := []publicplugin.DocOption{
+				{Value: "default", Label: "默认 · 不指定"},
+				{Value: "100", Label: "100 ms"},
+				{Value: "150", Label: "150 ms"},
+				{Value: "200", Label: "200 ms（官方默认）"},
+				{Value: "300", Label: "300 ms"},
+				{Value: "500", Label: "500 ms"},
+			}
+			frameCount := publicplugin.DocControl{ID: "frame_count", Label: "动图帧数", Default: "default", Options: frameOptions, Help: "仅 output_format=gif 生图可用（2–16 帧，上游默认 9 帧）。"}
+			frameDuration := publicplugin.DocControl{ID: "frame_duration_ms", Label: "单帧时长", Default: "default", Options: durationOptions, Help: "仅 output_format=gif 生图可用（20–2000 ms，上游默认 200 ms）。"}
+			gifFrameCount := publicplugin.DocControl{ID: "gif_frame_count", Label: "动图帧数", Default: "9", Options: append([]publicplugin.DocOption(nil), frameOptions...), Help: "2–16 帧，选择默认时省略字段并由上游采用默认 9 帧。"}
+			gifFrameDuration := publicplugin.DocControl{ID: "gif_frame_duration_ms", Label: "单帧时长", Default: "200", Options: append([]publicplugin.DocOption(nil), durationOptions...), Help: "20–2000 ms，选择默认时省略字段并由上游采用默认 200 ms。"}
+			controls = append(controls, frameCount, frameDuration, gifFrameCount, gifFrameDuration)
+			model.Facts["output_formats_doc"] = strings.Join(supportedFormats, "、") + "；其中 svg（仅支持 n=1 且不支持流式输出）与 gif 仅在图片生成接口可用。"
+		} else {
+			model.Facts["output_formats_doc"] = strings.Join(supportedFormats, "、") + "（此模型不支持 svg 矢量与 gif 动图输出）"
 		}
-		durationOptions := []publicplugin.DocOption{
-			{Value: "default", Label: "默认 · 不指定"},
-			{Value: "100", Label: "100 ms"},
-			{Value: "150", Label: "150 ms"},
-			{Value: "200", Label: "200 ms（官方默认）"},
-			{Value: "300", Label: "300 ms"},
-			{Value: "500", Label: "500 ms"},
-		}
-		frameCount := publicplugin.DocControl{ID: "frame_count", Label: "动图帧数", Default: "default", Options: frameOptions, Help: "仅 output_format=gif 生图可用（2–16 帧，上游默认 9 帧）。"}
-		frameDuration := publicplugin.DocControl{ID: "frame_duration_ms", Label: "单帧时长", Default: "default", Options: durationOptions, Help: "仅 output_format=gif 生图可用（20–2000 ms，上游默认 200 ms）。"}
-		gifFrameCount := publicplugin.DocControl{ID: "gif_frame_count", Label: "动图帧数", Default: "9", Options: append([]publicplugin.DocOption(nil), frameOptions...), Help: "2–16 帧，选择默认时省略字段并由上游采用默认 9 帧。"}
-		gifFrameDuration := publicplugin.DocControl{ID: "gif_frame_duration_ms", Label: "单帧时长", Default: "200", Options: append([]publicplugin.DocOption(nil), durationOptions...), Help: "20–2000 ms，选择默认时省略字段并由上游采用默认 200 ms。"}
-		model.Controls = []publicplugin.DocControl{size, quality, format, editFormat, frameCount, frameDuration, gifFrameCount, gifFrameDuration}
+		model.Controls = controls
 		model.Facts["size_rules"] = size.Help
 		if profile.TransparentPreview {
 			model.Facts["background_note"] = "此模型的透明背景能力处于预览阶段。"
@@ -144,18 +180,18 @@ func ProtocolDocumentation(client bool) *publicplugin.Documentation {
 				publicplugin.DocField{Name: "images", Value: "JSON：每项通过 image_url 或 file_id 引用一张图片。"},
 				publicplugin.DocField{Name: "mask", Value: "可选 PNG 蒙版，与第一张参考图尺寸一致；支持文件上传或 JSON 引用。"})
 		}
-		outputFormatValue := strings.Join(catalog.Defaults.OutputFormats, "、") + "；其中 svg（仅支持 n=1 且不支持流式输出）与 gif 仅在图片生成接口可用。"
+		outputFormatValue := "{{output_formats_doc}}"
 		if operation == "edit" {
 			outputFormatValue = "png、jpeg、webp（图片编辑接口不支持 svg 与 gif）"
 		}
 		fields = append(fields,
-			publicplugin.DocField{Name: "n", Value: fmt.Sprintf("1–%d 张（output_format=svg 时固定为 1 张）", catalog.Defaults.MaxOutputs)},
+			publicplugin.DocField{Name: "n", Value: fmt.Sprintf("1–%d 张（gpt-image-2.6 使用 output_format=svg 时固定为 1 张）", catalog.Defaults.MaxOutputs)},
 			publicplugin.DocField{Name: "size", Value: "auto 或 {{sizes}}。{{size_rules}}"},
 			publicplugin.DocField{Name: "quality", Value: "{{qualities}}"},
 			publicplugin.DocField{Name: "output_format", Value: outputFormatValue})
 		if operation == "generate" {
 			fields = append(fields,
-				publicplugin.DocField{Name: "frame_count / frame_duration_ms", Value: "仅 output_format=gif 可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。"})
+				publicplugin.DocField{Name: "frame_count / frame_duration_ms", Models: openAIVectorAnimatedModels, Value: "仅 gpt-image-2.6 系列在 output_format=gif 时可用：frame_count 为 2–16（默认 9），frame_duration_ms 为 20–2000 毫秒（默认 200）。"})
 		}
 		fields = append(fields,
 			publicplugin.DocField{Name: "background", Value: strings.Join(catalog.Defaults.Backgrounds, "、") + "；透明背景需 png 或 webp。{{background_note}}"},
@@ -186,15 +222,18 @@ func openAIDocExample(baseURL string, client bool, scenario string) publicplugin
 	label, endpoint, prompt := "图片生成", "/v1/images/generations", "A small ceramic cup on a white table, soft natural light."
 	outputFormat, mimeType, dataPlaceholder := "png", "image/png", "<BASE64_IMAGE_DATA>"
 	description := ""
+	var supportedModels []string
 	switch scenario {
 	case "svg":
 		label, prompt = "SVG 矢量生图", "Minimalist geometric mountain logo icon, flat vector style, clean paths."
 		outputFormat, mimeType, dataPlaceholder = "svg", "image/svg+xml", "<BASE64_SVG_DATA>"
-		description = "生成可无损缩放的 SVG 矢量图形（仅支持单张 n=1 与非流式调用）。"
+		description = "生成可无损缩放的 SVG 矢量图形（仅 gpt-image-2.6 系列支持，固定单张 n=1 且不支持流式调用）。"
+		supportedModels = openAIVectorAnimatedModels
 	case "gif":
 		label, prompt = "GIF 动图生成", "A paper lantern gently floating upward in the night sky, subtle looping animation."
 		outputFormat, mimeType, dataPlaceholder = "gif", "image/gif", "<BASE64_GIF_DATA>"
-		description = "生成多帧 GIF 动图，可通过 frame_count 与 frame_duration_ms 控制帧数和帧间隔。"
+		description = "生成多帧 GIF 动图（仅 gpt-image-2.6 系列支持），可通过 frame_count 与 frame_duration_ms 控制帧数和帧间隔。"
+		supportedModels = openAIVectorAnimatedModels
 	case "edit":
 		label, prompt = "单图编辑", "Turn the cup in the reference image into a blue ceramic cup; preserve the composition."
 	case "multi":
@@ -236,8 +275,8 @@ func openAIDocExample(baseURL string, client bool, scenario string) publicplugin
 		bindings = append(bindings,
 			publicplugin.DocBinding{Source: "format", Target: "body", Path: []string{"output_format"}},
 			publicplugin.DocBinding{Source: "format", Target: "response", Path: []string{"output_format"}},
-			publicplugin.DocBinding{Source: "frame_count", Target: "body", Path: []string{"frame_count"}, OmitValues: []string{"default"}},
-			publicplugin.DocBinding{Source: "frame_duration_ms", Target: "body", Path: []string{"frame_duration_ms"}, OmitValues: []string{"default"}})
+			publicplugin.DocBinding{Source: "frame_count", Optional: true, Target: "body", Path: []string{"frame_count"}, OmitValues: []string{"default"}},
+			publicplugin.DocBinding{Source: "frame_duration_ms", Optional: true, Target: "body", Path: []string{"frame_duration_ms"}, OmitValues: []string{"default"}})
 	case "gif":
 		bindings = append(bindings,
 			publicplugin.DocBinding{Source: "gif_frame_count", Target: "body", Path: []string{"frame_count"}, OmitValues: []string{"default"}},
@@ -258,7 +297,7 @@ func openAIDocExample(baseURL string, client bool, scenario string) publicplugin
 		bindings = append(bindings, publicplugin.DocBinding{Source: "model", Target: "body", Path: []string{"model"}})
 	}
 	headers := map[string]string{"Authorization": "Bearer " + key}
-	return publicplugin.DocExample{ID: scenario, Label: label, Description: description,
+	return publicplugin.DocExample{ID: scenario, Label: label, Description: description, Models: supportedModels,
 		Request: publicplugin.DocRequest{Endpoint: baseURL + endpoint, Headers: headers, Body: body}, Bindings: bindings,
 		Response:       map[string]any{"created": 1790208000, "data": []any{map[string]any{"b64_json": dataPlaceholder}}, "output_format": outputFormat, "size": "1024x1024", "quality": "medium"},
 		ResponseNote:   "非流式成功返回示意，Base64 内容已省略。size、quality、usage 等字段按上游实际返回保留。",

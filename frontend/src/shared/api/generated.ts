@@ -1952,6 +1952,8 @@ export interface components {
             generate_example?: string;
             summary: string;
             audience: string;
+            /** @description Optional Markdown guide comparing model capabilities and constraints */
+            guide_markdown?: string;
             overview: components["schemas"]["DocField"][];
             models: components["schemas"]["DocModel"][];
             operations: components["schemas"]["DocOperation"][];
@@ -1961,6 +1963,7 @@ export interface components {
         DocField: {
             name: string;
             value: string;
+            models?: string[];
         };
         DocLink: {
             label: string;
@@ -2008,6 +2011,7 @@ export interface components {
         DocOperation: {
             id: string;
             label: string;
+            models?: string[];
             fields: components["schemas"]["DocField"][];
             links?: components["schemas"]["DocLink"][];
         };
@@ -2015,6 +2019,7 @@ export interface components {
             id: string;
             label: string;
             description?: string;
+            models?: string[];
             request: components["schemas"]["DocRequest"];
             bindings?: components["schemas"]["DocBinding"][];
             response: {
@@ -2066,6 +2071,7 @@ export interface components {
         };
         DocBinding: {
             source: string;
+            optional?: boolean;
             /** @enum {string} */
             target: "body" | "response";
             /** @enum {string} */

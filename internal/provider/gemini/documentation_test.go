@@ -47,8 +47,30 @@ func TestGeminiDocumentationRecipesAndDimensions(t *testing.T) {
 			t.Fatal("legacy size omission missing")
 		}
 	}
+	if doc.GuideMarkdown == "" {
+		t.Fatal("Gemini documentation must include a Markdown model capability guide")
+	}
+	if len(doc.Models) != 5 || doc.Models[1].ID != "gemini-nano-banana-2.1" {
+		t.Fatalf("unexpected Gemini model catalog: %+v", doc.Models)
+	}
 	if len(doc.Examples[2].Request.Body.InlineImages) != 2 {
 		t.Fatal("multi-reference image recipe lost images")
+	}
+	for _, excluded := range doc.Examples[2].Models {
+		if excluded == "gemini-3.1-flash-lite-image" {
+			t.Fatal("lite image model should not advertise multi-reference recipe")
+		}
+	}
+	for _, idx := range []int{3, 4, 5} {
+		want := []string{"gemini-3.1-flash-image", "gemini-nano-banana-2.1", "gemini-3.1-flash-lite-image"}
+		if len(doc.Examples[idx].Models) != len(want) {
+			t.Fatalf("example %s models = %v, want %v", doc.Examples[idx].ID, doc.Examples[idx].Models, want)
+		}
+		for i := range want {
+			if doc.Examples[idx].Models[i] != want[i] {
+				t.Fatalf("example %s models = %v, want %v", doc.Examples[idx].ID, doc.Examples[idx].Models, want)
+			}
+		}
 	}
 	if doc.Examples[3].ID != "pdf" || len(doc.Examples[3].Request.Body.InlineImages) != 1 || doc.Examples[3].Request.Body.InlineImages[0].File != "document.pdf" {
 		t.Fatalf("pdf multimodal recipe missing or malformed: %+v", doc.Examples[3])

@@ -24,6 +24,7 @@ type Documentation struct {
 	GenerateExample string         `json:"generate_example,omitempty"`
 	Summary         string         `json:"summary"`
 	Audience        string         `json:"audience"`
+	GuideMarkdown   string         `json:"guide_markdown,omitempty"`
 	Overview        []DocField     `json:"overview"`
 	Models          []DocModel     `json:"models"`
 	Operations      []DocOperation `json:"operations"`
@@ -32,8 +33,9 @@ type Documentation struct {
 }
 
 type DocField struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
+	Name   string   `json:"name"`
+	Value  string   `json:"value"`
+	Models []string `json:"models,omitempty"`
 }
 
 type DocLink struct {
@@ -80,6 +82,7 @@ type DocSizeRules struct {
 type DocOperation struct {
 	ID     string     `json:"id"`
 	Label  string     `json:"label"`
+	Models []string   `json:"models,omitempty"`
 	Fields []DocField `json:"fields"`
 	Links  []DocLink  `json:"links,omitempty"`
 }
@@ -88,6 +91,7 @@ type DocExample struct {
 	ID             string             `json:"id"`
 	Label          string             `json:"label"`
 	Description    string             `json:"description,omitempty"`
+	Models         []string           `json:"models,omitempty"`
 	Request        DocRequest         `json:"request"`
 	Bindings       []DocBinding       `json:"bindings,omitempty"`
 	Response       map[string]any     `json:"response"`
@@ -128,6 +132,7 @@ type DocInlineImage struct {
 
 type DocBinding struct {
 	Source     string   `json:"source"`
+	Optional   bool     `json:"optional,omitempty"`
 	Transform  string   `json:"transform,omitempty"`
 	Target     string   `json:"target"`
 	Path       []string `json:"path"`
@@ -226,10 +231,13 @@ func (d Documentation) Validate() error {
 			return fmt.Errorf("documentation %s is required", name)
 		}
 	}
+	if d.GuideMarkdown != "" && strings.TrimSpace(d.GuideMarkdown) == "" {
+		return fmt.Errorf("documentation guide_markdown cannot be blank")
+	}
 	if len(d.Operations) > 32 || len(d.Examples) > 32 {
 		return fmt.Errorf("documentation supports at most 32 operations and examples")
 	}
-	if err := validateDocFields(d.Overview); err != nil {
+	if err := validateDocOverviewFields(d.Overview); err != nil {
 		return err
 	}
 	if err := validateDocLinks(d.Links); err != nil {
@@ -278,7 +286,10 @@ func (d Documentation) Validate() error {
 		if err := validateDocID(operation.ID, operation.Label, operations); err != nil {
 			return fmt.Errorf("operation: %w", err)
 		}
-		if err := validateDocFields(operation.Fields); err != nil {
+		if err := validateDocModelRefs(operation.Models, modelIDs); err != nil {
+			return fmt.Errorf("operation %q: %w", operation.ID, err)
+		}
+		if err := validateDocFields(operation.Fields, modelIDs); err != nil {
 			return err
 		}
 		if err := validateDocLinks(operation.Links); err != nil {
@@ -289,7 +300,7 @@ func (d Documentation) Validate() error {
 		found := false
 		for _, example := range d.Examples {
 			if example.ID == d.GenerateExample {
-				found = (example.Request.Method == "" || example.Request.Method == "POST") && (example.Request.Body.Kind == "json" || example.Request.Body.Kind == "multipart")
+				found = len(example.Models) == 0 && (example.Request.Method == "" || example.Request.Method == "POST") && (example.Request.Body.Kind == "json" || example.Request.Body.Kind == "multipart")
 			}
 		}
 		if !found {
@@ -300,6 +311,9 @@ func (d Documentation) Validate() error {
 	for _, example := range d.Examples {
 		if err := validateDocID(example.ID, example.Label, examples); err != nil {
 			return fmt.Errorf("example: %w", err)
+		}
+		if err := validateDocModelRefs(example.Models, modelIDs); err != nil {
+			return fmt.Errorf("example %q: %w", example.ID, err)
 		}
 		if err := validateDocEndpoint(example.Request.Endpoint); err != nil {
 			return fmt.Errorf("example %q: %w", example.ID, err)
@@ -367,27 +381,45 @@ func (d Documentation) Validate() error {
 				return fmt.Errorf("inline image path does not exist")
 			}
 		}
+		targetModels := d.Models
+		if len(example.Models) > 0 {
+			allowed := map[string]bool{}
+			for _, id := range example.Models {
+				allowed[id] = true
+			}
+			targetModels = make([]DocModel, 0, len(example.Models))
+			for _, model := range d.Models {
+				if allowed[model.ID] {
+					targetModels = append(targetModels, model)
+				}
+			}
+		}
 		boundPaths := map[string]bool{}
 		for _, binding := range example.Bindings {
 			if err := validateDocPath(binding.Path, false); err != nil {
 				return err
 			}
-			if len(d.Models) == 0 {
+			if len(targetModels) == 0 {
 				return fmt.Errorf("binding %q requires a model", binding.Source)
 			}
 			var sourceValues []string
 			customSize := false
 			allDimensions := true
 			if binding.Source == "model" {
-				for _, model := range d.Models {
+				if binding.Optional {
+					return fmt.Errorf("model binding cannot be optional")
+				}
+				for _, model := range targetModels {
 					sourceValues = append(sourceValues, model.ID)
 				}
 			} else {
-				for _, model := range d.Models {
+				matched := 0
+				for _, model := range targetModels {
 					found := false
 					for _, control := range model.Controls {
 						if control.ID == binding.Source {
 							found = true
+							matched++
 							customSize = customSize || control.SizeRules != nil || control.Dimensions
 							allDimensions = allDimensions && (control.SizeRules != nil || control.Dimensions)
 							for _, option := range control.Options {
@@ -395,9 +427,12 @@ func (d Documentation) Validate() error {
 							}
 						}
 					}
-					if !found {
+					if !found && !binding.Optional {
 						return fmt.Errorf("binding references unknown control %q for model %q", binding.Source, model.ID)
 					}
+				}
+				if matched == 0 {
+					return fmt.Errorf("binding %q does not match any model control", binding.Source)
 				}
 			}
 			var bindingTarget any
@@ -617,11 +652,40 @@ func validateDocID(id, label string, seen map[string]bool) error {
 	return nil
 }
 
-func validateDocFields(fields []DocField) error {
+func validateDocOverviewFields(fields []DocField) error {
+	for _, field := range fields {
+		if strings.TrimSpace(field.Name) == "" || len(field.Name) > 256 || len(field.Models) > 0 {
+			return fmt.Errorf("documentation overview field name is required and cannot filter by model")
+		}
+	}
+	return nil
+}
+
+func validateDocFields(fields []DocField, modelIDs map[string]bool) error {
 	for _, field := range fields {
 		if strings.TrimSpace(field.Name) == "" || len(field.Name) > 256 {
 			return fmt.Errorf("documentation field name is required and bounded")
 		}
+		if err := validateDocModelRefs(field.Models, modelIDs); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateDocModelRefs(refs []string, modelIDs map[string]bool) error {
+	if len(refs) == 0 {
+		return nil
+	}
+	if len(refs) > 64 || len(modelIDs) == 0 {
+		return fmt.Errorf("invalid model filter")
+	}
+	seen := make(map[string]bool, len(refs))
+	for _, ref := range refs {
+		if !modelIDs[ref] || seen[ref] {
+			return fmt.Errorf("unknown or duplicate model reference %q", ref)
+		}
+		seen[ref] = true
 	}
 	return nil
 }

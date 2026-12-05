@@ -2763,6 +2763,7 @@ components:
         generate_example: {type: string, description: Explicit text-to-image submission example ID}
         summary: {type: string, maxLength: 16384}
         audience: {type: string, maxLength: 16384}
+        guide_markdown: {type: string, maxLength: 16384, description: Optional Markdown guide comparing model capabilities and constraints}
         overview: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/DocField'}}
         models: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/DocModel'}}
         operations: {type: array, maxItems: 32, items: {$ref: '#/components/schemas/DocOperation'}}
@@ -2775,6 +2776,7 @@ components:
       properties:
         name: {type: string, maxLength: 256}
         value: {type: string, maxLength: 16384}
+        models: {type: array, maxItems: 64, items: {type: string, maxLength: 128}}
     DocLink:
       type: object
       additionalProperties: false
@@ -2839,6 +2841,7 @@ components:
       properties:
         id: {type: string}
         label: {type: string}
+        models: {type: array, maxItems: 64, items: {type: string, maxLength: 128}}
         fields: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/DocField'}}
         links: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/DocLink'}}
     DocExample:
@@ -2849,6 +2852,7 @@ components:
         id: {type: string}
         label: {type: string}
         description: {type: string}
+        models: {type: array, maxItems: 64, items: {type: string, maxLength: 128}}
         request: {$ref: '#/components/schemas/DocRequest'}
         bindings: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/DocBinding'}}
         response: {type: object, additionalProperties: true}
@@ -2923,6 +2927,7 @@ components:
       required: [source, target, path]
       properties:
         source: {type: string}
+        optional: {type: boolean}
         target: {type: string, enum: [body, response]}
         transform: {type: string, enum: [width, height, size_star, size_colon]}
         path: {type: array, minItems: 1, maxItems: 32, items: {type: string}}
