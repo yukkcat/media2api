@@ -55,6 +55,7 @@ async function mockRules(page: Page, options: { delaySave?: boolean; startOnRule
     if (method === 'GET' && path === '/operator/v1/tenants') return json(route, { object: 'list', data: [{ id: tenantID, name: '本地规则验收', status: 'ACTIVE', created_at: now, updated_at: now }] })
     if (method === 'GET' && path === '/operator/v1/plugins') return json(route, { data: [plugin], snapshot_id: 'rules-test', scope: 'operator_process' })
     if (method === 'GET' && path === '/operator/v1/system/update-status') return json(route, { current_version: '1.0.0', latest_version: '1.0.0', update_available: false, release_url: 'https://example.test/releases/1.0.0', release_notes: '', published_at: null, status: 'CURRENT' })
+    if (method === 'GET' && path === '/operator/v1/system/update') return json(route, { supported: true, phase: 'IDLE', current_version: '1.0.0', target_version: '', error_code: '', updated_at: now })
     if (method === 'GET' && path === '/operator/v1/system-settings') {
       if (settingsFailures-- > 0) return json(route, { error: { code: 'unavailable', message: '系统设置暂不可用。' } }, 503)
       return json(route, { storage_mode: options.systemStorage ?? 'PROFILE', output_save_mode: options.saveMode ?? 'ON_DEMAND', output_retention_hours: 24, storage_profiles: [{ id: 'oss-1', name: '生产 OSS' }], default_storage_profile_id: options.systemStorage === 'LOCAL' ? null : 'oss-1' })

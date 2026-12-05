@@ -1814,10 +1814,50 @@ WHERE job.tenant_id = $1
   AND ($8::text = '' OR model.public_id = $8::text)
   AND ($9::text = '' OR job.client_key_id = $9::text)
   AND ($10::text = '' OR EXISTS (
-      SELECT 1 FROM attempts AS matching WHERE matching.tenant_id = job.tenant_id AND matching.job_id = job.id AND matching.channel_id = $10::text
+      SELECT 1 FROM attempts AS matching
+      JOIN channels AS matching_channel ON matching_channel.tenant_id = matching.tenant_id AND matching_channel.id = matching.channel_id
+      WHERE matching.tenant_id = job.tenant_id AND matching.job_id = job.id AND matching.channel_id = $10::text
       AND ($11::text = '' OR
-           ($11::text = 'success' AND matching.status='SUCCEEDED') OR
-           ($11::text = 'failure' AND matching.status IN ('REJECTED','RETRYABLE_FAILED','FAILED')))
+           ($11::text = 'success' AND matching.status = 'SUCCEEDED' AND (
+               COALESCE(matching_channel.response_rules->>'mode', 'plugin') <> 'custom' OR COALESCE((
+                   SELECT EXISTS (
+                       SELECT 1
+                       FROM unnest(string_to_array(COALESCE(matching_channel.response_rules->>'success_codes', ''), ',')) AS raw_token
+                       CROSS JOIN LATERAL (SELECT regexp_match(btrim(raw_token), '^([0-9]{3})(?:\s*-\s*([0-9]{3}))?$') AS m) AS parsed
+                       WHERE parsed.m IS NOT NULL
+                         AND ex.response_status BETWEEN parsed.m[1]::integer AND COALESCE(parsed.m[2]::integer, parsed.m[1]::integer)
+                   )
+                   FROM operator_usage_provider_http_exchanges AS ex
+                   WHERE ex.tenant_id = matching.tenant_id
+                     AND ex.job_id = matching.job_id
+                     AND ex.attempt_id = matching.id
+                     AND ex.operation IN ('submit', 'poll', 'reconcile')
+                     AND ex.response_status IS NOT NULL
+                   ORDER BY ex.created_at DESC, ex.request_id DESC
+                   LIMIT 1
+               ), TRUE)
+           )) OR
+           ($11::text = 'failure' AND matching.status IN ('REJECTED','RETRYABLE_FAILED','FAILED') AND (
+               COALESCE(matching_channel.response_rules->>'mode', 'plugin') <> 'custom' OR (
+                   SELECT CASE
+                       WHEN failure_code.code BETWEEN 400 AND 599 THEN EXISTS (
+                           SELECT 1
+                           FROM unnest(string_to_array(COALESCE(matching_channel.response_rules->>'failure_codes', ''), ',')) AS raw_token
+                           CROSS JOIN LATERAL (SELECT regexp_match(btrim(raw_token), '^([0-9]{3})(?:\s*-\s*([0-9]{3}))?$') AS m) AS parsed
+                           WHERE parsed.m IS NOT NULL
+                             AND failure_code.code BETWEEN parsed.m[1]::integer AND COALESCE(parsed.m[2]::integer, parsed.m[1]::integer)
+                       )
+                       ELSE TRUE
+                   END
+                   FROM (
+                       SELECT CASE
+                           WHEN (matching.failure->>'upstream_status') ~ '^[0-9]{3}$' THEN (matching.failure->>'upstream_status')::integer
+                           WHEN matching.failure->>'class' = 'invalid_request' THEN 400
+                           ELSE 0
+                       END AS code
+                   ) AS failure_code
+               )
+           )))
       AND ($11::text = '' OR (
            ($12::timestamptz IS NULL OR matching.terminal_at >= $12::timestamptz)
        AND ($13::timestamptz IS NULL OR matching.terminal_at < $13::timestamptz)))

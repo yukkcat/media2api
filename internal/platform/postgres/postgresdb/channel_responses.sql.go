@@ -35,30 +35,89 @@ func (q *Queries) GetChannelResponseRules(ctx context.Context, arg GetChannelRes
 
 const getChannelStatistics = `-- name: GetChannelStatistics :many
 WITH selected AS (
- SELECT channels.id FROM channels
+ SELECT channels.id,
+  (channels.response_rules->>'mode' = 'custom') AS custom_rules,
+  COALESCE((
+   SELECT array_agg(int4range(parsed.m[1]::integer, COALESCE(parsed.m[2]::integer, parsed.m[1]::integer), '[]'))
+   FROM unnest(string_to_array(COALESCE(channels.response_rules->>'success_codes', ''), ',')) AS raw_token
+   CROSS JOIN LATERAL (SELECT regexp_match(btrim(raw_token), '^([0-9]{3})(?:\s*-\s*([0-9]{3}))?$') AS m) AS parsed
+   WHERE parsed.m IS NOT NULL
+  ), '{}'::int4range[]) AS success_ranges,
+  COALESCE((
+   SELECT array_agg(int4range(parsed.m[1]::integer, COALESCE(parsed.m[2]::integer, parsed.m[1]::integer), '[]'))
+   FROM unnest(string_to_array(COALESCE(channels.response_rules->>'failure_codes', ''), ',')) AS raw_token
+   CROSS JOIN LATERAL (SELECT regexp_match(btrim(raw_token), '^([0-9]{3})(?:\s*-\s*([0-9]{3}))?$') AS m) AS parsed
+   WHERE parsed.m IS NOT NULL
+  ), '{}'::int4range[]) AS failure_ranges
+ FROM channels
  WHERE channels.deleted_at IS NULL AND channels.tenant_id=$2 AND channels.id=ANY($3::text[])
-), counts AS (
+), evaluated AS (
  SELECT attempt.channel_id,
-  floor(extract(epoch FROM (attempt.terminal_at-$4::timestamptz))/$5::integer)::integer AS bucket_index,
-  count(*) FILTER (WHERE attempt.status='SUCCEEDED')::bigint AS succeeded,
-  count(*) FILTER (WHERE attempt.status IN ('REJECTED','RETRYABLE_FAILED','FAILED'))::bigint AS failed
+  attempt.terminal_at,
+  attempt.submitted_at,
+  CASE
+   WHEN attempt.status = 'SUCCEEDED' THEN
+    CASE
+     WHEN NOT selected.custom_rules THEN 'SUCCEEDED'
+     ELSE COALESCE((
+      SELECT CASE
+       WHEN EXISTS (SELECT 1 FROM unnest(selected.success_ranges) AS r WHERE r @> ex.response_status) THEN 'SUCCEEDED'
+       ELSE 'IGNORED'
+      END
+      FROM operator_usage_provider_http_exchanges AS ex
+      WHERE ex.tenant_id = attempt.tenant_id
+        AND ex.job_id = attempt.job_id
+        AND ex.attempt_id = attempt.id
+        AND ex.operation IN ('submit', 'poll', 'reconcile')
+        AND ex.response_status IS NOT NULL
+      ORDER BY ex.created_at DESC, ex.request_id DESC
+      LIMIT 1
+     ), 'SUCCEEDED')
+    END
+   WHEN attempt.status IN ('REJECTED', 'RETRYABLE_FAILED', 'FAILED') THEN
+    CASE
+     WHEN NOT selected.custom_rules THEN 'FAILED'
+     ELSE (
+      SELECT CASE
+       WHEN failure_code.code BETWEEN 400 AND 599 THEN
+        CASE
+         WHEN EXISTS (SELECT 1 FROM unnest(selected.failure_ranges) AS r WHERE r @> failure_code.code) THEN 'FAILED'
+         ELSE 'IGNORED'
+        END
+       ELSE 'FAILED'
+      END
+      FROM (
+       SELECT CASE
+        WHEN (attempt.failure->>'upstream_status') ~ '^[0-9]{3}$' THEN (attempt.failure->>'upstream_status')::integer
+        WHEN attempt.failure->>'class' = 'invalid_request' THEN 400
+        ELSE 0
+       END AS code
+      ) AS failure_code
+     )
+    END
+   ELSE 'IGNORED'
+  END AS outcome
  FROM attempts attempt JOIN selected ON selected.id=attempt.channel_id
  WHERE attempt.tenant_id=$2
-  AND attempt.terminal_at>=$6::timestamptz AND attempt.terminal_at<$7::timestamptz
+  AND attempt.terminal_at>=$4::timestamptz AND attempt.terminal_at<$5::timestamptz
   AND attempt.status IN ('SUCCEEDED','REJECTED','RETRYABLE_FAILED','FAILED')
- GROUP BY attempt.channel_id,bucket_index
+), counts AS (
+ SELECT evaluated.channel_id,
+  floor(extract(epoch FROM (evaluated.terminal_at-$6::timestamptz))/$7::integer)::integer AS bucket_index,
+  count(*) FILTER (WHERE evaluated.outcome='SUCCEEDED')::bigint AS succeeded,
+  count(*) FILTER (WHERE evaluated.outcome='FAILED')::bigint AS failed
+ FROM evaluated
+ GROUP BY evaluated.channel_id,bucket_index
 ), latency AS (
- SELECT attempt.channel_id,
+ SELECT evaluated.channel_id,
   count(*)::bigint AS latency_samples,
-  round(percentile_cont(0.50) WITHIN GROUP (ORDER BY extract(epoch FROM (attempt.terminal_at - attempt.submitted_at)) * 1000))::bigint AS latency_p50_ms,
-  round(percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM (attempt.terminal_at - attempt.submitted_at)) * 1000))::bigint AS latency_p95_ms
- FROM attempts attempt JOIN selected ON selected.id=attempt.channel_id
- WHERE attempt.tenant_id=$2
-  AND attempt.terminal_at>=$6::timestamptz AND attempt.terminal_at<$7::timestamptz
-  AND attempt.status='SUCCEEDED'
-  AND attempt.submitted_at IS NOT NULL
-  AND attempt.terminal_at >= attempt.submitted_at
- GROUP BY attempt.channel_id
+  round(percentile_cont(0.50) WITHIN GROUP (ORDER BY extract(epoch FROM (evaluated.terminal_at - evaluated.submitted_at)) * 1000))::bigint AS latency_p50_ms,
+  round(percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM (evaluated.terminal_at - evaluated.submitted_at)) * 1000))::bigint AS latency_p95_ms
+ FROM evaluated
+ WHERE evaluated.outcome='SUCCEEDED'
+  AND evaluated.submitted_at IS NOT NULL
+  AND evaluated.terminal_at >= evaluated.submitted_at
+ GROUP BY evaluated.channel_id
 )
 SELECT selected.id, bucket.value::integer AS bucket_index,
  coalesce(counts.succeeded,0)::bigint AS succeeded,
@@ -76,10 +135,10 @@ type GetChannelStatisticsParams struct {
 	BucketCount   int32              `json:"bucket_count"`
 	TenantID      string             `json:"tenant_id"`
 	ChannelIds    []string           `json:"channel_ids"`
-	BucketOrigin  pgtype.Timestamptz `json:"bucket_origin"`
-	BucketSeconds int32              `json:"bucket_seconds"`
 	FromTime      pgtype.Timestamptz `json:"from_time"`
 	ToTime        pgtype.Timestamptz `json:"to_time"`
+	BucketOrigin  pgtype.Timestamptz `json:"bucket_origin"`
+	BucketSeconds int32              `json:"bucket_seconds"`
 }
 
 type GetChannelStatisticsRow struct {
@@ -99,10 +158,10 @@ func (q *Queries) GetChannelStatistics(ctx context.Context, arg GetChannelStatis
 		arg.BucketCount,
 		arg.TenantID,
 		arg.ChannelIds,
-		arg.BucketOrigin,
-		arg.BucketSeconds,
 		arg.FromTime,
 		arg.ToTime,
+		arg.BucketOrigin,
+		arg.BucketSeconds,
 	)
 	if err != nil {
 		return nil, err

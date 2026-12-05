@@ -67,9 +67,14 @@ export function usePolicyDraft<T>(query: ReturnType<typeof useChannelPolicy>, se
         const next = select(value)
         setState({ seen: value, baseline: next, draft: next, locked: false })
         client.setQueryData(query.key, value)
-        // Response classification shares the channel config version. A list
-        // refresh must not turn a confirmed policy write into a failed save.
-        if (expectedResponse !== undefined) void client.invalidateQueries({ queryKey: ['channels', sessionId, tenant!.id] }).catch(() => undefined)
+        // Response classification shares the channel config version and changes
+        // statistics evaluation. Refresh queries without failing a confirmed save.
+        if (expectedResponse !== undefined) {
+          void client.invalidateQueries({ queryKey: ['channels', sessionId, tenant!.id] }).catch(() => undefined)
+          void client.invalidateQueries({ queryKey: ['channel-statistics', sessionId, tenant!.id] }).catch(() => undefined)
+          void client.invalidateQueries({ queryKey: ['overview-resources', sessionId, tenant!.id] }).catch(() => undefined)
+          void client.invalidateQueries({ queryKey: ['model-monitor-statistics', sessionId, tenant!.id] }).catch(() => undefined)
+        }
         return true
       } catch (cause) {
         if (controller.signal.aborted) return false

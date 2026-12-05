@@ -347,3 +347,208 @@ WHERE a.id = $7`, newRawULID(), sequence, status, created, *terminal, submitted,
 		t.Fatalf("Job counted more than once across attempts or lost queue/storage time: %+v, error=%v", completion, err)
 	}
 }
+
+func TestChannelCustomResponseRulesStatisticsAndUsageFilters(t *testing.T) {
+	f := newExecutionIntegrationFixture(t)
+	ctx := context.Background()
+	repo, err := NewOperatorRepository(f.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exchangeRepo, err := NewUsageProviderHTTPExchangeRepository(f.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := f.module.Prepare(ctx, f.work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	channelID := plan.Attempt.Route.ChannelID
+	var modelID string
+	if err := f.pool.QueryRow(ctx, `SELECT public_model_id FROM jobs WHERE id = $1`, f.jobID).Scan(&modelID); err != nil {
+		t.Fatal(err)
+	}
+
+	to := f.now.Add(2 * time.Hour).Truncate(time.Hour).Add(30 * time.Minute)
+	from := to.Add(-24 * time.Hour)
+	during := to.Add(-20 * time.Minute)
+	submitted := during.Add(-150 * time.Millisecond)
+
+	addJobAttempt := func(jobStatus, attemptStatus string, failure map[string]any, httpStatus *int) string {
+		t.Helper()
+		jobID := newRawULID()
+		requestID := newRawULID()
+		_, err := f.pool.Exec(ctx, `
+INSERT INTO jobs
+SELECT (jsonb_populate_record(NULL::jobs, to_jsonb(source) || jsonb_build_object(
+    'id', $2::text,
+    'request_id', $3::text,
+    'idempotency_key', NULL,
+    'status', $4::text,
+    'created_at', $5::timestamptz,
+    'updated_at', $6::timestamptz,
+    'terminal_at', $6::timestamptz
+))).*
+FROM jobs AS source
+WHERE source.tenant_id = $1 AND source.id = $7`,
+			f.tenantID, jobID, requestID, jobStatus, submitted.Add(-time.Second), during, f.jobID)
+		if err != nil {
+			t.Fatalf("clone job %s: %v", jobStatus, err)
+		}
+		attemptID := newRawULID()
+		var completion any
+		if attemptStatus == "SUCCEEDED" {
+			completion = map[string]any{}
+		}
+		cloneIntegrationAttempt(t, f.pool, f.tenantID, plan.Attempt.ID, map[string]any{
+			"id":                       attemptID,
+			"job_id":                   jobID,
+			"sequence":                 1,
+			"status":                   attemptStatus,
+			"failure":                  failure,
+			"completion":               completion,
+			"provider_idempotency_key": attemptID,
+			"created_at":               submitted.Add(-500 * time.Millisecond),
+			"submitted_at":             submitted,
+			"updated_at":               during,
+			"terminal_at":              during,
+		})
+		if httpStatus != nil {
+			if err := exchangeRepo.RecordProviderHTTPExchange(ctx, provider.ProviderHTTPExchange{
+				TenantID:          f.tenantID,
+				JobID:             jobID,
+				AttemptID:         attemptID,
+				RequestID:         "req_" + newRawULID(),
+				Operation:         "submit",
+				Method:            "POST",
+				Path:              "/v1/images/generations",
+				RequestHeaders:    map[string]string{},
+				RequestBodyState:  "empty",
+				ResponseStatus:    httpStatus,
+				ResponseHeaders:   map[string]string{},
+				ResponseBodyState: "empty",
+				CreatedAt:         during,
+			}); err != nil {
+				t.Fatalf("record exchange %d: %v", *httpStatus, err)
+			}
+		}
+		return jobID
+	}
+
+	status200, status201, status400, status401, status500 := 200, 201, 400, 401, 500
+	addJobAttempt("SUCCEEDED", "SUCCEEDED", nil, &status200)
+	addJobAttempt("SUCCEEDED", "SUCCEEDED", nil, &status201)
+	// Upstream HTTP 400 error (e.g. invalid prompt / content safety rejection).
+	addJobAttempt("FAILED", "REJECTED", map[string]any{
+		"class": "invalid_request", "code": "http_400", "message": "bad prompt",
+		"retry": "none", "liability": "none", "stage": "response_completed",
+		"upstream_status": 400, "public_status": 400, "public_message": "bad prompt",
+	}, &status400)
+	// Pre-send capability rejection (client 400 parameter mismatch, no upstream HTTP status).
+	addJobAttempt("FAILED", "REJECTED", map[string]any{
+		"class": "invalid_request", "code": "unsupported_size", "message": "unsupported size",
+		"retry": "none", "liability": "none", "stage": "before_request_write",
+	}, nil)
+
+	// Under default plugin mode: 2 succeeded (200, 201) and 2 failed (both 400s).
+	stats, err := repo.ReadChannelStatistics(ctx, f.tenantID, []string{channelID}, from, to)
+	if err != nil || len(stats) != 1 || stats[0].Succeeded != 2 || stats[0].Failed != 2 {
+		t.Fatalf("plugin mode stats: %+v, err=%v", stats, err)
+	}
+
+	// Switch channel statistics rules to custom: 200-299 success, 401-599 failure (excluding 400).
+	initial, err := repo.GetChannelResponseRules(ctx, f.tenantID, channelID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := repo.SaveChannelResponseRules(ctx, controlplane.ChannelResponseRulesUpdate{
+		TenantID:        f.tenantID,
+		ChannelID:       channelID,
+		ExpectedVersion: initial.Version,
+		Rules:           provider.ResponseRules{Mode: "custom", SuccessCodes: "200-299", FailureCodes: "401-599"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Historical 400 attempts immediately recalculate to 0 failed (100% success rate).
+	stats, err = repo.ReadChannelStatistics(ctx, f.tenantID, []string{channelID}, from, to)
+	if err != nil || len(stats) != 1 || stats[0].Succeeded != 2 || stats[0].Failed != 0 {
+		t.Fatalf("custom 401-599 stats should exclude 400: %+v, err=%v", stats, err)
+	}
+	modelStats, err := repo.ReadModelStatistics(ctx, f.tenantID, []string{modelID}, from, to)
+	if err != nil || len(modelStats) != 1 || modelStats[0].Succeeded != 2 || modelStats[0].Failed != 0 {
+		t.Fatalf("model stats should exclude custom-ignored 400 jobs: %+v, err=%v", modelStats, err)
+	}
+
+	catalog, err := controlplane.NewCatalog(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failedLogs, err := catalog.ListUsageLogs(ctx, controlplane.UsageLogPageRequest{
+		ScopedPageRequest: controlplane.ScopedPageRequest{TenantID: f.client.TenantID, Limit: 20},
+		ChannelID:         "chn_" + channelID,
+		ChannelOutcome:    "failure",
+		From:              &from,
+		To:                &to,
+	})
+	if err != nil || len(failedLogs.Data) != 0 {
+		t.Fatalf("failure drilldown should exclude 400 under 401-599: %+v, err=%v", failedLogs, err)
+	}
+	allChannelLogs, err := catalog.ListUsageLogs(ctx, controlplane.UsageLogPageRequest{
+		ScopedPageRequest: controlplane.ScopedPageRequest{TenantID: f.client.TenantID, Limit: 20},
+		ChannelID:         "chn_" + channelID,
+		From:              &from,
+		To:                &to,
+	})
+	if err != nil || len(allChannelLogs.Data) < 4 {
+		t.Fatalf("raw usage log filter without channel_outcome must retain 400 audit rows: %+v, err=%v", allChannelLogs, err)
+	}
+
+	// Real channel failures (401, 500, transport timeout, async 200 task failure) still count as failed.
+	addJobAttempt("FAILED", "REJECTED", map[string]any{
+		"class": "authentication", "code": "http_401", "message": "invalid key",
+		"retry": "none", "liability": "none", "stage": "response_completed", "upstream_status": 401,
+	}, &status401)
+	addJobAttempt("FAILED", "FAILED", map[string]any{
+		"class": "provider", "code": "http_500", "message": "upstream error",
+		"retry": "none", "liability": "possible", "stage": "response_completed", "upstream_status": 500,
+	}, &status500)
+	addJobAttempt("FAILED", "FAILED", map[string]any{
+		"class": "transport", "code": "timeout", "message": "provider exchange timed out",
+		"retry": "none", "liability": "possible", "stage": "request_write_started",
+	}, nil)
+	addJobAttempt("FAILED", "FAILED", map[string]any{
+		"class": "provider", "code": "provider_task_failed", "message": "provider task failed",
+		"retry": "none", "liability": "confirmed", "stage": "response_completed", "upstream_status": 200,
+	}, &status200)
+
+	stats, err = repo.ReadChannelStatistics(ctx, f.tenantID, []string{channelID}, from, to)
+	if err != nil || len(stats) != 1 || stats[0].Succeeded != 2 || stats[0].Failed != 4 {
+		t.Fatalf("custom 401-599 stats with real channel failures: %+v, err=%v", stats, err)
+	}
+	failedLogs, err = catalog.ListUsageLogs(ctx, controlplane.UsageLogPageRequest{
+		ScopedPageRequest: controlplane.ScopedPageRequest{TenantID: f.client.TenantID, Limit: 20},
+		ChannelID:         "chn_" + channelID,
+		ChannelOutcome:    "failure",
+		From:              &from,
+		To:                &to,
+	})
+	if err != nil || len(failedLogs.Data) != 4 {
+		t.Fatalf("failure drilldown count mismatch: got %d, want 4 (err=%v)", len(failedLogs.Data), err)
+	}
+
+	// Narrowing success_codes to 200 excludes the 201 exchange from succeeded and latency samples.
+	if _, err := repo.SaveChannelResponseRules(ctx, controlplane.ChannelResponseRulesUpdate{
+		TenantID:        f.tenantID,
+		ChannelID:       channelID,
+		ExpectedVersion: saved.Version,
+		Rules:           provider.ResponseRules{Mode: "custom", SuccessCodes: "200", FailureCodes: "401-599"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stats, err = repo.ReadChannelStatistics(ctx, f.tenantID, []string{channelID}, from, to)
+	if err != nil || len(stats) != 1 || stats[0].Succeeded != 1 || stats[0].LatencySamples != 1 || stats[0].Failed != 4 {
+		t.Fatalf("narrowed custom success_codes=200 stats: %+v, err=%v", stats, err)
+	}
+}
