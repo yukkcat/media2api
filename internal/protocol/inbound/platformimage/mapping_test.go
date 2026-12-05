@@ -4,7 +4,11 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"mime/multipart"
+	"net/textproto"
 	"strings"
 	"testing"
 
@@ -513,5 +517,49 @@ func TestPlatformStreamRequestUsesNativeSemantics(t *testing.T) {
 	}
 	if canonical.ImageSemantics == nil || *canonical.ImageSemantics != (media.ImageSemantics{}) {
 		t.Fatalf("stream ImageSemantics = %+v, want empty native semantics", canonical.ImageSemantics)
+	}
+}
+
+func TestMislabeledImageMIMEAutoCorrectsFromMagicBytes(t *testing.T) {
+	t.Parallel()
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.Set(0, 0, color.RGBA{R: 200, G: 100, B: 50, A: 255})
+	var jpegBuf bytes.Buffer
+	if err := jpeg.Encode(&jpegBuf, img, &jpeg.Options{Quality: 85}); err != nil {
+		t.Fatal(err)
+	}
+	jpegBytes := jpegBuf.Bytes()
+
+	// 1. Multipart upload declaring image/png for JPEG bytes
+	var form bytes.Buffer
+	writer := multipart.NewWriter(&form)
+	_ = writer.WriteField("model", "gpt-image-2")
+	_ = writer.WriteField("prompt", "edit photo")
+	header := make(textproto.MIMEHeader)
+	header.Set("Content-Disposition", `form-data; name="image"; filename="image.png"`)
+	header.Set("Content-Type", "image/png")
+	part, err := writer.CreatePart(header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = part.Write(jpegBytes)
+	_ = writer.Close()
+
+	mpFields, err := decodeMultipart(multipart.NewReader(&form, writer.Boundary()), 8<<20, 16<<20)
+	if err != nil {
+		t.Fatalf("decodeMultipart() error = %v", err)
+	}
+	if len(mpFields.References) != 1 || mpFields.References[0].MediaType != "image/jpeg" {
+		t.Fatalf("multipart reference MediaType = %+v, want image/jpeg", mpFields.References)
+	}
+
+	// 2. Data URL declaring data:image/png;base64,... for JPEG bytes (without padding)
+	rawB64 := base64.RawStdEncoding.EncodeToString(jpegBytes)
+	jsonFields, err := decodeBody([]byte(`{"model":"gpt-image-2","prompt":"edit","image":"data:image/png;base64,` + rawB64 + `"}`))
+	if err != nil {
+		t.Fatalf("decodeBody() error = %v", err)
+	}
+	if len(jsonFields.References) != 1 || jsonFields.References[0].MediaType != "image/jpeg" {
+		t.Fatalf("data URL reference MediaType = %+v, want image/jpeg", jsonFields.References)
 	}
 }

@@ -7,9 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/yukkcat/media2api/internal/artifact"
 	generated "github.com/yukkcat/media2api/internal/generated/openaiimages"
 	"github.com/yukkcat/media2api/internal/intake"
 	"github.com/yukkcat/media2api/internal/jobcontrol"
@@ -116,6 +118,11 @@ func mapJSONEdit(request generated.ImageEditJSONRequest, maxArtifactBytes, maxTo
 		decoded, err := base64.StdEncoding.DecodeString(data)
 		if err != nil || len(decoded) == 0 || int64(len(decoded)) > limit {
 			return nil, editBadRequest("Invalid or oversized image data URL", role)
+		}
+		if role != "mask" {
+			if detected, detectErr := artifact.CanonicalImageMediaType(http.DetectContentType(decoded)); detectErr == nil && (detected == "image/png" || detected == "image/jpeg" || detected == "image/webp") {
+				mediaType = detected
+			}
 		}
 		total += int64(len(decoded))
 		input, err := materialize(command, editFile{data: decoded, mediaType: mediaType}, role, index)

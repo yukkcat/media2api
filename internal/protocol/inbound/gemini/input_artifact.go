@@ -54,6 +54,9 @@ func (adapter *Adapter) resolveInputs(ctx context.Context, client intake.Authent
 		if err != nil {
 			return nil, &artifactingress.Fault{Kind: artifactingress.FaultUnprocessable, Message: "Inline image media type is unsupported"}
 		}
+		if detected, detectErr := artifact.CanonicalImageMediaType(http.DetectContentType(images[index].Data)); detectErr == nil {
+			mediaType = detected
+		}
 		images[index].MimeType = mediaType
 	}
 	if adapter.inputIngress == nil && len(images) > len(prepared) {

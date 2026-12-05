@@ -371,7 +371,7 @@ func (module *Module) verifyAndPublish(ctx context.Context, session Session) (Se
 	if validationErr != nil || closeErr != nil {
 		cause := errors.Join(validationErr, closeErr)
 		return Session{}, module.fail(ctx, session, "invalid_image", &Fault{
-			Kind: FaultUnprocessable, Code: "invalid_image", Message: "Input Artifact failed bounded image validation", Param: "body", Cause: cause,
+			Kind: FaultUnprocessable, Code: "invalid_image", Message: validationFaultMessage(validationErr), Param: "body", Cause: cause,
 		})
 	}
 	if stagingAvailable {
@@ -463,6 +463,25 @@ func validateKey(key string) error {
 		return fmt.Errorf("Idempotency-Key must contain 8 to 128 supported characters")
 	}
 	return nil
+}
+
+func validationFaultMessage(validationErr error) string {
+	if validationErr == nil {
+		return "输入图片校验未通过，请检查图片数据是否有效且完整"
+	}
+	text := validationErr.Error()
+	switch {
+	case strings.Contains(text, "exceed policy"):
+		return "输入图片尺寸或总像素超出限制（单边最大 16384px，总像素不超过 1 亿）"
+	case strings.Contains(text, "does not match detected"):
+		return "输入图片声明的 MIME 类型与图片实际格式不一致"
+	case strings.Contains(text, "is not supported"):
+		return "输入图片格式不受支持，请上传 PNG、JPEG、WebP 或 GIF 图片"
+	case strings.Contains(text, "decode image metadata"):
+		return "输入图片数据已损坏或截断，无法解析有效图片"
+	default:
+		return "输入图片校验未通过，请检查图片格式是否有效且完整"
+	}
 }
 
 var _ Manager = (*Module)(nil)

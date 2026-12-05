@@ -230,14 +230,18 @@ func multipartImageType(declared string, data []byte) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("image Content-Type is invalid")
 		}
-		mediaType = parsed
+		mediaType = strings.ToLower(parsed)
 	}
-	if mediaType == "" || mediaType == "application/octet-stream" {
-		mediaType = http.DetectContentType(data)
+	if mediaType != "" && mediaType != "application/octet-stream" && mediaType != "binary/octet-stream" {
+		if _, err := artifact.CanonicalImageMediaType(mediaType); err != nil {
+			return "", fmt.Errorf("reference images must be PNG, JPEG, GIF, or WebP")
+		}
 	}
-	canonical, err := artifact.CanonicalImageMediaType(mediaType)
-	if err != nil {
-		return "", fmt.Errorf("reference images must be PNG, JPEG, or WebP")
+	if detected, err := artifact.CanonicalImageMediaType(http.DetectContentType(data)); err == nil {
+		return detected, nil
 	}
-	return canonical, nil
+	if mediaType == "" || mediaType == "application/octet-stream" || mediaType == "binary/octet-stream" {
+		return "", fmt.Errorf("reference images must be PNG, JPEG, GIF, or WebP")
+	}
+	return artifact.CanonicalImageMediaType(mediaType)
 }

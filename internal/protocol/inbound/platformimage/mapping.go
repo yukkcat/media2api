@@ -364,14 +364,28 @@ func parseReferenceString(value, declaredType string) (reference, error) {
 	return parseBase64String(value, declaredType)
 }
 
+func decodeFlexibleBase64(encoded string) ([]byte, error) {
+	trimmed := strings.TrimSpace(encoded)
+	if trimmed == "" {
+		return nil, fmt.Errorf("empty base64")
+	}
+	if data, err := base64.StdEncoding.DecodeString(trimmed); err == nil && len(data) > 0 {
+		return data, nil
+	}
+	if data, err := base64.RawStdEncoding.DecodeString(trimmed); err == nil && len(data) > 0 {
+		return data, nil
+	}
+	return nil, fmt.Errorf("invalid base64")
+}
+
 func parseBase64String(value, declaredType string) (reference, error) {
-	data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(value))
-	if err != nil || len(data) == 0 {
+	data, err := decodeFlexibleBase64(value)
+	if err != nil {
 		return reference{}, fmt.Errorf("reference image must be an HTTPS URL, data URL, or Base64 image")
 	}
-	mediaType := normalizeImageType(declaredType)
+	mediaType := normalizeImageType(http.DetectContentType(data))
 	if mediaType == "" {
-		mediaType = normalizeImageType(http.DetectContentType(data))
+		mediaType = normalizeImageType(declaredType)
 	}
 	if mediaType == "" {
 		return reference{}, fmt.Errorf("reference Base64 data is not a supported image")
@@ -397,9 +411,12 @@ func decodeDataURL(value, declaredType string) (reference, error) {
 	if mediaType == "" {
 		return reference{}, fmt.Errorf("reference Base64 requires an image MIME type")
 	}
-	data, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil || len(data) == 0 {
+	data, err := decodeFlexibleBase64(encoded)
+	if err != nil {
 		return reference{}, fmt.Errorf("reference Base64 data is invalid")
+	}
+	if detected := normalizeImageType(http.DetectContentType(data)); detected != "" {
+		mediaType = detected
 	}
 	return reference{Inline: data, MediaType: mediaType}, nil
 }

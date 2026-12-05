@@ -258,6 +258,11 @@ func (adapter *Adapter) readEdit(ctx context.Context, reader *multipart.Reader) 
 		if err != nil || (mediaType != "image/png" && mediaType != "image/jpeg" && mediaType != "image/webp") || (name == "mask" && mediaType != "image/png") {
 			return nil, nil, nil, &artifactingress.Fault{Kind: artifactingress.FaultUnprocessable, Message: "Input images must be PNG, JPEG, or WebP; masks must be PNG", Param: name}
 		}
+		if name != "mask" {
+			if detected, detectErr := artifact.CanonicalImageMediaType(http.DetectContentType(data)); detectErr == nil && (detected == "image/png" || detected == "image/jpeg" || detected == "image/webp") {
+				mediaType = detected
+			}
+		}
 		file := editFile{data: data, mediaType: mediaType}
 		if name == "mask" {
 			mask = &file

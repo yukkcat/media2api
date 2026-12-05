@@ -119,11 +119,14 @@ func TestModuleRejectsInvalidPayloadsAndMIME(t *testing.T) {
 		maxBytes  int64
 		faultKind FaultKind
 		faultCode string
+		wantText  string
 	}{
 		{name: "invalid base64", encoding: EncodingBase64, mediaType: "image/png", body: []byte("not!base64"), maxBytes: 1024, faultKind: FaultBadRequest, faultCode: "invalid_base64"},
 		{name: "too large", encoding: EncodingRaw, mediaType: "image/png", body: modulePNG(t, 3, 2), maxBytes: 8, faultKind: FaultTooLarge, faultCode: "input_too_large"},
-		{name: "mime mismatch", encoding: EncodingRaw, mediaType: "image/jpeg", body: modulePNG(t, 3, 2), maxBytes: 1024, faultKind: FaultUnprocessable, faultCode: "invalid_image"},
-		{name: "not image", encoding: EncodingRaw, mediaType: "image/png", body: []byte("plain text"), maxBytes: 1024, faultKind: FaultUnprocessable, faultCode: "invalid_image"},
+		{name: "mime mismatch", encoding: EncodingRaw, mediaType: "image/jpeg", body: modulePNG(t, 3, 2), maxBytes: 1024, faultKind: FaultUnprocessable, faultCode: "invalid_image", wantText: "不一致"},
+		{name: "not image", encoding: EncodingRaw, mediaType: "image/png", body: []byte("plain text"), maxBytes: 1024, faultKind: FaultUnprocessable, faultCode: "invalid_image", wantText: "不受支持"},
+		{name: "corrupted png", encoding: EncodingRaw, mediaType: "image/png", body: []byte("\x89PNG\r\n\x1a\nbroken"), maxBytes: 1024, faultKind: FaultUnprocessable, faultCode: "invalid_image", wantText: "损坏"},
+		{name: "pixel limit", encoding: EncodingRaw, mediaType: "image/png", body: modulePNG(t, 40, 40), maxBytes: 65536, faultKind: FaultUnprocessable, faultCode: "invalid_image", wantText: "超出限制"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -134,6 +137,9 @@ func TestModuleRejectsInvalidPayloadsAndMIME(t *testing.T) {
 			fault, ok := FaultFrom(err)
 			if !ok || fault.Kind != test.faultKind || fault.Code != test.faultCode {
 				t.Fatalf("Upload() error = %#v, want %s/%s", err, test.faultKind, test.faultCode)
+			}
+			if test.wantText != "" && !bytes.Contains([]byte(fault.Message), []byte(test.wantText)) {
+				t.Fatalf("fault.Message = %q, want substring %q", fault.Message, test.wantText)
 			}
 		})
 	}
