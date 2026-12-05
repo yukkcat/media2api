@@ -1,31 +1,118 @@
-<h1 align="center">Media2API</h1>
-
-<p align="center"><strong>Connect an image provider once and share it across apps that speak different APIs.</strong></p>
-
 <p align="center">
-  <img src="https://img.shields.io/badge/Stage-testing-D97706?style=flat-square" alt="Testing stage">
-  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white" alt="Go 1.26">
-  <img src="https://img.shields.io/badge/Docker-Compose_v2-2496ED?style=flat-square&amp;logo=docker&amp;logoColor=white" alt="Docker Compose v2">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-555?style=flat-square" alt="AGPL-3.0-only"></a>
+  <img src="frontend/public/favicon.svg" width="108" alt="Media2API logo" />
 </p>
 
-<p align="center"><a href="README.md">简体中文</a> · <a href="README.en.md">English</a>　|　<a href="#quick-start">Quick start</a> · <a href="docs/protocol-compatibility.zh-CN.md">Protocol coverage</a> · <a href="docs/README.en.md">Documentation</a></p>
+<h1 align="center">Media2API</h1>
 
-Media2API is a self-hosted image API gateway. Suppose you have one Gemini image provider and two apps: one uses OpenAI Images, the other uses Gemini. Give that provider a public model name and both apps can generate images through their existing APIs. Media2API translates the requests and returns the response each app expects. You can switch providers later without changing the apps’ endpoints or model name.
+<p align="center">A self-hosted cross-protocol image API gateway and operator console — connect an image provider once and share it across OpenAI Images, Gemini, async jobs, and native vendor APIs.</p>
+
+<p align="center">
+  <a href="./README.md">简体中文</a> &nbsp;|&nbsp; <strong>English</strong>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-v0.1.0--rc.10-111827" alt="Version v0.1.0-rc.10" />
+  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go 1.26" />
+  <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=111827" alt="React 19" />
+  <img src="https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 16+" />
+  <img src="https://img.shields.io/badge/Redis-7%2B-DC382D?logo=redis&logoColor=white" alt="Redis 7+" />
+  <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker ready" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue" alt="License AGPL-3.0" /></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/yukkcat/media2api/releases/tag/v0.1.0-rc.10">v0.1.0-rc.10 Release</a>
+  &nbsp;|&nbsp; <a href="./CHANGELOG.md">Changelog</a>
+  &nbsp;|&nbsp; <a href="./docs/protocol-compatibility.zh-CN.md">Protocol Matrix</a>
+  &nbsp;|&nbsp; <a href="./docs/README.en.md">Documentation</a>
+</p>
 
 > [!WARNING]
-> Media2API is in a testing phase. Database schemas and data models may change incompatibly or destructively, and historical records may not remain compatible. Back up important data before upgrading; test data is not guaranteed to be preserved.
+> Media2API is currently in Release Candidate (RC) testing. Database schemas and data models may introduce breaking changes between pre-releases; always back up your configuration and data before upgrading.
 
-## Core Features
+<p align="center">
+  💬 Join the Community QQ Group 【Media2api 交流群】: <a href="https://qm.qq.com/q/utPsiwfA3K"><strong>https://qm.qq.com/q/utPsiwfA3K</strong></a>
+</p>
 
-- **Generate and edit images:** Apps send prompts or reference images through the API they already use. The gateway maps parameters supported by both protocols. See the [compatibility matrix](docs/protocol-compatibility.zh-CN.md) for editing, masks, and streaming support.
-- **Route several channels under one model name:** Choose the model name your apps see, map it to one or more upstream models, and set channel priorities, weights within each priority, and concurrency limits.
-- **Wait for an image or collect it later:** Apps can wait for a synchronous response or submit a job through M2A Async Jobs and use the job ID to check progress and fetch the result.
-- **Store images on demand:** For non-streaming requests in on-demand mode, when the provider returns a URL, the client wants a URL, and no format conversion is needed, the gateway passes the link through without downloading or uploading the image. Images that need storage go to local disk by default or to an S3-compatible store. Clients that need Base64 can receive image data in their protocol’s response.
+## Capabilities
 
-## Quick Start
+|       | Domain               | Highlights                                                                                                              |
+| :---: | :------------------- | :---------------------------------------------------------------------------------------------------------------------- |
+|  🔌   | Protocol Translation | Bidirectional translation across M2A OpenAI, OpenAI Images, Google Gemini, M2A Async Jobs, and 19 bundled vendor plugins |
+|  🎨   | Generation & Editing | Text-to-image, single/multi-reference edits, PNG mask inpainting, magic-byte MIME auto-detection, and bounded validation |
+|  🌊   | Streaming & Async    | OpenAI SSE (`partial_images` + completion frames), Gemini SSE streaming, and asynchronous job submission/polling        |
+|  🔀   | Models & Routing     | Custom public model IDs mapped to heterogeneous upstream channels with priority tiers and weighted load balancing       |
+|  🛡️   | Concurrency & HA     | Per-channel live concurrency permits (bounded or unlimited), automatic cross-channel failover retries, and cooldowns     |
+|  📦   | Storage & Delivery   | Zero-copy passthrough when formats match; automatic URL/Base64 & PNG/JPEG/WebP conversion with local or S3 / R2 storage |
+|  🧩   | Bundled Plugins      | Built-in packages for OpenAI, Gemini, Imagen, FLUX, Seedream, Jimeng, Qwen, Wan, Hunyuan, Zhipu, Ideogram, Recraft, Grok |
+|  🔑   | Client Keys          | Fine-grained per-key protocol permissions, public model allowlists, instant enable/disable, and last-used tracking       |
+|  📊   | Full-Chain Tracing   | Captures downstream payloads, normalized contracts, upstream retry attempts, token usage, and one-click Playground replay |
+|  🖥️   | Operator Console     | Overview analytics, channels, models, plugins, playground, usage logs, model monitor, masonry media gallery, self-update |
 
-Requirements: Git, Bash, OpenSSL, Docker Engine, and Docker Compose v2 with `docker compose up --wait` support. Go, Node.js, and pnpm are not required on the host.
+## Console Showcase
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/1.png" alt="Overview Dashboard" />
+      <br /><sub><strong>Overview</strong> — Live concurrency grid, success rate, and stacked hourly model trends</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/2.png" alt="Upstream Channels" />
+      <br /><sub><strong>Upstream Channels</strong> — Multi-vendor pools, live permits, P50/P95 latency, and 24h status rails</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/3.png" alt="Model Management" />
+      <br /><sub><strong>Model Management</strong> — Unified public model IDs with multi-channel primary/backup routing</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/7.png" alt="Model Monitor" />
+      <br /><sub><strong>Model Monitor</strong> — 24-hour discrete health segments and attention alerts per model</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/4.png" alt="Usage Logs" />
+      <br /><sub><strong>Usage Logs</strong> — Stream/Non-stream badges, delivery modes, thumbnails, and HTTP status codes</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/5.png" alt="Failover Request Detail" />
+      <br /><sub><strong>Request Inspection</strong> — Automatic 429 cross-channel failover timeline and payload audit</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/6.png" alt="Media Gallery" />
+      <br /><sub><strong>Media Gallery</strong> — Responsive masonry waterfall gallery, preview, download, and retention</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/8.png" alt="System Settings" />
+      <br /><sub><strong>System Settings</strong> — Default protocol policies, media conversion, timeouts, and S3 profiles</sub>
+    </td>
+  </tr>
+</table>
+
+## Quick Deployment
+
+Requires Git, Bash, OpenSSL, Docker Engine, and Docker Compose v2 with `docker compose up --wait`. Go, Node.js, and pnpm are not required on the host.
+
+### One-Command Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/main/deploy/install.sh \
+  | bash -s -- install --install-dir "$HOME/media2api"
+```
+
+Pin a specific release tag (e.g., `v0.1.0-rc.10`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/v0.1.0-rc.10/deploy/install.sh \
+  | bash -s -- install --install-dir "$HOME/media2api" --ref v0.1.0-rc.10
+```
+
+### Repository Clone & Docker Compose
 
 ```bash
 git clone https://github.com/yukkcat/media2api.git
@@ -33,63 +120,123 @@ cd media2api
 bash deploy/install.sh install
 ```
 
-On first install, the installer asks for the application port, install directory, Git branch or tag, and whether to use the official GHCR image, a custom mirror, or a source build. Press Enter to accept each displayed default. It then creates configuration and secrets and starts Media2API, PostgreSQL, and Redis. The console and API are available at `http://127.0.0.1:8080` by default. The first login token is stored in `.env` as `MEDIA2API_OPERATOR_TOKEN`. See the [deployment guide](docs/deployment.md) for installation, updates, and backups.
+| Entrypoint             | Default URL                                    |
+| :--------------------- | :--------------------------------------------- |
+| Operator Console       | `http://127.0.0.1:8080`                        |
+| OpenAI / M2A API       | `http://127.0.0.1:8080/v1`                     |
+| Google Gemini API      | `http://127.0.0.1:8080/v1beta`                 |
+| Unified Async Jobs API | `http://127.0.0.1:8080/v1/jobs`                |
+| Vendor Native Routes   | `http://127.0.0.1:8080/protocols/{plugin}/...` |
 
-Supported deployments can download, verify, and install updates from the console’s version panel, then wait for the service to restart. Incompatible database schemas stop the update before switching programs. Existing `v0.1.0-rc.1` / `rc.2` installations need one manual image update to a release containing this feature first; see [updates and rollback](docs/deployment.md#更新和回滚).
+Sign in to the console using `MEDIA2API_OPERATOR_TOKEN` generated in `.env`. See the [Deployment Guide](./docs/deployment.md) for upgrades, backups, and manual Compose configuration.
 
-**One-command install:**
+## Architecture
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/yukkcat/media2api/main/deploy/install.sh | bash -s -- install --install-dir "$HOME/media2api"
+```mermaid
+flowchart LR
+  Clients["Downstream Apps<br/>OpenAI / M2A / Gemini / Async"] --> Inbound["Inbound Adapters & Image Validation"]
+  Admin["Operator"] --> Console["React Operator Console"]
+  Console --> OperatorAPI["/operator/v1 Admin API"]
+  Inbound --> Contract["Shared Image Contract"]
+  Contract --> Scheduler["Priority-Weight Router & Permit Scheduler"]
+  Scheduler --> Outbound["Outbound Provider Plugins<br/>OpenAI / Gemini / FLUX / Seedream / Qwen"]
+  Outbound --> Delivery["On-Demand Transcoding & Delivery<br/>Direct URL / Local / S3 R2 / Base64"]
+  OperatorAPI --> PG["PostgreSQL<br/>Config / Job State / HTTP Audits"]
+  Scheduler --> PG
+  Scheduler --> Redis["Redis<br/>Live Permits / Sync Stream Relay"]
+  Delivery --> Store["Local Object Store / S3 Cloud Storage"]
 ```
 
-## Generate Your First Image
+## API
 
-Complete these three steps in the console:
+| Endpoint                                       | Method       | Description                                                               |
+| :--------------------------------------------- | :----------- | :------------------------------------------------------------------------ |
+| `/v1/models`                                   | `GET`        | List public models authorized for the current Client Key                  |
+| `/v1/images/generations`                       | `POST`       | Text-to-image & M2A reference generation (JSON or streaming SSE)          |
+| `/v1/images/edits`                             | `POST`       | Image editing via `multipart/form-data` or JSON (URL, Base64, masks)      |
+| `/v1/images/variations`                        | `POST`       | OpenAI Images variations endpoint                                         |
+| `/v1beta/models/{model}:generateContent`       | `POST`       | Google Gemini native image generation and multimodal editing              |
+| `/v1beta/models/{model}:streamGenerateContent` | `POST`       | Google Gemini streaming SSE image generation                              |
+| `/v1/jobs`                                     | `POST / GET` | M2A Async Jobs submission, status polling, result retrieval, cancellation |
+| `/protocols/{plugin}/...`                      | `POST / GET` | Native vendor routes for FLUX, Seedream, Qwen, Ideogram, Firefly, etc.    |
 
-1. Add an upstream image channel and its credentials.
-2. Create a public model and map it to a model on that channel.
-3. Create a Client Key that allows the client protocols you need.
-
-Both examples use the same channel. Replace `image-model` with the public model name you created and `<client-key>` with a key that allows both protocols.
-
-**OpenAI Images**
+<details>
+<summary>OpenAI / M2A Generation Example</summary>
 
 ```bash
 curl -sS http://127.0.0.1:8080/v1/images/generations \
-  -H 'Authorization: Bearer <client-key>' \
-  -H 'Content-Type: application/json' \
-  -d '{"model":"image-model","prompt":"A folded paper boat on deep blue water","n":1,"response_format":"url"}'
+  -H "Authorization: Bearer <client-key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gpt-image-2",
+    "prompt": "A geometric glass art pavilion on an arctic mirror lake under emerald aurora",
+    "n": 1,
+    "size": "1536x1024",
+    "response_format": "url"
+  }'
 ```
 
-**Gemini**
+</details>
+
+<details>
+<summary>Google Gemini Native Example</summary>
 
 ```bash
-curl -sS http://127.0.0.1:8080/v1beta/models/image-model:generateContent \
-  -H 'x-goog-api-key: <client-key>' \
-  -H 'Content-Type: application/json' \
-  -d '{"contents":[{"parts":[{"text":"Draw a folded paper boat on deep blue water"}]}],"generationConfig":{"responseModalities":["IMAGE"]}}'
+curl -sS "http://127.0.0.1:8080/v1beta/models/gemini-3-pro-image-preview:generateContent" \
+  -H "x-goog-api-key: <client-key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "contents": [{"parts": [{"text": "Draw a botanical geometric mandala on warm parchment"}]}],
+    "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}
+  }'
 ```
 
-With URL delivery, the OpenAI caller reads the image link from `data[0].url`. For an inline Gemini image, the caller reads the Base64 content from `inlineData.data` in `candidates[].content.parts[]`.
+</details>
 
-## Protocol Support
+## Key Configuration
 
-The [bundled protocols](plugins/bundled.json) cover OpenAI Images, Gemini, Grok, Qwen, Wan, Seedream, FLUX, and other provider formats, alongside the platform’s M2A OpenAI Images and M2A Async Jobs. Check the [compatibility matrix](docs/protocol-compatibility.zh-CN.md) for reference images, masks, or streaming on a specific route.
+| Setting                         | Default                          | Purpose                                                                 |
+| :------------------------------ | :------------------------------- | :---------------------------------------------------------------------- |
+| `MEDIA2API_OPERATOR_TOKEN`      | Auto-generated (required)        | Operator Console login token and `/operator/v1` bearer secret           |
+| `POSTGRES_PASSWORD`             | Auto-generated (required)        | Password for the Compose PostgreSQL service                             |
+| `MEDIA2API_CLIENT_KEY_PEPPER`   | Auto-generated (required)        | Secret pepper for hashing Client Keys (back up before migrating)        |
+| `MEDIA2API_PROVIDER_MASTER_KEY` | Auto-generated (required)        | AES-256-GCM master key sealing upstream, S3, and proxy secrets          |
+| `API_PORT`                      | `8080`                           | Host port serving the Console and public image APIs                     |
+| `MEDIA2API_IMAGE`               | `ghcr.io/yukkcat/media2api:latest` | Container image tag used by Docker Compose                            |
 
-Protocols do not expose identical fields or capabilities. Optional fields that a target protocol cannot express may be omitted; requests that do not meet required conditions are rejected. Media2API focuses on image generation and implemented image-editing capabilities. It is not a general chat or video API and does not provide end-user accounts, balances, or billing.
+## Local Development
 
-## Extending Media2API
+```bash
+make init-db
+make bootstrap
+make run
 
-Adapters define how Media2API parses client requests, calls upstream channels, and returns results. Use bounded JSON templates for simple mappings, or trusted Go adapters compiled into the application for complex authentication, uploads, or transformations. The project does not dynamically execute arbitrary uploaded code. See the [plugin guide](docs/plugins.md) and [SDK](docs/sdk.md).
+# Frontend dev server (http://127.0.0.1:5173)
+cd frontend && pnpm install && pnpm dev
+```
 
 ## Documentation
 
-- [Deployment and operations](docs/deployment.md): installer, manual Docker Compose, environment variables, updates, and backups
-- [Protocol coverage](docs/protocol-compatibility.zh-CN.md): supported endpoints, operations, fields, and limits
-- [Channels and models](docs/channel-model-workflow.zh-CN.md): model mappings, priorities, weights, and concurrency
-- [Protocol translation](docs/protocol-translation.md): client requests, upstream calls, and image delivery
-- [Plugins and SDK](docs/plugins.md) · [Local development](docs/local-development.zh-CN.md)
-- [API contracts](docs/api/) · [Full documentation index](docs/README.en.md)
+| Document                                                   | Contents                                                             |
+| :--------------------------------------------------------- | :------------------------------------------------------------------- |
+| [Documentation Index](./docs/README.en.md)                 | Entry point for architecture, protocol, and operations guides        |
+| [Deployment & Operations](./docs/deployment.md)            | Installer script, Docker Compose, self-update, rollback, and backups |
+| [Protocol Compatibility](./docs/protocol-compatibility.zh-CN.md) | Supported operations, reference images, masks, and streaming   |
+| [Channels & Model Routing](./docs/channel-model-workflow.zh-CN.md) | Priorities, weights, concurrency limits, and model mapping     |
+| [Protocol Translation](./docs/protocol-translation.md)     | Request normalization and URL / Base64 / S3 delivery policies        |
+| [Plugins & SDK](./docs/plugins.md)                         | Declarative JSON protocol packages and trusted Go adapters           |
 
-Media2API is licensed under [AGPL-3.0-only](LICENSE). See [NOTICE](NOTICE) for third-party notices.
+## License
+
+Licensed under the [GNU Affero General Public License v3.0](./LICENSE) (`AGPL-3.0-only`). Third-party notices are available in [NOTICE](./NOTICE).
+
+## Contributors
+
+<a href="https://github.com/yukkcat/media2api/graphs/contributors">
+  <img alt="Media2API Contributors" src="https://contrib.rocks/image?repo=yukkcat/media2api" />
+</a>
+
+## Community & Contact
+
+- QQ Group 【Media2api 交流群】: [https://qm.qq.com/q/utPsiwfA3K](https://qm.qq.com/q/utPsiwfA3K)
+- Bug Reports & Feature Requests: [GitHub Issues](https://github.com/yukkcat/media2api/issues)
