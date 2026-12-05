@@ -304,11 +304,15 @@ func (c *CatalogWithProtocolPlugins) ListPlugins(ctx context.Context, request Pl
 				return PluginCatalogPage{}, err
 			}
 			for _, descriptor := range projected {
-				// A bundled package may have the same identity as its code registration.
-				// Replace metadata for that exact version instead of adding duplicate cards.
+				// A bundled package may have the same identity as its code registration,
+				// or advance package version while reusing the installed executor version.
+				// Replace the unpackaged native registration instead of leaving a duplicate.
 				replaced := false
 				for index := range descriptors {
-					if descriptors[index].Manifest.Key == descriptor.Manifest.Key {
+					if descriptors[index].Manifest.Key == descriptor.Manifest.Key ||
+						(descriptors[index].PackageID == "" && descriptor.ExecutionKey != nil &&
+							descriptors[index].Manifest.Key == *descriptor.ExecutionKey &&
+							descriptors[index].baselinePackageVersion() == descriptor.Manifest.Key.Version) {
 						descriptors[index] = descriptor
 						replaced = true
 						break

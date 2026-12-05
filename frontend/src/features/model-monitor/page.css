@@ -45,6 +45,7 @@
 .m2-model-health-timeline > span:hover { z-index: 1; filter: brightness(.95); transform: translateY(-1px); }
 .m2-model-health-timeline > span:focus-visible { outline: 2px solid var(--m2-focus); outline-offset: 2px; }
 .m2-model-health-timeline > span.is-success { border-color: var(--m2-health-success); background: var(--m2-health-success); }
+.m2-model-health-timeline > span.is-good { border-color: var(--m2-health-good, var(--m2-health-success)); background: var(--m2-health-good, var(--m2-health-success)); }
 .m2-model-health-timeline > span.is-mixed { border-color: var(--m2-health-mixed); background: var(--m2-health-mixed); }
 .m2-model-health-timeline > span.is-failure { border-color: var(--m2-health-failure); background: var(--m2-health-failure); }
 :root[data-theme='dark'] .m2-model-health-timeline > span.is-empty { border-color: #494949; background: #353535; }

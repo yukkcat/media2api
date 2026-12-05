@@ -62,6 +62,9 @@ async function setup(page: Page, empty = false, longName = false, modelCount = 2
       release_url: '', release_notes: '', published_at: null,
       status: 'CURRENT',
     })
+    if (path === '/operator/v1/system/update') return json(route, {
+      supported: false, phase: 'IDLE', current_version: '1.0.0', target_version: '', error_code: '', updated_at: now,
+    })
     if (path.endsWith('/model-routing')) return json(route, { object: 'list', data: entries })
     if (path.endsWith('/models/statistics')) {
       expect(url.searchParams.get('model_ids')).toBe(entries.map(entry => entry.model.id).sort().join(','))
@@ -86,16 +89,20 @@ test('model monitor groups downstream health by model and supports search and at
   await expect(healthCard).toHaveClass(/m2-resource-card/)
   await page.getByRole('button', { name: '模型监控统计说明', exact: true }).click()
   await expect(page.getByRole('tooltip')).toContainText('最近 24 小时')
-  const mixedColors = () => page.evaluate(() => ({
-    legend: getComputedStyle(document.querySelector('.m2-model-monitor-legend i.is-attention')!).backgroundColor,
-    timeline: getComputedStyle(document.querySelector('.m2-model-health-timeline > span.is-mixed')!).backgroundColor,
+  await expect(page.getByRole('tooltip')).toContainText('≥90% 正常')
+  await expect(page.getByRole('tooltip')).toContainText('70%–90% 关注')
+  await expect(page.locator('.m2-model-health-timeline > span.is-mixed')).toHaveCount(0)
+  await expect(page.locator('.m2-model-health-timeline > span.is-good')).toHaveCount(1)
+  const goodColors = () => page.evaluate(() => ({
+    attentionLegend: getComputedStyle(document.querySelector('.m2-model-monitor-legend i.is-attention')!).backgroundColor,
+    timelineGood: getComputedStyle(document.querySelector('.m2-model-health-timeline > span.is-good')!).backgroundColor,
   }))
-  const lightColors = await mixedColors()
-  expect(lightColors.legend).toBe(lightColors.timeline)
+  const lightColors = await goodColors()
+  expect(lightColors.timelineGood).not.toBe(lightColors.attentionLegend)
   await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' })
-  const darkColors = await mixedColors()
-  expect(darkColors.legend).toBe(darkColors.timeline)
-  expect(darkColors.timeline).not.toBe(lightColors.timeline)
+  const darkColors = await goodColors()
+  expect(darkColors.timelineGood).not.toBe(darkColors.attentionLegend)
+  expect(darkColors.timelineGood).not.toBe(lightColors.timelineGood)
   await page.getByRole('button', { name: '模型监控统计说明', exact: true }).click()
   await expect(page.getByRole('group', { name: /gpt-image-2 最近 24 小时/ }).locator(':scope > span')).toHaveCount(24)
   await expect(page.locator('.m2-model-health-card.is-idle .m2-model-health-status')).toHaveText(/无已完成调用/)

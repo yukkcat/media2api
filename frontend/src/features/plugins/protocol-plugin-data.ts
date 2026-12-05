@@ -15,6 +15,8 @@ export const protocolPluginPath = ({ id, version }: PluginIdentity) => `/operato
 
 export function pluginErrorMessage(cause: unknown, fallback: string): string {
   if (cause instanceof OperatorError && cause.code === 'plugin_executor_unavailable') return pluginExecutorUnavailableMessage
+  if (cause instanceof OperatorError && cause.code === 'plugin_state_conflict') return '该协议包版本已在本地存在或不可覆盖，请重新读取列表刷新状态。'
+  if (cause instanceof OperatorError && cause.code === 'plugin_version_conflict') return '协议包索引或本地版本已变更，请重新检查后再试。'
   return cause instanceof Error ? cause.message : fallback
 }
 

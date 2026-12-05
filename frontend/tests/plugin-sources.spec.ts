@@ -238,3 +238,20 @@ test('自动折叠已替代的历史旧版并消除误报，支持一键更新�
   await dialog.getByRole('button', { name: '打开版本与更新', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '版本与更新', exact: true })).toBeVisible()
 })
+
+test('本地插件版本读取失败时不展示误导性的一键更新全部按钮', async ({ page }) => {
+  const saved = { ...source(), url: officialURL, entries: [{ id: 'firefly-images', name: 'Adobe Firefly', version: '1.0.0', url: 'https://raw.githubusercontent.com/yukkcat/media2api/main/plugins/releases/firefly-images-1.0.0.json', sha256: '5'.repeat(64) }] }
+  await page.route('**/operator/v1/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/operator/v1/system/update-status') return json(route, currentUpdateStatus)
+    if (path === '/operator/v1/tenants') return json(route, { object: 'list', data: [{ id: 'ten_01ARZ3NDEKTSV4RRFFQ69G5FAV', name: 'Mock', status: 'ACTIVE' }] })
+    if (path === '/operator/v1/plugins') return json(route, { scope: 'operator_process', snapshot_id: 'err-mock', data: [] })
+    if (path === '/operator/v1/protocol-plugins') return json(route, { error: { code: 'internal_error', message: 'unavailable', request_id: 'mock' } }, 500)
+    if (path === base) return json(route, { data: [saved] })
+    throw new Error('Unexpected request: ' + path)
+  })
+  await openSources(page)
+  const dialog = page.getByRole('dialog', { name: '协议包更新', exact: true })
+  await expect(dialog.getByText('读取协议包更新源或本地插件版本失败。')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /一键更新全部/ })).toHaveCount(0)
+})

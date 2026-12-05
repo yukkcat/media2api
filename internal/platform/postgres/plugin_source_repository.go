@@ -278,6 +278,27 @@ func (r *ProtocolPluginRepository) InstallPluginSource(ctx context.Context, sour
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return result, err
 	}
+	if canonical.CodeBacked {
+		if stored, getErr := getProtocolPlugin(ctx, tx, entry.ID, entry.Version); getErr == nil {
+			storedCanonical, validationErr := controlplane.ValidateProtocolPlugin(controlplane.ProtocolPluginInput{
+				ID: stored.ID, Name: stored.Name, Author: stored.Author, Version: stored.Version, Description: stored.Description,
+				Documentation: stored.Documentation, ClientDocumentation: stored.ClientDocumentation, ProviderDocumentation: stored.ProviderDocumentation,
+				ClientDefinition: stored.ClientDefinition, ProviderDefinition: stored.ProviderDefinition,
+			})
+			if stored.Status == "PUBLISHED" && validationErr == nil && storedCanonical.CodeBacked &&
+				stored.RuntimeRevision == canonical.RuntimeRevision &&
+				stored.Name == canonical.Input.Name && stored.Author == canonical.Input.Author && stored.Description == canonical.Input.Description &&
+				pluginDocumentationEqual(storedCanonical.Input.Documentation, canonical.Input.Documentation) &&
+				pluginDocumentationEqual(storedCanonical.Input.ClientDocumentation, canonical.Input.ClientDocumentation) &&
+				pluginDocumentationEqual(storedCanonical.Input.ProviderDocumentation, canonical.Input.ProviderDocumentation) &&
+				bytes.Equal(storedCanonical.Client.Checksum, canonical.Client.Checksum) &&
+				bytes.Equal(storedCanonical.Provider.Checksum, canonical.Provider.Checksum) {
+				return stored, tx.Commit(ctx)
+			}
+		} else if !errors.Is(getErr, pgx.ErrNoRows) {
+			return result, getErr
+		}
+	}
 	result, err = saveProtocolPluginDraft(ctx, tx, canonical, 0)
 	if err != nil {
 		return result, err

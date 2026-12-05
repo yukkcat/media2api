@@ -1,5 +1,6 @@
 import type { Count as ChannelCount } from '@/shared/domain/channel-statistics'
 import { modelHealth, successRateBasisPoints, type ModelStatistics } from '@/shared/domain/model-statistics'
+import { SUCCESS_RATE_GOOD_MIN, SUCCESS_RATE_WARNING_MIN } from '@/shared/domain/success-rate'
 import type { OverviewChannel, OverviewModel } from './api'
 import { buildCompletionTrend, buildModelOverview } from './data'
 import type { OverviewData } from './queries'
@@ -78,7 +79,7 @@ export function buildOverviewAnalytics(data: OverviewAnalyticsInput): OverviewAn
     const stat = data.channelStatistics[channel.id]
     const total = stat ? stat.succeeded + stat.failed : 0
     const successRate = total ? stat!.succeeded / total * 100 : null
-    const health: ChannelPerformanceHealth = successRate === null ? 'empty' : successRate >= 99 ? 'success' : successRate >= 90 ? 'mixed' : 'failure'
+    const health: ChannelPerformanceHealth = successRate === null ? 'empty' : successRate >= SUCCESS_RATE_GOOD_MIN ? 'success' : successRate >= SUCCESS_RATE_WARNING_MIN ? 'mixed' : 'failure'
     return { channel, stat, total, successRate, health }
   }).sort((left, right) => (left.successRate ?? -1) - (right.successRate ?? -1))
 

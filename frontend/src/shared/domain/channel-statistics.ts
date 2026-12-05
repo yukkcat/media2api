@@ -1,4 +1,5 @@
 import { OperatorError } from '@/shared/api/transport'
+import { classifyCountBucket, type BucketHealthState } from '@/shared/domain/success-rate'
 import { statisticsBucketBounds, statisticsBucketLayout, type StatisticsWindow } from '@/shared/statistics-window'
 
 export type Bucket = { from: string; to: string; succeeded: number; failed: number }
@@ -7,8 +8,8 @@ export type Count = Bucket & { channel_id: string; buckets: Bucket[]; latency_sa
 const validCount = (value: number) => Number.isSafeInteger(value) && value >= 0
 const countOrZero = (value: unknown) => value === undefined ? 0 : typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : Number.NaN
 
-export function bucketState(bucket: Bucket): 'empty' | 'success' | 'mixed' | 'failure' {
-  return bucket.succeeded ? bucket.failed ? 'mixed' : 'success' : bucket.failed ? 'failure' : 'empty'
+export function bucketState(bucket: Bucket): BucketHealthState {
+  return classifyCountBucket(bucket.succeeded, bucket.failed)
 }
 
 export function readChannelStatistics(value: unknown, ids: string[], expectedWindow?: StatisticsWindow): Record<string, Count> {

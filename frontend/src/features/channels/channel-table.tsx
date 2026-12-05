@@ -48,7 +48,7 @@ export function ChannelTable({ controller, channels, runtime, statistics, drag, 
       { key: 'protocol', className: 'm2-channel-protocol-cell', label: '协议' },
       { key: 'runtime', className: 'm2-channel-runtime-cell-wrap', label: '当前并发' },
       { key: 'latency', className: 'm2-channel-latency-cell', label: '响应耗时' },
-      { key: 'statistics', className: 'm2-channel-statistics-cell', label: '调用状态 / 成功率' },
+      { key: 'statistics', className: 'm2-channel-statistics-cell', label: '成功率 / 24h 状态' },
       { key: 'actions', className: 'm2-channel-actions-cell m2-resource-actions-cell', label: '操作' },
     ]} />
     <tbody>{channels.map(channel => (
@@ -102,8 +102,10 @@ function ChannelRow({ channel, controller, runtime, statistics, drag, canDrag }:
       </td>
       <td className="m2-channel-latency-cell"><ChannelLatencyCell count={statistics.data?.[channel.id]} /></td>
       <td className="m2-channel-statistics-cell">
-        <ChannelStatisticsCell channel={channel} query={statistics} runtime={runtime.data?.[channel.id]} open={statisticsOpen} onOpenChange={setStatisticsOpen} />
-        <ChannelSuccessCell count={statistics.data?.[channel.id]} loading={statistics.isPending} failed={statistics.isError} />
+        <div className="m2-channel-health-stack">
+          <ChannelSuccessCell count={statistics.data?.[channel.id]} loading={statistics.isPending} failed={statistics.isError} />
+          <ChannelStatisticsCell channel={channel} query={statistics} runtime={runtime.data?.[channel.id]} open={statisticsOpen} onOpenChange={setStatisticsOpen} />
+        </div>
       </td>
       <td className="m2-channel-actions-cell m2-resource-actions-cell">
         <ChannelActions channel={channel} controller={controller} onOpenStatistics={() => setStatisticsOpen(true)} />

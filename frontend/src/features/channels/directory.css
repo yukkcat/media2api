@@ -51,10 +51,12 @@
 .m2-channel-card-metric + .m2-channel-card-metric { border-left: 1px solid var(--m2-border); }
 .m2-channel-card-metric > span { color: var(--m2-muted); font-size: 11px; font-weight: 400; }
 .m2-channel-card-metric .m2-channel-runtime-cell { width: 100%; min-width: 0; max-width: 100%; overflow: hidden; font-size: 13px; text-overflow: ellipsis; }
-.m2-channel-card-metric .m2-channel-success { gap: 2px; }
-.m2-channel-card-metric .m2-channel-success-counts { font-size: 10px; }
+.m2-channel-card-metric .m2-channel-success { gap: 5px; justify-items: start; }
+.m2-channel-card-metric .m2-channel-success-counts { font-size: 10.5px; }
 .m2-channel-card-metric .m2-channel-latency { gap: 2px; font-size: 11px; }
-.m2-channel-card-timeline { display: grid; min-width: 0; gap: 4px; padding: 12px 14px 13px; }
+.m2-channel-card-timeline { display: grid; min-width: 0; gap: 6px; padding: 12px 14px 13px; }
+.m2-channel-card-timeline .m2-channel-timeline { height: 22px; min-height: 22px; padding: 3px 0; }
+.m2-channel-card-timeline .m2-channel-timeline > .m2-channel-timeline-track { height: 16px; border-radius: 3px; }
 .m2-channel-card-timeline-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--m2-muted); font-size: 11px; font-weight: 400; }
 .m2-channel-card-timeline-heading span:last-child { font-weight: 500; }
 .m2-channel-card-timeline .m2-channel-statistics { min-width: 0; }

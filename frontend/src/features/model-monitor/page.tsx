@@ -148,7 +148,7 @@ function MonitorContent({ models, modelError, modelPending, stats, statsError, s
           ['监控模型', String(models.length)], ['已完成任务', formatModelCount(completed)],
         ]} note="按下游模型的已完成任务计算成功率；不代表上游探活。取消和进行中任务不计入成功率。" />
         <div className="m2-model-monitor-legend" aria-label="模型成功率状态说明">
-          <span><i className="is-healthy" />≥95% 正常</span><span><i className="is-attention" />80%–95% 关注</span><span><i className="is-critical" />&lt;80% 偏低</span><span><i className="is-idle" />无已完成调用</span>
+          <span><i className="is-healthy" />≥90% 正常</span><span><i className="is-attention" />70%–90% 关注</span><span><i className="is-critical" />&lt;70% 偏低</span><span><i className="is-idle" />无已完成调用</span>
         </div>
       </HoverDetails>
       <RefreshButton refreshing={refreshing} onClick={refresh} />

@@ -34,14 +34,19 @@ describe('model monitor statistics', () => {
     expect(successRateBasisPoints(result.data[modelID])).toBe(10_000)
   })
 
-  it('derives health from completed jobs only and keeps empty hours distinct', () => {
+  it('derives health from completed jobs with unified 90% / 70% thresholds and keeps empty hours distinct', () => {
     const stat = readModelStatistics(sample(), [modelID]).data[modelID]
-    expect(modelHealth(stat)).toBe('attention')
+    expect(modelHealth(stat)).toBe('healthy')
     expect(bucketHealth(stat.buckets[0])).toBe('empty')
-    expect(bucketHealth(stat.buckets[23])).toBe('mixed')
+    expect(bucketHealth(stat.buckets[23])).toBe('good')
+    expect(bucketHealth({ ...stat.buckets[23], succeeded: 10n, failed: 0n })).toBe('success')
+    expect(bucketHealth({ ...stat.buckets[23], succeeded: 8n, failed: 2n })).toBe('mixed')
+    expect(bucketHealth({ ...stat.buckets[23], succeeded: 6n, failed: 4n })).toBe('failure')
     expect(modelHealth({ ...stat, succeeded: 0n, failed: 0n, in_flight: 3n })).toBe('idle')
-    expect(modelHealth({ ...stat, succeeded: 79n, failed: 21n })).toBe('critical')
-    expect(modelHealth({ ...stat, succeeded: 90n, failed: 10n })).toBe('attention')
+    expect(modelHealth({ ...stat, succeeded: 69n, failed: 31n })).toBe('critical')
+    expect(modelHealth({ ...stat, succeeded: 70n, failed: 30n })).toBe('attention')
+    expect(modelHealth({ ...stat, succeeded: 89n, failed: 11n })).toBe('attention')
+    expect(modelHealth({ ...stat, succeeded: 90n, failed: 10n })).toBe('healthy')
     expect(modelHealth({ ...stat, succeeded: 95n, failed: 5n })).toBe('healthy')
   })
 

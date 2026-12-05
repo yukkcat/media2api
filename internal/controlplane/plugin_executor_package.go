@@ -125,7 +125,7 @@ func resolveCodePackage(input ProtocolPluginInput, installed *PluginCatalog) (Pl
 		return PluginDescriptor{}, PluginDescriptor{}, fmt.Errorf("%w: package identity must match the installed protocol family", ErrInvalidArgument)
 	}
 	for _, descriptor := range []PluginDescriptor{client, provider} {
-		if descriptor.Manifest.Key.Version == input.Version {
+		if descriptor.baselinePackageVersion() == input.Version {
 			doc, _ := json.Marshal(descriptor.Manifest.Documentation)
 			selected := packageDocumentation(ProtocolPlugin{Documentation: input.Documentation, ClientDocumentation: input.ClientDocumentation, ProviderDocumentation: input.ProviderDocumentation}, descriptor.Manifest.Key.Kind)
 			next, _ := json.Marshal(selected)
@@ -217,6 +217,7 @@ func projectCodePackage(item ProtocolPlugin, installed *PluginCatalog) ([]Plugin
 	for _, source := range []PluginDescriptor{client, provider} {
 		descriptor := clonePluginDescriptor(source)
 		key := descriptor.Manifest.Key
+		descriptor.BaselinePackageVersion = ""
 		descriptor.ExecutionKey, descriptor.PackageID = &key, item.ID
 		descriptor.Manifest.Key.Version = item.Version
 		descriptor.Manifest.Description = item.Description

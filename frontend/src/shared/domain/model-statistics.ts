@@ -1,4 +1,5 @@
 import { OperatorError } from '@/shared/api/transport'
+import { classifyBigIntBucket, classifyBigIntHealth, type BucketHealthState } from '@/shared/domain/success-rate'
 import { statisticsBucketBounds, statisticsBucketLayout, type StatisticsWindow } from '@/shared/statistics-window'
 
 export type ModelBucket = {
@@ -87,5 +88,5 @@ export function readLatencyStatistics(value: unknown, expectedWindow?: Statistic
 
 export function successRateBasisPoints(stat: Pick<ModelCount, 'succeeded' | 'failed'>): number | null { const total = stat.succeeded + stat.failed; if (total === 0n) return null; return Number((stat.succeeded * 10_000n + total / 2n) / total) }
 export function formatModelCount(value: bigint): string { return new Intl.NumberFormat('zh-CN').format(value) }
-export function modelHealth(stat: ModelCount): 'healthy' | 'attention' | 'critical' | 'idle' { const rate = successRateBasisPoints(stat); if (rate === null) return 'idle'; if (rate < 8_000) return 'critical'; if (rate < 9_500) return 'attention'; return 'healthy' }
-export function bucketHealth(bucket: ModelBucket): 'empty' | 'success' | 'mixed' | 'failure' { if (bucket.succeeded === 0n && bucket.failed === 0n) return 'empty'; if (bucket.failed === 0n) return 'success'; if (bucket.succeeded === 0n) return 'failure'; return 'mixed' }
+export function modelHealth(stat: ModelCount): 'healthy' | 'attention' | 'critical' | 'idle' { return classifyBigIntHealth(stat.succeeded, stat.failed) }
+export function bucketHealth(bucket: ModelBucket): BucketHealthState { return classifyBigIntBucket(bucket.succeeded, bucket.failed) }

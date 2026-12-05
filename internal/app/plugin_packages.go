@@ -43,7 +43,7 @@ func BuiltinProtocolPackages(ctx context.Context) ([]controlplane.ProtocolPlugin
 
 func buildBuiltinProtocolPackages(ctx context.Context, packageVersions map[string]string) ([]controlplane.ProtocolPluginInput, error) {
 	application := New(Config{}, nil, "protocol-package-export")
-	catalog, err := application.buildPluginCatalog()
+	catalog, err := application.buildPluginCatalogWithVersions(packageVersions)
 	if err != nil {
 		return nil, err
 	}

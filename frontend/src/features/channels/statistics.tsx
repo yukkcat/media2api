@@ -5,6 +5,7 @@ import { useOperatorSession } from '@/app/session'
 import { ErrorState, managementSheetWidth, Sheet } from '@/shared/ui'
 import type { ChartPalette } from '@/shared/components/echart'
 import { bucketState, readChannelStatistics, type Bucket, type Count } from '@/shared/domain/channel-statistics'
+import { getSuccessTone } from '@/shared/domain/success-rate'
 import type { Channel, ChannelRuntime } from '@/shared/domain/channels'
 import { keepPreviousDataWithinScope, useVisibleRefetchInterval } from '@/shared/query-policy'
 import { chartLegend, chartTooltip } from '@/shared/components/chart-theme'
@@ -77,10 +78,16 @@ export function ChannelSuccessCell({ count, loading, failed }: { count?: Count; 
   }
   const total = count.succeeded + count.failed
   const rate = total ? (count.succeeded / total) * 100 : undefined
+  const tone = getSuccessTone(rate)
   const roundedRate = rate === undefined ? '—' : `${rate.toFixed(1)}%`
-  return <div className={`m2-channel-success${total === 0 ? ' is-empty' : count.succeeded === 0 ? ' is-failure' : ' has-results'}`} aria-label={`当前统计范围成功率 ${rate === undefined ? '暂无' : roundedRate}，成功 ${count.succeeded} 次，失败 ${count.failed} 次`} title={`成功 ${count.succeeded.toLocaleString('zh-CN')} 次，失败 ${count.failed.toLocaleString('zh-CN')} 次`}>
-    <div className="m2-channel-success-value"><strong>{roundedRate}</strong></div>
-    {total === 0 ? <span className="m2-channel-success-counts is-empty">暂无已完成调用</span> : <span className="m2-channel-success-counts">{count.succeeded.toLocaleString('zh-CN')} 成功 · {count.failed.toLocaleString('zh-CN')} 失败</span>}
+  return <div className={`m2-channel-success is-${tone}`} aria-label={`当前统计范围成功率 ${rate === undefined ? '暂无' : roundedRate}，成功 ${count.succeeded} 次，失败 ${count.failed} 次`} title={`成功 ${count.succeeded.toLocaleString('zh-CN')} 次，失败 ${count.failed.toLocaleString('zh-CN')} 次（遵循渠道错误处理的状态码统计口径）`}>
+    <span className={`m2-channel-success-pill is-${tone}`}>
+      <span className={`m2-channel-success-dot is-${tone}`} aria-hidden="true" />
+      <strong>{roundedRate}</strong>
+    </span>
+    {total === 0
+      ? <span className="m2-channel-success-counts is-empty">暂无已完成调用</span>
+      : <span className="m2-channel-success-counts"><span className={count.succeeded > 0 ? 'is-success' : ''}>{count.succeeded.toLocaleString('zh-CN')} 成功</span><span className="m2-channel-success-separator"> · </span><span className={count.failed > 0 ? 'is-failure' : ''}>{count.failed.toLocaleString('zh-CN')} 失败</span></span>}
   </div>
 }
 
@@ -95,11 +102,13 @@ function ChannelOutcomes({ channel, bucket, runtime, label }: { channel: Channel
   if (!bucket) return <p className="m2-channel-statistics-unavailable">统计正在读取，稍后再试。</p>
   const selectedBucket = bucket
   const total = selectedBucket.succeeded + selectedBucket.failed
+  const rate = total ? (selectedBucket.succeeded / total) * 100 : undefined
+  const tone = getSuccessTone(rate)
   function href(outcome: 'success' | 'failure') { return `/usage?${new URLSearchParams({ channel_id: channel.id, channel_outcome: outcome, from: selectedBucket.from, to: selectedBucket.to })}` }
   return <>
     <div className="m2-channel-stat-metrics" aria-label="调用结果摘要">
       <div title="实时并发，始终显示当前运行状态"><span>当前并发</span><strong>{runtime?.in_flight.toLocaleString('zh-CN') ?? '—'}<small className="m2-channel-stat-limit"> / {runtime ? runtime.limit || '不限' : '—'}</small></strong></div>
-      <div><span>成功率</span><strong>{total ? `${(selectedBucket.succeeded / total * 100).toFixed(1)}%` : '—'}</strong></div>
+      <div className={`m2-channel-stat-rate is-${tone}`}><span>成功率</span><strong>{rate !== undefined ? `${rate.toFixed(1)}%` : '—'}</strong></div>
       <Link className="is-success" to={href('success')} aria-label={`${channel.name} ${label}成功 ${selectedBucket.succeeded} 次，查看使用日志`}><span>成功</span><strong>{selectedBucket.succeeded.toLocaleString('zh-CN')}</strong></Link>
       <Link className="is-failure" to={href('failure')} aria-label={`${channel.name} ${label}失败 ${selectedBucket.failed} 次，查看使用日志`}><span>失败</span><strong>{selectedBucket.failed.toLocaleString('zh-CN')}</strong></Link>
     </div>

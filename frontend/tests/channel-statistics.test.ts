@@ -30,12 +30,14 @@ describe('channel statistics', () => {
       expect(() => readChannelStatistics({ ...sample, data: [{ ...sample.data[0], buckets: invalid }] }, ['channel-1'])).toThrow()
     }
   })
-  it('distinguishes idle, successful, mixed and failed hours', () => {
+  it('grades idle, 100%, >=90% good, 70%-90% mixed and <70% failed hours consistently', () => {
     const bucket = sample.data[0].buckets[0]
     expect(bucketState(bucket)).toBe('empty')
-    expect(bucketState({ ...bucket, succeeded: 1 })).toBe('success')
-    expect(bucketState({ ...bucket, failed: 1 })).toBe('failure')
-    expect(bucketState({ ...bucket, succeeded: 1, failed: 1 })).toBe('mixed')
+    expect(bucketState({ ...bucket, succeeded: 1, failed: 0 })).toBe('success')
+    expect(bucketState({ ...bucket, succeeded: 9, failed: 1 })).toBe('good')
+    expect(bucketState({ ...bucket, succeeded: 8, failed: 2 })).toBe('mixed')
+    expect(bucketState({ ...bucket, succeeded: 6, failed: 4 })).toBe('failure')
+    expect(bucketState({ ...bucket, succeeded: 0, failed: 1 })).toBe('failure')
   })
 
   it('accepts clipped rolling edges and rejects buckets that move with the query start', () => {

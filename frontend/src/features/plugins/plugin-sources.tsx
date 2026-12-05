@@ -42,9 +42,10 @@ export function PluginSources({
     ?? sources.data?.find(item => item.url === DEFAULT_PLUGIN_SOURCE_URL)
     ?? sources.data?.[0]
   const canAdd = !!sources.data && !sources.isFetching && !sources.isError && sources.data.length < 32
+  const localReady = !!installed.data && !installed.error
   const partitioned = useMemo(
-    () => source ? partitionPluginSourceEntries(source.entries, source.imports, installed.data ?? [], activeCatalogVersions) : { primary: [], historical: [], updatable: [] },
-    [activeCatalogVersions, installed.data, source],
+    () => (source && localReady) ? partitionPluginSourceEntries(source.entries, source.imports, installed.data, activeCatalogVersions) : { primary: [], historical: [], updatable: [] },
+    [activeCatalogVersions, installed.data, localReady, source],
   )
 
   async function command(action: 'add' | 'check' | 'install', current?: PluginSource, identity?: PluginIdentity, sourceURL?: string) {
@@ -187,7 +188,7 @@ export function PluginSources({
       </details>
       <div className="m2-plugin-source-toolbar">
         {(sources.data?.length ?? 0) > 1 ? <Select aria-label="协议包更新源" value={source?.id ?? ''} onValueChange={setSelected} disabled={!!busy} options={(sources.data ?? []).map(item => ({ value: item.id, label: item.url === DEFAULT_PLUGIN_SOURCE_URL ? 'Media2API 官方仓库' : item.name }))} /> : <strong className="m2-plugin-source-current">{source ? source.url === DEFAULT_PLUGIN_SOURCE_URL ? 'Media2API 官方仓库' : source.name : 'Media2API 官方仓库'}</strong>}
-        {source && partitioned.updatable.length > 0 && <Button variant="primary" size="sm" disabled={!!busy || sources.isPending || sources.isFetching || !!sources.error} onClick={() => void syncAll(source, partitioned.updatable)}><Download size={14} />{busy === 'sync-all' ? `正在更新（${syncProgress}）…` : `一键更新全部（${partitioned.updatable.length}）`}</Button>}
+        {source && localReady && partitioned.updatable.length > 0 && <Button variant="primary" size="sm" disabled={!!busy || sources.isPending || sources.isFetching || !!sources.error || installed.isPending || installed.isFetching || !!installed.error} onClick={() => void syncAll(source, partitioned.updatable)}><Download size={14} />{busy === 'sync-all' ? `正在更新（${syncProgress}）…` : `一键更新全部（${partitioned.updatable.length}）`}</Button>}
         <Button size="sm" variant={source && partitioned.updatable.length > 0 ? 'secondary' : 'primary'} disabled={!!busy || sources.isPending || sources.isFetching || !!sources.error || (!canAdd && !source)} onClick={checkUpdates}><RefreshCw size={14} className={busy === 'check' || busy === 'add' ? 'm2-spin' : ''} />{busy === 'add' ? '正在检查…' : '检查更新'}</Button>
       </div>
       {notice && <p role="status" className="m2-plugin-source-notice">{notice}</p>}

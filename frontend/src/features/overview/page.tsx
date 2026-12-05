@@ -384,7 +384,7 @@ function ChannelPerformancePanel({ data, runtime, analytics, rangeLabel }: { dat
             ['统计范围', rangeLabel],
             ['成功', data.channelStatisticsAvailable ? formatCount(row.stat?.succeeded ?? 0) : '—'],
             ['失败', data.channelStatisticsAvailable ? formatCount(row.stat?.failed ?? 0) : '—'],
-          ]} note={!data.channelStatisticsAvailable ? '渠道统计暂不可用' : row.successRate === null ? '暂无已完成调用' : row.health === 'success' ? '成功率良好 · ≥ 99%' : row.health === 'mixed' ? '成功率待关注 · 90%–99%' : '成功率偏低 · < 90%'} />
+          ]} note={!data.channelStatisticsAvailable ? '渠道统计暂不可用' : row.successRate === null ? '暂无已完成调用' : row.health === 'success' ? '成功率良好 · ≥ 90%' : row.health === 'mixed' ? '成功率待关注 · 70%–90%' : '成功率偏低 · < 70%'} />
         </HoverDetails>
         <small>{row.stat?.latency_samples ? `P95 ${formatDuration(row.stat.latency_p95_ms)}` : '暂无耗时样本'}</small>
       </span>
@@ -394,7 +394,7 @@ function ChannelPerformancePanel({ data, runtime, analytics, rangeLabel }: { dat
 }
 
 function ModelPerformancePanel({ analytics, available, modelsAvailable, rangeLabel }: { analytics: OverviewAnalytics; available: boolean; modelsAvailable: boolean; rangeLabel: string }) {
-  const healthLabels = { critical: '成功率偏低 · < 80%', attention: '成功率待关注 · 80%–95%', idle: '暂无已完成调用', healthy: '成功率良好 · ≥ 95%', unavailable: '统计暂不可用' } as const
+  const healthLabels = { critical: '成功率偏低 · < 70%', attention: '成功率待关注 · 70%–90%', idle: '暂无已完成调用', healthy: '成功率良好 · ≥ 90%', unavailable: '统计暂不可用' } as const
   const rows = analytics.modelPerformanceRows
 
   return <section className="m2-overview-section m2-overview-model-panel" aria-labelledby="overview-model-title">

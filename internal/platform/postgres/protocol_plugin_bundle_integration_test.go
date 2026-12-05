@@ -136,6 +136,24 @@ func TestPostgresSourceCodePluginInstallPublishesOnlyThePackage(t *testing.T) {
 	if err := repository.pool.QueryRow(t.Context(), "SELECT sha256 FROM protocol_plugin_source_imports WHERE plugin_id=$1 AND version=$2", entry.ID, entry.Version).Scan(&sourceHash); err != nil || sourceHash != strings.Repeat("c", 64) {
 		t.Fatalf("source code package lost provenance hash=%s err=%v", sourceHash, err)
 	}
+
+	// Installing a package version already seeded by EnsureBundledProtocolPlugins
+	// must also succeed idempotently instead of returning ErrTemplateStateConflict.
+	bundledFixture, bundledSource, _ := sourceRepositoryFixture(t)
+	bundledEntry := bundledSource.Entries[0]
+	bundledInput := bundledRepositoryInput()
+	bundledInput.ID, bundledInput.Name, bundledInput.Version = bundledEntry.ID, bundledEntry.Name, bundledEntry.Version
+	if err := bundledFixture.EnsureBundledProtocolPlugins(t.Context(), []controlplane.ProtocolPluginInput{bundledInput}); err != nil {
+		t.Fatal(err)
+	}
+	bundledValidation, err := controlplane.ValidateProtocolPlugin(bundledInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundledInstalled, err := bundledFixture.InstallPluginSource(t.Context(), bundledSource, bundledEntry, bundledValidation)
+	if err != nil || bundledInstalled.Status != "PUBLISHED" {
+		t.Fatalf("bundled code package install conflicted: %+v err=%v", bundledInstalled, err)
+	}
 }
 
 func TestPostgresOfficialBundledCodePluginsSeedAndRepeat(t *testing.T) {

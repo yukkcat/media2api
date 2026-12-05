@@ -31,15 +31,23 @@ var (
 // PluginDescriptor describes registered code or declarative plugins. It does
 // not prove that another process has loaded the plugin.
 type PluginDescriptor struct {
-	PackageID        string                  `json:"package_id,omitempty"`
-	ExecutionKey     *publicplugin.PluginKey `json:"execution_key,omitempty"`
-	Manifest         publicplugin.Manifest   `json:"manifest"`
-	Origin           string                  `json:"origin"`
-	Routes           []string                `json:"routes"`
-	ProviderBinding  *PluginProviderBinding  `json:"provider_binding,omitempty"`
-	ClientPermission string                  `json:"client_permission,omitempty"`
-	RuntimeRevision  string                  `json:"runtime_revision,omitempty"`
-	Checksum         string                  `json:"checksum,omitempty"`
+	PackageID              string                  `json:"package_id,omitempty"`
+	BaselinePackageVersion string                  `json:"-"`
+	ExecutionKey           *publicplugin.PluginKey `json:"execution_key,omitempty"`
+	Manifest               publicplugin.Manifest   `json:"manifest"`
+	Origin                 string                  `json:"origin"`
+	Routes                 []string                `json:"routes"`
+	ProviderBinding        *PluginProviderBinding  `json:"provider_binding,omitempty"`
+	ClientPermission       string                  `json:"client_permission,omitempty"`
+	RuntimeRevision        string                  `json:"runtime_revision,omitempty"`
+	Checksum               string                  `json:"checksum,omitempty"`
+}
+
+func (descriptor PluginDescriptor) baselinePackageVersion() string {
+	if descriptor.BaselinePackageVersion != "" {
+		return descriptor.BaselinePackageVersion
+	}
+	return descriptor.Manifest.Key.Version
 }
 
 type PluginProviderBinding struct {
