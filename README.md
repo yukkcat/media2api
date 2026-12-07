@@ -4,7 +4,7 @@
 
 <h1 align="center">Media2API</h1>
 
-<p align="center">面向多厂商图片模型的跨协议 API 网关与自托管管理控制台——接一次图片渠道，让不同协议的应用无缝共享调用。</p>
+<p align="center"><strong>面向多厂商 AI 生图与改图模型的跨协议 API 网关（2API）与自托管管理控制台</strong><br/>接一次上游渠道，双向打通 OpenAI Images、Google Gemini、FLUX、Seedream、即梦、Grok 等 19+ 图片协议与 S3/R2 托管。</p>
 
 <p align="center">
   <strong>简体中文</strong> &nbsp;|&nbsp; <a href="./README.en.md">English</a>
@@ -299,6 +299,15 @@ pnpm dev
 | [SDK 与示例](./docs/sdk.md)                                  | Go 契约 SDK 与示例客户端/服务端接入说明                  |
 
 文档与实现细节存在差异时，以当前代码、自动化测试与 OpenAPI 契约为准。
+
+## 相关开源生态
+
+| 项目 | 简介 |
+| :--- | :--- |
+| [Klong Studio（小恐龙工作台）](https://github.com/yukkcat/klong-studio) | 多智能体对话（Codex / Claude Code / Antigravity）+ AI 生图 + AI 视频 + 提示词库一体化工作台 |
+| [Gemini Business2API](https://github.com/yukkcat/gemini-business2api) | Gemini Business 转 OpenAI 兼容多模态 API 网关，支持多号池负载均衡与管理后台 |
+| [ChatGPT2API](https://github.com/yukkcat/chatgpt2api) | ChatGPT 纯协议逆向 OpenAI 兼容网关，支持 GPT-Image-2、批量出图与号池调度 |
+| [Image Prompt Registry](https://github.com/yukkcat/image-prompts) | 多来源标准化 AI 绘画提示词库与静态 JSON 数据源 |
 
 ## 许可证
 
