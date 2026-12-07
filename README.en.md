@@ -222,6 +222,15 @@ cd frontend && pnpm install && pnpm dev
 | [Protocol Translation](./docs/protocol-translation.md)     | Request normalization and URL / Base64 / S3 delivery policies        |
 | [Plugins & SDK](./docs/plugins.md)                         | Declarative JSON protocol packages and trusted Go adapters           |
 
+## Related Open-Source Ecosystem
+
+| Project | Description |
+| :--- | :--- |
+| [Klong Studio](https://github.com/yukkcat/klong-studio) | All-in-one open-source AI workspace combining multi-agent chat (Codex / Claude Code / Antigravity), image/video studio, and prompt gallery |
+| [Gemini Business2API](https://github.com/yukkcat/gemini-business2api) | OpenAI-compatible multimodal API gateway for Gemini Business with multi-account load balancing |
+| [ChatGPT2API](https://github.com/yukkcat/chatgpt2api) | OpenAI-compatible protocol gateway supporting GPT-Image-2, batch image generation/editing, and account pool management |
+| [Image Prompt Registry](https://github.com/yukkcat/image-prompts) | Normalized multi-source AI image prompt registry published as validated static JSON |
+
 ## License
 
 Licensed under the [GNU Affero General Public License v3.0](./LICENSE) (`AGPL-3.0-only`). Third-party notices are available in [NOTICE](./NOTICE).
